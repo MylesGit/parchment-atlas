@@ -1,0 +1,27 @@
+<!-- Thanks for contributing to Parchment Atlas! Delete any section or checklist line that doesn't apply. -->
+
+## What this changes
+
+<!-- What does this pull request do, and why? -->
+
+Closes #<!-- issue number, if there is one -->
+
+## Screenshots
+
+<!-- For anything visible in game: before and after. -->
+
+## Testing
+
+- [ ] `./gradlew build` passes for **26.2** (the tests run as part of it)
+- [ ] `./gradlew build -Pmc=26.3` passes for **26.3**
+- [ ] Tried in game with `./gradlew runClient`: <!-- what you checked -->
+
+## Checklist
+
+- [ ] One change per pull request (unrelated fixes go in their own)
+- [ ] Player-facing text is in `lang/en_us.json`, not written in the code, and uses American English
+- [ ] Keys use `InputConstants`, never GLFW codes, and are compared with `if`, not `switch`
+- [ ] Screen changes work in both themes (Parchment and Night), on a small window (GUI scale 4 at 720p), and from the keyboard
+- [ ] Save file changes bump that file's version and still read the old format (see *Save files* in [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md))
+- [ ] New or changed art is licensed CC BY-NC-SA 4.0 and credited in `CREDITS.md`
+- [ ] README or docs updated if players will notice the change
