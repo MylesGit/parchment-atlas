@@ -112,7 +112,10 @@ public final class BiomeColors {
 					continue;
 				}
 				int alpha = pixel >>> 24;
-				if (alpha == 0 && owners[i] == OUTSIDE) continue; // beyond the map's ragged edge
+				if (owners[i] == OUTSIDE) { // beyond the map's ragged edge, or out in the void: left uncolored
+					if (dark && alpha != 0) pixels[i] = Theme.ink(pixel);
+					continue;
+				}
 				if (owners[i] > 0) ownIndex = owners[i] - 1; // past a shore line: the neighbor's ground or water
 				// Blend weights of the four surrounding tiles; tiles of the other kind (water/land) don't count.
 				int x0 = near[x];
@@ -224,7 +227,7 @@ public final class BiomeColors {
 
 	/**
 	 * Who each pixel past an outline belongs to (see {@link SheetMasks}), for quarter-tiles facing a different
-	 * neighbor: {@link #OUTSIDE} for blank space toward unexplored land; for a water tile next to land, the blank
+	 * neighbor: {@link #OUTSIDE} for blank space toward unexplored land or an uncolored tile (the void); for a water tile next to land, the blank
 	 * space before its shore line is the land's; for a land tile next to water, ripples it drew past its outline
 	 * (a beach) are the water's. Everything else stays {@link #OWN}.
 	 *
@@ -272,6 +275,7 @@ public final class BiomeColors {
 			}
 		}
 		adoptLoneShorePixels(owner, pixels, water, n, side);
+		dropLoneSpecksOutside(owner, colors, n, side);
 		return owner;
 	}
 
@@ -309,6 +313,33 @@ public final class BiomeColors {
 	}
 
 	/** A pixel's tile, in the ringed layout {@link #owners} uses. */
+	/**
+	 * A lone pixel out past an outline (dust drawn beside an End island, or a corner the outline flood couldn't
+	 * reach) with uncolored space all round joins that space, instead of showing as a dot of the island's color.
+	 */
+	private static void dropLoneSpecksOutside(int[] owner, int[] colors, int n, int side) {
+		int[] dropped = new int[0];
+		for (int y = 1; y < n - 1; y++) {
+			for (int x = 1; x < n - 1; x++) {
+				int i = y * n + x;
+				if (owner[i] != OWN || colors[tileOf(x, y, side)] == 0) continue;
+				int empty = 0;
+				for (int dy = -1; dy <= 1; dy++) {
+					for (int dx = -1; dx <= 1; dx++) {
+						if (dx == 0 && dy == 0) continue;
+						int o = owner[i + dy * n + dx];
+						if (o == OUTSIDE || (o == OWN && colors[tileOf(x + dx, y + dy, side)] == 0)) empty++;
+					}
+				}
+				if (empty >= 6) {
+					dropped = java.util.Arrays.copyOf(dropped, dropped.length + 1);
+					dropped[dropped.length - 1] = i;
+				}
+			}
+		}
+		for (int i : dropped) owner[i] = OUTSIDE;
+	}
+
 	private static int tileOf(int x, int y, int side) {
 		return (y / PX + 1) * side + x / PX + 1;
 	}
@@ -316,6 +347,9 @@ public final class BiomeColors {
 	/** What lies past one side of a quarter-tile: {@link #OWN} (same kind), {@link #OUTSIDE}, or a neighbor's index + 1. */
 	private static int beyond(TileGrid grid, int chunkX, int chunkZ, int neighbor, int[] colors, boolean[] water, int own) {
 		if (!grid.isExplored(chunkX, chunkZ)) return OUTSIDE;
+		// An uncolored neighbor (the End's void): the color stops at the tile art's outline, like at the map's edge,
+		// so an island's ground follows its drawn coast instead of filling the tile square.
+		if (colors[neighbor] == 0 && colors[own] != 0) return OUTSIDE;
 		if (colors[neighbor] != 0 && water[neighbor] != water[own]) return neighbor + 1;
 		return OWN;
 	}
