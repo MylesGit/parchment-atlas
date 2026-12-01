@@ -42,6 +42,35 @@ class SheetMasksTest {
 	}
 
 	@Test
+	void boldStrokesAtTheSeaAreTheSeas() {
+		// The shore line and heavier waves past a beach's outline take the sea's ink, so no stroke right next to
+		// the drawn sea is left with the sand's (it showed as specks of sand in the water).
+		for (String beach : new String[]{"biome/wetland/beach/sand_shore_water_1", "biome/wetland/beach/sand_shore_water_2", "biome/wetland/beach/sand_shore_water_3"}) {
+			int[] sheet = TestSheets.sheet(beach);
+			byte[] mask = SheetMasks.of(sheet);
+			for (SubTile.Part part : SubTile.Part.values()) {
+				SubTile piece = new SubTile(part);
+				piece.shape = SubTile.Shape.HORIZONTAL;
+				int ox = piece.getTextureU() * 8, oy = piece.getTextureV() * 8, w = TileTexture.SHEET_WIDTH;
+				for (int y = 0; y < 8; y++) {
+					for (int x = 0; x < 8; x++) {
+						int i = (oy + y) * w + ox + x;
+						if ((sheet[i] >>> 24) < SheetMasks.LINE_ALPHA || (mask[i] & SheetMasks.DRAWN) != 0) continue;
+						for (int dy = -1; dy <= 1; dy++) {
+							for (int dx = -1; dx <= 1; dx++) {
+								int nx = x + dx, ny = y + dy;
+								if (nx < 0 || ny < 0 || nx > 7 || ny > 7) continue;
+								assertEquals(0, mask[(oy + ny) * w + ox + nx] & SheetMasks.DRAWN,
+									beach + " " + part + ": bold pixel " + x + "," + y + " touches the sea but isn't part of it");
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	@Test
 	void interiorPiecesAreAlwaysInside() {
 		byte[] mask = SheetMasks.of(TestSheets.sheet("biome/wetland/beach/sand_shore_water_1"));
 		for (SubTile.Part part : SubTile.Part.values()) {

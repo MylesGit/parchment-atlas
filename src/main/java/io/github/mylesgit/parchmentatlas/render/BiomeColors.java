@@ -271,7 +271,46 @@ public final class BiomeColors {
 				}
 			}
 		}
+		adoptLoneShorePixels(owner, pixels, water, n, side);
 		return owner;
+	}
+
+	/**
+	 * A land ink pixel that's a gap in a water-colored line (at least 4 water neighbors, 2 of them water ink) joins
+	 * the water. Tile pieces are judged one at a time, so where four tiles meet, the last pixel or two of a shore
+	 * line can otherwise keep the land's ink, a speck of sand in the sea. Two passes close two-pixel gaps.
+	 */
+	private static void adoptLoneShorePixels(int[] owner, int[] pixels, boolean[] water, int n, int side) {
+		for (int pass = 0; pass < 2; pass++) {
+			int[] adopted = new int[owner.length];
+			for (int y = 1; y < n - 1; y++) {
+				for (int x = 1; x < n - 1; x++) {
+					int i = y * n + x;
+					if (owner[i] != OWN || pixels[i] >>> 24 == 0 || water[tileOf(x, y, side)]) continue;
+					int waterNeighbors = 0, waterInk = 0, label = OWN;
+					for (int dy = -1; dy <= 1; dy++) {
+						for (int dx = -1; dx <= 1; dx++) {
+							if (dx == 0 && dy == 0) continue;
+							int j = (y + dy) * n + x + dx;
+							int o = owner[j], waterLabel = OWN;
+							if (o > 0 && water[o - 1]) waterLabel = o;
+							else if (o == OWN && water[tileOf(x + dx, y + dy, side)]) waterLabel = tileOf(x + dx, y + dy, side) + 1;
+							if (waterLabel == OWN) continue;
+							waterNeighbors++;
+							if (pixels[j] >>> 24 != 0) waterInk++;
+							if (label == OWN) label = waterLabel;
+						}
+					}
+					if (waterNeighbors >= 4 && waterInk >= 2) adopted[i] = label;
+				}
+			}
+			for (int i = 0; i < owner.length; i++) if (adopted[i] != OWN) owner[i] = adopted[i];
+		}
+	}
+
+	/** A pixel's tile, in the ringed layout {@link #owners} uses. */
+	private static int tileOf(int x, int y, int side) {
+		return (y / PX + 1) * side + x / PX + 1;
 	}
 
 	/** What lies past one side of a quarter-tile: {@link #OWN} (same kind), {@link #OUTSIDE}, or a neighbor's index + 1. */
