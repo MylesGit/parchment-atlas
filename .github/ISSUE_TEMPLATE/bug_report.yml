@@ -1,0 +1,90 @@
+name: Bug report
+description: Something doesn't work, looks wrong, or crashes the game.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. A few minutes here saves a lot of back-and-forth later.
+
+        Parchment Atlas is a small project maintained in spare time. Please be patient and keep things friendly.
+  - type: checkboxes
+    id: etiquette
+    attributes:
+      label: Before you report
+      description: Please confirm each of these. Reports that skip them may be closed.
+      options:
+        - label: I searched the [existing issues](https://github.com/MylesGit/parchment-atlas/issues?q=is%3Aissue) (open and closed) and this hasn't been reported yet.
+          required: true
+        - label: I'm using the latest version of Parchment Atlas for my Minecraft version.
+          required: true
+        - label: I downloaded the mod from Modrinth or this GitHub repository, not a reupload site.
+          required: true
+        - label: I tested with only Parchment Atlas, Fabric API and (optionally) Mod Menu installed, or I name the other mod involved below.
+          required: true
+        - label: This issue is about one problem. (Please open separate issues for separate problems.)
+          required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What went wrong, and what did you expect instead? Screenshots help a lot for anything visual.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can someone else make it happen? Be as specific as you can.
+      placeholder: |
+        1. Open the atlas in the Nether
+        2. Turn on the portal overlay
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: minecraft
+    attributes:
+      label: Minecraft version
+      options:
+        - "26.2"
+        - "26.3"
+    validations:
+      required: true
+  - type: input
+    id: mod-version
+    attributes:
+      label: Parchment Atlas version
+      description: From the jar's file name or Mod Menu.
+      placeholder: "1.0.0+26.2"
+    validations:
+      required: true
+  - type: input
+    id: loader
+    attributes:
+      label: Fabric Loader and Fabric API versions
+      placeholder: "Loader 0.20.1, Fabric API 0.161.0+26.2"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log or crash report
+      description: |
+        Upload your `logs/latest.log` (or the crash report from `crash-reports/`) to [mclo.gs](https://mclo.gs) and paste the link here. Please don't paste whole logs into the issue.
+      placeholder: https://mclo.gs/...
+  - type: textarea
+    id: other-mods
+    attributes:
+      label: Other mods, resource packs or modpack
+      description: If the problem only happens alongside another mod or a resource pack, name it (and its version). If you play a modpack, say which one and whether the problem also happens without it.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where were you playing?
+      options:
+        - Singleplayer
+        - Multiplayer server
+        - Both
+    validations:
+      required: false
