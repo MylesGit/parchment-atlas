@@ -72,9 +72,11 @@ public final class BiomeColors {
 		int side = TILES + 2;
 		int[] colors = new int[side * side];
 		boolean[] water = new boolean[side * side];
+		int[] biome = new int[side * side];
 		for (int tz = 0; tz < side; tz++) {
 			for (int tx = 0; tx < side; tx++) {
 				int center = (tz + radius) * rawSide + tx + radius;
+				biome[tz * side + tx] = grid.getBiome((regionX * TILES + tx - 1) * step, (regionZ * TILES + tz - 1) * step);
 				water[tz * side + tx] = rawWater[center];
 				colors[tz * side + tx] = radius == 0 ? raw[center] : blur(raw, rawWater, rawSide, center, radius);
 			}
@@ -90,11 +92,15 @@ public final class BiomeColors {
 		// blending the color holds flat across most of a tile; with it, it glides from center to center.
 		int[] near = new int[TILES * PX];
 		float[] weight = new float[TILES * PX];
+		// Within one biome only the shading of its hills changes from tile to tile: that glides straight from center
+		// to center, so a hill rises smoothly instead of in flat terraces, even with blending off.
+		float[] glide = new float[TILES * PX];
 		for (int p = 0; p < near.length; p++) {
 			float u = (p + 0.5F) / PX - 0.5F; // in tiles, 0 = center of the first tile
 			int t0 = (int) Math.floor(u);
 			near[p] = t0 + 1; // index into the ringed array
 			weight[p] = radius == 0 ? smooth(u - t0) : u - t0;
+			glide[p] = u - t0;
 		}
 		int[] owners = owners(outlineMask, pixels, grid, regionX, regionZ, step, colors, water);
 		int[] corner = new int[4];
@@ -112,7 +118,7 @@ public final class BiomeColors {
 					continue;
 				}
 				int alpha = pixel >>> 24;
-				if (owners[i] == OUTSIDE) { // beyond the map's ragged edge, or out in the void: left uncolored
+				if (owners[i] == OUTSIDE || owners[i] == VOID) { // beyond the map's ragged edge, or out in the void: uncolored
 					if (dark && alpha != 0) pixels[i] = Theme.ink(pixel);
 					continue;
 				}
@@ -124,10 +130,20 @@ public final class BiomeColors {
 				corner[1] = corner[0] + 1;
 				corner[2] = corner[0] + side;
 				corner[3] = corner[2] + 1;
-				w[0] = (1 - wx) * (1 - wz);
-				w[1] = wx * (1 - wz);
-				w[2] = (1 - wx) * wz;
-				w[3] = wx * wz;
+				int b = biome[corner[0]];
+				if (radius == 0 && b != 0 && biome[corner[1]] == b && biome[corner[2]] == b && biome[corner[3]] == b) {
+					wx = glide[x];
+					float gz = glide[y];
+					w[0] = (1 - wx) * (1 - gz);
+					w[1] = wx * (1 - gz);
+					w[2] = (1 - wx) * gz;
+					w[3] = wx * gz;
+				} else {
+					w[0] = (1 - wx) * (1 - wz);
+					w[1] = wx * (1 - wz);
+					w[2] = (1 - wx) * wz;
+					w[3] = wx * wz;
+				}
 				boolean ownWater = water[ownIndex];
 				float total = 0;
 				for (int k = 0; k < 4; k++) {
@@ -157,6 +173,65 @@ public final class BiomeColors {
 				pixels[i] = 0xFF000000 | (alpha == 255 ? shade : mix(paper, shade, alpha / 255F));
 			}
 		}
+		castShadows(pixels, owners, grid, regionX, regionZ, step, colors);
+	}
+
+	/** How dark an island's shadow on the void is, one and two pixels below its coast (alpha of black, 0-255). */
+	private static final int SHADOW_NEAR = 0x58, SHADOW_FAR = 0x28;
+
+	/**
+	 * Islands over the void cast a short shadow down and to the right onto it, so they read as floating rather than
+	 * as holes cut in the page. Only onto the void: the map's ragged edge toward unexplored ground gets none.
+	 */
+	private static void castShadows(int[] pixels, int[] owners, TileGrid grid, int regionX, int regionZ, int step, int[] colors) {
+		int n = TILES * PX, side = TILES + 2;
+		boolean[] voidTile = new boolean[side * side];
+		boolean any = false;
+		for (int tz = 0; tz < side; tz++) {
+			for (int tx = 0; tx < side; tx++) {
+				int cx = (regionX * TILES + tx - 1) * step, cz = (regionZ * TILES + tz - 1) * step;
+				boolean v = colors[tz * side + tx] == 0 && grid.isExplored(cx, cz);
+				voidTile[tz * side + tx] = v;
+				any |= v;
+			}
+		}
+		if (!any) return;
+		int[] shade = new int[n * n];
+		for (int y = 0; y < n; y++) {
+			for (int x = 0; x < n; x++) {
+				int i = y * n + x;
+				boolean sky = owners[i] == VOID || (owners[i] == OWN && voidTile[tileOf(x, y, side)]);
+				if (!sky) continue;
+				if (island(owners, colors, voidTile, n, side, x - 1, y - 1) || island(owners, colors, voidTile, n, side, x, y - 1)) {
+					shade[i] = SHADOW_NEAR;
+				} else if (island(owners, colors, voidTile, n, side, x - 1, y - 2) || island(owners, colors, voidTile, n, side, x - 2, y - 2)
+					|| island(owners, colors, voidTile, n, side, x, y - 2) || island(owners, colors, voidTile, n, side, x - 2, y - 1)) {
+					shade[i] = SHADOW_FAR;
+				}
+			}
+		}
+		for (int i = 0; i < shade.length; i++) {
+			if (shade[i] != 0) pixels[i] = darken(pixels[i], shade[i]);
+		}
+	}
+
+	/** Whether a pixel is island ground: part of a colored tile, not out past its coast. */
+	private static boolean island(int[] owners, int[] colors, boolean[] voidTile, int n, int side, int x, int y) {
+		if (x < 0 || y < 0 || x >= n || y >= n) return false;
+		int o = owners[y * n + x];
+		if (o == OUTSIDE || o == VOID) return false;
+		int tile = o > 0 ? o - 1 : tileOf(x, y, side);
+		return colors[tile] != 0 && !voidTile[tile];
+	}
+
+	/** Lays black at the given alpha over a pixel, which may be transparent (the sky behind shows through). */
+	private static int darken(int argb, int shadow) {
+		int a = argb >>> 24;
+		if (a == 0) return shadow << 24;
+		float keep = 1 - shadow / 255F;
+		int outA = Math.min(255, a + Math.round(shadow * (1 - a / 255F)));
+		int r = Math.round(((argb >> 16) & 0xFF) * keep), g = Math.round(((argb >> 8) & 0xFF) * keep), b = Math.round((argb & 0xFF) * keep);
+		return outA << 24 | r << 16 | g << 8 | b;
 	}
 
 	private static int weighted(int[] values, int[] corner, float[] w, float total) {
@@ -224,10 +299,13 @@ public final class BiomeColors {
 	private static final int OWN = 0;
 	/** {@link #owners} value: the pixel is beyond the map's ragged edge and stays empty. */
 	private static final int OUTSIDE = -1;
+	/** {@link #owners} value: like {@link #OUTSIDE}, but out in the void (an uncolored tile) rather than unexplored. */
+	private static final int VOID = -2;
 
 	/**
 	 * Who each pixel past an outline belongs to (see {@link SheetMasks}), for quarter-tiles facing a different
-	 * neighbor: {@link #OUTSIDE} for blank space toward unexplored land or an uncolored tile (the void); for a water tile next to land, the blank
+	 * neighbor: {@link #OUTSIDE} for blank space toward unexplored land, {@link #VOID} toward an uncolored tile (the
+	 * End's void); for a water tile next to land, the blank
 	 * space before its shore line is the land's; for a land tile next to water, ripples it drew past its outline
 	 * (a beach) are the water's. Everything else stays {@link #OWN}.
 	 *
@@ -265,8 +343,8 @@ public final class BiomeColors {
 						if (label == OWN) continue;
 						boolean blank = pixels[i] >>> 24 == 0;
 						boolean past = (m & SheetMasks.BLANK) != 0 && blank;
-						if (label == OUTSIDE) {
-							if (past) owner[i] = OUTSIDE;
+						if (label == OUTSIDE || label == VOID) {
+							if (past) owner[i] = label;
 						} else if (water[own] ? past : (m & (SheetMasks.DRAWN | SheetMasks.ALL_WATER)) != 0) {
 							owner[i] = label;
 						}
@@ -328,7 +406,7 @@ public final class BiomeColors {
 					for (int dx = -1; dx <= 1; dx++) {
 						if (dx == 0 && dy == 0) continue;
 						int o = owner[i + dy * n + dx];
-						if (o == OUTSIDE || (o == OWN && colors[tileOf(x + dx, y + dy, side)] == 0)) empty++;
+						if (o == OUTSIDE || o == VOID || (o == OWN && colors[tileOf(x + dx, y + dy, side)] == 0)) empty++;
 					}
 				}
 				if (empty >= 6) {
@@ -337,19 +415,22 @@ public final class BiomeColors {
 				}
 			}
 		}
-		for (int i : dropped) owner[i] = OUTSIDE;
+		for (int i : dropped) owner[i] = VOID;
 	}
 
 	private static int tileOf(int x, int y, int side) {
 		return (y / PX + 1) * side + x / PX + 1;
 	}
 
-	/** What lies past one side of a quarter-tile: {@link #OWN} (same kind), {@link #OUTSIDE}, or a neighbor's index + 1. */
+	/**
+	 * What lies past one side of a quarter-tile: {@link #OWN} (same kind), {@link #OUTSIDE}, {@link #VOID}, or a
+	 * neighbor's index + 1.
+	 */
 	private static int beyond(TileGrid grid, int chunkX, int chunkZ, int neighbor, int[] colors, boolean[] water, int own) {
 		if (!grid.isExplored(chunkX, chunkZ)) return OUTSIDE;
 		// An uncolored neighbor (the End's void): the color stops at the tile art's outline, like at the map's edge,
 		// so an island's ground follows its drawn coast instead of filling the tile square.
-		if (colors[neighbor] == 0 && colors[own] != 0) return OUTSIDE;
+		if (colors[neighbor] == 0 && colors[own] != 0) return VOID;
 		if (colors[neighbor] != 0 && water[neighbor] != water[own]) return neighbor + 1;
 		return OWN;
 	}

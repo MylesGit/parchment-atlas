@@ -1,0 +1,11 @@
+{
+  "borderType": "inner",
+  "tags": [
+    "parchment_atlas:shore_water",
+    "parchment_atlas:swamp_water"
+  ],
+  "tilesTo": [
+    "parchment_atlas:feature/water/water_1",
+    "parchment_atlas:feature/water/water_2"
+  ]
+}

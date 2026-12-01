@@ -37,12 +37,23 @@ public final class TileTextures {
 	private static Map<Identifier, TileTexture> textures = Map.of();
 	/** Decoded ARGB pixels (32x48) of every tile sheet; read by the map painter thread, replaced whole on reload. */
 	private static volatile Map<TileTexture, int[]> sheetPixels = Map.of();
+	/**
+	 * Tag for tiles whose edge line only marks where the biome ends (a snowfield's box). The colored style draws
+	 * such a tile whole when only colored land is round it, since the change of color shows the border already.
+	 */
+	public static final Identifier SOFT_EDGE = ParchmentAtlas.id("soft_edge");
+	private static volatile Set<TileTexture> softEdges = Set.of();
 
 	private TileTextures() {
 	}
 
 	public static Map<Identifier, TileTexture> getTextures() {
 		return textures;
+	}
+
+	/** Whether a tile is tagged {@link #SOFT_EDGE}. */
+	public static boolean softEdge(@Nullable TileTexture texture) {
+		return texture != null && softEdges.contains(texture);
 	}
 
 	public static @Nullable TileTexture get(Identifier id) {
@@ -119,6 +130,9 @@ public final class TileTextures {
 			r.tilesToVertical.forEach(o -> texture.tilesToVertical().add(built.get(o)));
 		});
 		textures = Map.copyOf(built);
+		Set<TileTexture> soft = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+		tagMembers.getOrDefault(SOFT_EDGE, Set.of()).forEach(id -> soft.add(built.get(id)));
+		softEdges = soft;
 		Map<TileTexture, int[]> pixels = new IdentityHashMap<>();
 		for (Map.Entry<Identifier, Resource> e : TEXTURES.listMatchingResources(manager).entrySet()) {
 			TileTexture texture = built.get(TEXTURES.fileToId(e.getKey()));

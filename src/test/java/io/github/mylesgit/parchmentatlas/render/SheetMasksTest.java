@@ -71,6 +71,28 @@ class SheetMasksTest {
 	}
 
 	@Test
+	void innerCornersOfShoreArtAreLand() {
+		// Rocks and trees filling an inner corner aren't ripples: the diagonal water tile draws that bit of shore.
+		for (String shore : new String[]{"biome/wetland/stony_shore/stone_spikes_shore_water", "biome/wetland/swamp/mangrove/mangrove_shore_water_1", "biome/wetland/swamp/mangrove/mangrove_shore_water_2"}) {
+			byte[] mask = SheetMasks.of(TestSheets.sheet(shore));
+			for (SubTile.Part part : SubTile.Part.values()) {
+				assertEquals(0, count(mask, part, SubTile.Shape.CONCAVE, (byte) (SheetMasks.DRAWN | SheetMasks.ALL_WATER)), shore + " inner corner " + part);
+			}
+		}
+	}
+
+	@Test
+	void mangrovesDrawTheSeaPastTheirOutline() {
+		for (String shore : new String[]{"biome/wetland/swamp/mangrove/mangrove_shore_water_1", "biome/wetland/swamp/mangrove/mangrove_shore_water_2"}) {
+			byte[] mask = SheetMasks.of(TestSheets.sheet(shore));
+			for (SubTile.Part part : SubTile.Part.values()) {
+				assertTrue(count(mask, part, SubTile.Shape.HORIZONTAL, SheetMasks.DRAWN) > 0, shore + " edge " + part);
+				assertTrue(count(mask, part, SubTile.Shape.VERTICAL, SheetMasks.DRAWN) > 0, shore + " side " + part);
+			}
+		}
+	}
+
+	@Test
 	void interiorPiecesAreAlwaysInside() {
 		byte[] mask = SheetMasks.of(TestSheets.sheet("biome/wetland/beach/sand_shore_water_1"));
 		for (SubTile.Part part : SubTile.Part.values()) {

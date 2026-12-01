@@ -1,6 +1,7 @@
 {
   "tags": [
-    "parchment_atlas:snow_ice_spikes"
+    "parchment_atlas:snow_ice_spikes",
+    "parchment_atlas:soft_edge"
   ],
   "tilesTo": [
     "#parchment_atlas:snow_ice_spikes"

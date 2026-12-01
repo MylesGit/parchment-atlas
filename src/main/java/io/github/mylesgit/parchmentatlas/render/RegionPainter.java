@@ -4,6 +4,7 @@ import io.github.mylesgit.parchmentatlas.tiles.SubTile;
 import io.github.mylesgit.parchmentatlas.tiles.SubTileQuartet;
 import io.github.mylesgit.parchmentatlas.tiles.TileRenderIterator;
 import io.github.mylesgit.parchmentatlas.tiles.TileTexture;
+import io.github.mylesgit.parchmentatlas.tiles.TileTextures;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.Function;
@@ -51,6 +52,14 @@ public final class RegionPainter {
 				int sx = sub.x - offset, sy = sub.y - offset;
 				if (sub.texture == null || sx < 0 || sy < 0 || sx >= subtilesPerSide || sy >= subtilesPerSide) continue;
 				SubTile s = sub;
+				if (outlineMask != null && s.shape != SubTile.Shape.FULL && source instanceof TileGrid grid
+					&& amongLandOnly(grid, minChunkX - marginBefore * step + sub.x / 2 * step, minChunkZ - marginBefore * step + sub.y / 2 * step, step, s.texture)) {
+					// A soft-edged tile among colored land: the colors show the border, so its edge line (a
+					// snowfield's box) would only read as a fence. Drawn whole instead.
+					s = new SubTile(sub.part);
+					s.texture = sub.texture;
+					s.shape = SubTile.Shape.FULL;
+				}
 				int[] sheet = sheets.apply(s.texture);
 				if (sheet == null) continue;
 				if (pixels == null) pixels = new int[REGION_PX * REGION_PX];
@@ -75,5 +84,20 @@ public final class RegionPainter {
 			}
 		}
 		return pixels;
+	}
+
+	/**
+	 * Whether a {@link TileTextures#SOFT_EDGE} tile has only colored land round it. Next to water, the void or
+	 * unexplored ground it keeps its edges, which draw the coast or the map's ragged rim.
+	 */
+	private static boolean amongLandOnly(TileGrid grid, int chunkX, int chunkZ, int step, TileTexture texture) {
+		if (!TileTextures.softEdge(texture)) return false;
+		for (int dz = -1; dz <= 1; dz++) {
+			for (int dx = -1; dx <= 1; dx++) {
+				int x = chunkX + dx * step, z = chunkZ + dz * step;
+				if (grid.getColor(x, z) == 0 || grid.isWater(x, z)) return false;
+			}
+		}
+		return true;
 	}
 }

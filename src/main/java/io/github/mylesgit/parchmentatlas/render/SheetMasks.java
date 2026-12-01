@@ -58,7 +58,10 @@ public final class SheetMasks {
 				// Blank space past the outline: any ink is a wall (water art draws its shore line lightly).
 				int[] region = flood(sheet, w, ox, oy, left, top, fromSide, fromEnd, fromCorner, 1);
 				if (region != null) for (int k : region) mask[(oy + k / SUB) * w + ox + k % SUB] |= BLANK;
-				// Water drawn past a strong outline (shore art): light ripples don't stop this one.
+				// Water drawn past a strong outline (shore art): light ripples don't stop this one. Never in an inner
+				// corner: there the water tile on the diagonal draws its own shore, and shore art fills the corner with
+				// its ground (whose texture, a stony shore's rocks or a mangrove's trees, could pass for ripples).
+				if (shape == SubTile.Shape.CONCAVE) continue;
 				int[] drawn = flood(sheet, w, ox, oy, left, top, fromSide, fromEnd, fromCorner, LINE_ALPHA);
 				if (drawn != null && marked(sheet, w, ox, oy, drawn) * 5 >= drawn.length) {
 					for (int k : drawn) mask[(oy + k / SUB) * w + ox + k % SUB] |= DRAWN;

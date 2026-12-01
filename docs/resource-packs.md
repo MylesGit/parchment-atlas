@@ -48,7 +48,11 @@ transparency.
 - Blank space past an edge piece's outline is left for the neighbor: a water tile's shore line, or the ragged
   edge of the explored map.
 - Land art that draws the neighboring water itself (a beach's ripples beyond its sand) should have **`shore`** in
-  its file name, like the bundled `sand_shore_water_1.png`. Its ripples are then colored as the sea.
+  its file name, like the bundled `sand_shore_water_1.png`. Its ripples are then colored as the sea. Its inner
+  corner pieces are always read as its own ground.
+- A tile whose edge line only marks where the biome ends (the snowfield's box round the bundled snow tiles) can
+  carry the **`parchment_atlas:soft_edge`** tag. When only colored land surrounds it, it's drawn whole, since the
+  change of color shows the border already. Next to water, the void or unexplored ground it keeps its edges.
 
 ## Tiling rules: `assets/<namespace>/atlas/tile/<path>.json`
 
