@@ -1,0 +1,55 @@
+name: Modded biome looks wrong
+description: A biome from a worldgen mod is drawn with the wrong tiles or colors.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Biomes from other mods are drawn like the closest vanilla biome, guessed from their name, tags and climate. Some guesses miss, and these reports help fix them.
+
+        A resource pack can also give any biome its own tiles and color right away; see the [resource pack guide](https://github.com/MylesGit/parchment-atlas/blob/main/docs/resource-packs.md).
+  - type: checkboxes
+    id: etiquette
+    attributes:
+      label: Before you report
+      options:
+        - label: I searched the [existing issues](https://github.com/MylesGit/parchment-atlas/issues?q=is%3Aissue) and this biome hasn't been reported yet.
+          required: true
+        - label: I'm using the latest version of Parchment Atlas.
+          required: true
+  - type: input
+    id: biome
+    attributes:
+      label: Biome id
+      description: Hover the biome in the atlas; the line at the top shows its name and what it's "drawn like". The id is in the log line below, e.g. `terralith:moonlight_grove`.
+      placeholder: "terralith:moonlight_grove"
+    validations:
+      required: true
+  - type: input
+    id: worldgen-mod
+    attributes:
+      label: Worldgen mod and version
+      placeholder: "Terralith 2.6.0"
+    validations:
+      required: true
+  - type: input
+    id: log-line
+    attributes:
+      label: The log line for this biome
+      description: Search `logs/latest.log` for the biome id. It looks like `Drawing biome terralith:moonlight_grove like minecraft:flower_forest`.
+  - type: textarea
+    id: should-look
+    attributes:
+      label: What should it look like?
+      description: Which vanilla biome is it closest to, or what is it like in game (trees, terrain, water, colors)? A screenshot of the biome in game and on the atlas helps most.
+    validations:
+      required: true
+  - type: dropdown
+    id: minecraft
+    attributes:
+      label: Minecraft version
+      options:
+        - "26.2"
+        - "26.3"
+    validations:
+      required: true

@@ -1,0 +1,42 @@
+name: Feature request
+description: Suggest an idea or improvement.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome! A few things about what Parchment Atlas is (and isn't) help keep requests on track:
+
+        - It's **client-side only** and works on any server, so it can't use anything the server doesn't send to players.
+        - It maps **biomes, not structures**. It won't find villages, temples or other structures for you; that's on purpose, so exploring stays yours.
+        - It's for **Fabric** on **current Minecraft versions**. Requests for Forge/NeoForge ports or older versions will be closed.
+        - Please don't ask for release dates ("ETA?"). Features ship when they're ready.
+  - type: checkboxes
+    id: etiquette
+    attributes:
+      label: Before you suggest
+      options:
+        - label: I searched the [existing issues](https://github.com/MylesGit/parchment-atlas/issues?q=is%3Aissue) (open and closed) and this hasn't been suggested yet.
+          required: true
+        - label: This is one idea. (Please open separate issues for separate ideas.)
+          required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would this help with?
+      description: Describe the situation in your game where you wanted this. The "why" matters more than the exact solution.
+      placeholder: When I come back from a long trip, I can't tell which of my markers I still need to visit...
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How do you imagine it working? Sketches or mockups are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you tried instead?
+      description: Other mods, resource packs or workarounds you've used for this.
