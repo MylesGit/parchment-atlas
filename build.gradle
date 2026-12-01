@@ -72,7 +72,7 @@ jar {
 	def projectName = project.name
 	inputs.property "projectName", projectName
 
-	from("LICENSE", "COPYING") {
+	from(["LICENSE", "COPYING"]) {
 		rename { "${it}_$projectName" }
 	}
 	from("CREDITS.md")
