@@ -1,0 +1,19 @@
+{
+  "color": "#6E8B45",
+  "textures": {
+    "valley": [
+      "parchment_atlas:base/grass",
+      "parchment_atlas:biome/flatland/plains/grass_3",
+      "parchment_atlas:biome/flatland/plains/grass_oak_sparse",
+      "parchment_atlas:biome/flatland/plains/grass_oak_fancy_tall_sparse",
+      "parchment_atlas:biome/flatland/plains/grass_oak_fancy_sparse"
+    ],
+    "high": {
+      "parchment_atlas:biome/flatland/plains/grass_hills_low": 4,
+      "parchment_atlas:biome/flatland/plains/grass_oak_sparse_hills_low": 1,
+      "parchment_atlas:biome/flatland/plains/grass_oak_fancy_tall_sparse_hills_low": 1,
+      "parchment_atlas:biome/flatland/plains/grass_oak_fancy_sparse_hills_low": 1
+    },
+    "peak": "parchment_atlas:biome/flatland/plains/grass_hills"
+  }
+}

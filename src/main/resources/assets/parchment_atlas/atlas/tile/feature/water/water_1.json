@@ -1,0 +1,10 @@
+{
+  "tags": [
+    "parchment_atlas:water"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:water",
+    "#parchment_atlas:ice",
+    "#parchment_atlas:shore_water"
+  ]
+}

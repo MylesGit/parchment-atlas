@@ -1,0 +1,9 @@
+{
+  "borderType": "inner",
+  "tags": [
+    "parchment_atlas:shore_lava"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:lava"
+  ]
+}

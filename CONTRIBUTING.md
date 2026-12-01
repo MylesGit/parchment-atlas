@@ -1,0 +1,139 @@
+# Working on Parchment Atlas
+
+## Building
+
+**JDK 25**, and the same toolchain as Fabric's official example mod (Loom 1.19-SNAPSHOT, Fabric Loader 0.20.1).
+
+The mod supports **Minecraft 26.2 and 26.3** from one source tree, with a separate jar for each. Pick the version
+with `-Pmc` (the default, 26.2, is set in `gradle.properties`):
+
+```sh
+./gradlew build                # for 26.2: build/libs/parchment-atlas-<version>+26.2.jar (runs the tests too)
+./gradlew build -Pmc=26.3      # for 26.3: build/libs/parchment-atlas-<version>+26.3.jar
+./gradlew test -Pmc=26.3       # just the tests; report in build/reports/tests/test/index.html
+./gradlew runClient -Pmc=26.3  # a development client with the mod loaded
+```
+
+Each version's Minecraft and Fabric API numbers live in `versions/<mc>.properties`; `fabric.mod.json` gets the
+matching Minecraft dependency at build time. A jar has to be built against its own version: some values, like key
+codes, are copied into the jar when it's compiled, and they differ between versions (26.3 switched from GLFW to
+SDL for input). So name keys through `InputConstants` (`KEY_LEFT`, `MOUSE_BUTTON_RIGHT`...), never GLFW, and
+compare them with `if`, not `switch`, since they may not be compile-time constants.
+
+**Adding a version:** add `versions/<mc>.properties` (take the numbers from that version's `fabric-example-mod`
+branch), add it to the matrix in `.github/workflows/build.yml`, and build. If code has to differ between versions,
+consider a multi-version tool such as Stonecutter.
+
+GitHub Actions (`.github/workflows/build.yml`) builds and tests every supported version on each push and pull
+request, and attaches the jars to the run. If it fails with "permission denied" on `gradlew`, mark the file executable in git:
+`git update-index --chmod=+x gradlew`.
+
+## Tests
+
+Unit tests live in `src/test/java` and run on JUnit 5 through `fabric-loader-junit`, so Minecraft classes such as
+`Identifier` load as they do in game. They cover the logic that doesn't need a running game:
+
+| Test | Covers |
+|---|---|
+| `BiomeLookalikeTest` | how modded biomes pick the vanilla biome they're drawn like |
+| `SurfaceColorsTest` | measured biome colors: when they're trusted, repaints, saving |
+| `DimensionAtlasTest` | the map file format |
+| `WorldIdentityTest` | per-world folder names |
+| `SheetMasksTest` | reading outlines from tile art (shores, ponds, beaches) |
+| `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
+| `ThemeTest` | the binder shading laid over the colored map |
+
+`BiomeColorsTest` and `SheetMasksTest` paint with the mod's real tile art from `src/main/resources`, so changes to
+the art are tested too. Rendering, screens and chunk scanning need the game; check those in `runClient`.
+
+## How the code is organized
+
+| Package | What's in it |
+|---|---|
+| `ParchmentAtlas` | entrypoint: keybind, events (chunk loads, joining and leaving worlds, deaths), autosave |
+| `data` | what gets saved: `AtlasStorage` (per world), `DimensionAtlas` (explored chunks), `Marker`, `SurfaceColors` (measured biome colors), `Trails` (where you've walked), `BiomeFinder` (explored biomes split into areas, for the list's Biomes tab), `MarkerHistory` (undo and redo of marker changes), `ChunkScanner` (biome and height of a chunk), `WorldIdentity` (which folder a world uses) |
+| `tiles` | the Antique Atlas tiling: tile sheets and their rules, the biome → tiles mapping, autotiling, and `BiomeLookalike` for modded biomes |
+| `render` | the map image: `RegionPainter` paints 16×16-tile regions, `MapTileCache` paints them in the background and uploads them, `BiomeColors` and `SheetMasks` do the colored style, `BlockColorSampler` measures block colors, `MapExporter` writes PNGs |
+| `gui` | the atlas screen, marker editor, settings screen, book drawing, `Theme` (night theme, binder shading), `CoordinateQuery` (reading "x z" typed in search), `MarkerGroups` (which markers overlap on screen), and `PortalOverlay` (the 8:1 scale math for the portal planning overlay; the overlay keeps its own `MapTileCache` so toggling it never repaints the main map) |
+| `marker` | marker icons |
+| `compat` | Mod Menu integration |
+
+The map is drawn from cached region textures. A region's tiles are copied on the main thread (`TileGrid`, which is
+quick), painted on a background thread (`RegionPainter`, then `BiomeColors` for the colored style), encoded
+to PNG and uploaded under a per-frame time budget. When chunks change, only the regions touching them repaint.
+
+## Save files
+
+Each world's folder in `.minecraft/parchment_atlas/` holds:
+
+| File | Format version |
+|---|---|
+| `map_<dimension>.dat` | `DimensionAtlas.FORMAT` |
+| `markers.json` | `AtlasStorage.MARKERS_FORMAT` (a marker's optional `"task"` is `"open"` or `"done"`) |
+| `colors_<dimension>.json` | `SurfaceColors.FORMAT` |
+| `trails.json` | `Trails.FORMAT` (rebuilt empty if unreadable: trails are a convenience) |
+| `dimensions.json` | `AtlasStorage.DIMENSIONS_FORMAT` (the dimensions that get a tab; map file names can't be read back into ids) |
+
+When you change a file's layout, bump its version and teach the loader to read the previous one, so players keep
+their maps. A file the mod can't read (damaged, or from a newer version) is renamed to `<name>.unreadable` rather
+than overwritten. Colors are the exception: they can be measured again, so an old color file is simply dropped. `dimensions.json`
+is also rebuilt if unreadable, from the vanilla map files and the dimensions in `markers.json`.
+
+## Mod Menu
+
+Mod Menu support uses a compile-only copy of Mod Menu's API (`src/modmenuApi`, wired up in `build.gradle`) instead
+of a Maven dependency, so no Mod Menu version has to match. If Gradle complains about that `sourceSets` block,
+delete it along with `src/modmenuApi`, `compat/ModMenuIntegration.java` and the `modmenu` entrypoint; the settings
+bookmark still works.
+
+## Minecraft calls to check first if the build breaks
+
+The mod was first written without a Minecraft 26.2 jar to compile against. API names were checked against the 26.2
+branches of Fabric API, the Fabric example mod and Mod Menu. These calls are standard vanilla but weren't seen in
+those sources, so look at them first if `compileJava` complains:
+
+- `WorldIdentity`: `MinecraftServer.getWorldData().getLevelName()`, `Minecraft.getCurrentServer()`, `ServerData.ip`.
+  The save-folder name (`MinecraftServer.storageSource.getLevelId()`) and seed hash (`BiomeManager.biomeZoomSeed`)
+  are read by reflection, so they can't break the build; if they stop working, the log says so and the mod falls
+  back to one map per world name or server address.
+- `ChunkScanner`: `level.dimensionType().hasCeiling()`
+- `BlockColorSampler`: `getModelManager().getBlockStateModelSet().get(state)`, `collectParts`,
+  `particleMaterial().sprite()`, `BakedQuad.materialInfo().sprite()`, `getBlockColors().getTintSources(state)`,
+  `colorInWorld`, `NativeImage.getPixel`. These are the calls Color Accurate Maps uses on 26.2. If they fail at
+  runtime, the map logs one warning and uses the built-in colors.
+- `BiomeTileProviders.lookalikeFor`: `Holder.tags()`, `TagKey.location()`. Biome temperature and rainfall
+  (`Biome.climateSettings`) are read by reflection; if that fails, matching uses names and tags only.
+- `MapTileCache`: `TextureManager.release(Identifier)`, `Minecraft.getResourceManager()`, `Minecraft.isSameThread()`
+- `ParchmentAtlas.checkForDeath`: `Player.getLastDeathLocation()`, `GlobalPos.dimension()` / `pos()`
+- `MapExporter`: `Minecraft.execute(Runnable)`
+- `ConfigScreen`: `CommonComponents.OPTION_ON` / `OPTION_OFF`, `Button.setMessage`
+- `AtlasScreen` marker list: `EditBox.visible` / `isMouseOver` / `isFocused`, `Screen.setFocused(null)`
+- `AtlasScreen` / `MarkerEditScreen`: `MouseButtonEvent.button()`, `EditBox.setMaxLength`,
+  `GuiGraphicsExtractor.setTooltipForNextFrame(Font, List<FormattedCharSequence>, int, int)`
+- `AtlasScreen` page fill: `GuiGraphicsExtractor.fill(int, int, int, int, int)`
+- Dimension tab icons: vanilla's `textures/block/grass_block_side.png`, `netherrack.png`, `end_stone.png` and
+  `textures/item/map.png` (a renamed texture shows as the missing-texture icon, not a crash)
+- Opening the exports folder: `OpenInSystem` calls `Blaze3D.openUri(URI)` (26.3) or `Util.getPlatform().openUri(URI)`
+  (26.2), looked up at runtime because the method moved between versions. Use it for any other "open in browser /
+  file manager" action.
+- Keys (both versions): `InputConstants.KEY_M`, `KEY_LEFT` / `KEY_RIGHT` / `KEY_UP` / `KEY_DOWN`, `KEY_W` / `KEY_S`,
+  `KEY_SPACE`, `KEY_NUMPADENTER`, `MOUSE_BUTTON_RIGHT`, and the 3-argument `KeyMapping(String, int, Category)`
+  constructor. Most were seen in 26.3 code (Fabric API, REI, Iris, Puzzles Lib) and the rest are long-standing
+  vanilla names. Zoom uses typed characters (`CharacterEvent.codepointAsString()`), not key codes.
+- **26.3** was checked against Fabric API's 26.3 branch, the 26.3 example mod, Mod Menu, REI, Iris and Puzzles Lib:
+  every class the mod imports is still there, and the one real change that affects it (input moving from GLFW to
+  SDL) is handled. The first real `./gradlew build -Pmc=26.3` is still the true test.
+- Tests: `net.fabricmc:fabric-loader-junit` (in `build.gradle`). If Gradle can't resolve it, check the version
+  Fabric's documentation currently recommends.
+
+Once the build has been confirmed against the real game, this list can be trimmed.
+
+## Translations
+
+All text is in `src/main/resources/assets/parchment_atlas/lang/`. Add a file named after the language code (`de_de.json`,
+`pt_br.json`...) with the same keys as `en_us.json`.
+
+## Licenses
+
+Code is LGPL-3.0-or-later; textures are CC BY-NC-SA 4.0 (inherited from Antique Atlas 4). Art contributions should use
+CC BY-NC-SA 4.0 too, so the art stays under one license. See `LICENSE` and `CREDITS.md`.

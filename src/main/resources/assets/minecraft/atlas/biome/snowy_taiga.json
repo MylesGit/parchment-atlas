@@ -1,0 +1,15 @@
+{
+  "color": "#A8B8B0",
+  "textures": {
+    "valley": [
+      "parchment_atlas:biome/woodland/taiga/snowy/snow_pine",
+      "parchment_atlas:biome/woodland/taiga/snowy/snow_spruce_pine",
+      "parchment_atlas:biome/woodland/taiga/snowy/snow_pine_spruce"
+    ],
+    "high": [
+      "parchment_atlas:biome/woodland/taiga/snowy/snow_pine_hills",
+      "parchment_atlas:biome/woodland/taiga/snowy/snow_pine_spruce_hills",
+      "parchment_atlas:biome/woodland/taiga/snowy/snow_spruce_pine_hills"
+    ]
+  }
+}

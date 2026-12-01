@@ -1,0 +1,9 @@
+{
+  "color": "#51402F",
+  "textures": {
+    "valley": "parchment_atlas:biome/nether/valley/soul_sand",
+    "low": "parchment_atlas:biome/nether/valley/soul_sand_plateau_low",
+    "high": "parchment_atlas:biome/nether/valley/soul_sand_plateau",
+    "peak": "parchment_atlas:biome/nether/valley/soul_sand_island"
+  }
+}

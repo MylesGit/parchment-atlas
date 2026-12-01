@@ -1,0 +1,9 @@
+{
+  "tags": [
+    "parchment_atlas:mountains",
+    "parchment_atlas:smooth_mountain_tiling"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:smooth_mountain_tiling"
+  ]
+}

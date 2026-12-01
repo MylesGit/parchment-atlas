@@ -1,0 +1,6 @@
+{
+  "parent": "parchment_atlas:biome/woodland/forest/birch/old_growth/birch_tall",
+  "tags": [
+    "parchment_atlas:hills_low"
+  ]
+}

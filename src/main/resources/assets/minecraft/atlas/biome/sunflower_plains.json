@@ -1,0 +1,9 @@
+{
+  "color": "#72904A",
+  "textures": {
+    "parchment_atlas:biome/flatland/plains/sunflower/sunflowers_1": 1,
+    "parchment_atlas:biome/flatland/plains/sunflower/sunflowers_2": 1,
+    "parchment_atlas:base/grass": 1,
+    "parchment_atlas:biome/flatland/plains/grass_3": 1
+  }
+}

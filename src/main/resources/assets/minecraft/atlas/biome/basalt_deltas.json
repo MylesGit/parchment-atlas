@@ -1,0 +1,9 @@
+{
+  "color": "#4B4A4F",
+  "textures": {
+    "parchment_atlas:biome/nether/basalt/basalt_columns_1": 1,
+    "parchment_atlas:biome/nether/basalt/basalt_columns_3": 1,
+    "parchment_atlas:biome/nether/basalt/basalt_columns_2": 1,
+    "parchment_atlas:biome/nether/basalt/basalt_lava_columns": 1
+  }
+}

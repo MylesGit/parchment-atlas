@@ -1,0 +1,7 @@
+{
+  "color": "#E3AEC3",
+  "textures": {
+    "parchment_atlas:biome/highland/grove/cherry/smooth_cherry_mountains": 2,
+    "parchment_atlas:biome/highland/peaks/stony/smooth_mountains": 1
+  }
+}

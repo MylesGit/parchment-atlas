@@ -1,0 +1,11 @@
+{
+  "tags": [
+    "parchment_atlas:grass"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:grass",
+    "#parchment_atlas:grass_hills_low",
+    "#parchment_atlas:grass_hills",
+    "#parchment_atlas:grass_cliffs"
+  ]
+}

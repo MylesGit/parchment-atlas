@@ -1,0 +1,9 @@
+{
+  "parent": "parchment_atlas:base/hills_low",
+  "tags": [
+    "parchment_atlas:mega_spruce_hills_low"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:mega_spruce_hills_low"
+  ]
+}

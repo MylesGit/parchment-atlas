@@ -1,0 +1,10 @@
+{
+  "parent": "parchment_atlas:base/flat",
+  "tags": [
+    "parchment_atlas:sand"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:sand",
+    "#parchment_atlas:sand_hills_low"
+  ]
+}

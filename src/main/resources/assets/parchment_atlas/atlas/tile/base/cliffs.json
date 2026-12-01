@@ -1,0 +1,10 @@
+{
+  "tags": [
+    "parchment_atlas:cliffs"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:cliffs",
+    "#parchment_atlas:low_plateaus",
+    "#parchment_atlas:plateaus"
+  ]
+}

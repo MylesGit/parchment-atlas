@@ -1,0 +1,79 @@
+package io.github.mylesgit.parchmentatlas.render;
+
+import io.github.mylesgit.parchmentatlas.tiles.SubTile;
+import io.github.mylesgit.parchmentatlas.tiles.SubTileQuartet;
+import io.github.mylesgit.parchmentatlas.tiles.TileRenderIterator;
+import io.github.mylesgit.parchmentatlas.tiles.TileTexture;
+import org.jspecify.annotations.Nullable;
+
+import java.util.function.Function;
+
+/**
+ * Paints one map region (16x16 tiles, each tile 16x16 pixels) into an ARGB pixel array, using the same
+ * autotiling as the per-frame renderer. Pure Java, so it can run (and be tested) without the game.
+ */
+public final class RegionPainter {
+	public static final int REGION_TILES = 16;
+	public static final int TILE_PX = 16;
+	public static final int REGION_PX = REGION_TILES * TILE_PX;
+	private static final int SUB = TileTexture.SUBTILE_SIZE;
+
+	private RegionPainter() {
+	}
+
+	/**
+	 * @param source     tile lookup; with {@code step > 1} it must already pick a representative chunk per tile
+	 * @param regionX    region index; the region's first tile starts at chunk {@code regionX * REGION_TILES * step}
+	 * @param step       chunks per tile
+	 * @param sheets     pixels (ARGB, 32x48) of a tile sheet, or null if it couldn't be loaded
+	 * @return the region's pixels, or null if nothing in it has been explored
+	 * @param outlineMask if given (one entry per pixel), filled with each pixel's {@link SheetMasks} flags: whether
+	 *                    it lies past an edge piece's outline
+	 */
+	public static int @Nullable [] paint(TileRenderIterator.TileSource source, int regionX, int regionZ, int step,
+	                                     Function<TileTexture, int @Nullable []> sheets, byte @Nullable [] outlineMask) {
+		int minChunkX = regionX * REGION_TILES * step;
+		int minChunkZ = regionZ * REGION_TILES * step;
+		int maxChunkX = minChunkX + (REGION_TILES - 1) * step;
+		int maxChunkZ = minChunkZ + (REGION_TILES - 1) * step;
+		int[] pixels = null;
+		int subtilesPerSide = REGION_TILES * 2;
+		// The iterator only learns a tile's left/upper neighbors after walking past them, and with step > 1 it stops
+		// before the last tile's right half. Walk two extra tiles before the region and one after, then crop, so
+		// every subtile inside the region sees all its neighbors and regions meet without seams.
+		int marginBefore = 2, marginAfter = 1;
+		int offset = marginBefore * 2; // the region's first tile starts this many subtiles into the walk
+		TileRenderIterator walk = new TileRenderIterator(source,
+			minChunkX - marginBefore * step, minChunkZ - marginBefore * step,
+			maxChunkX + marginAfter * step, maxChunkZ + marginAfter * step, step);
+		for (SubTileQuartet quartet : walk) {
+			for (SubTile sub : quartet) {
+				int sx = sub.x - offset, sy = sub.y - offset;
+				if (sub.texture == null || sx < 0 || sy < 0 || sx >= subtilesPerSide || sy >= subtilesPerSide) continue;
+				SubTile s = sub;
+				int[] sheet = sheets.apply(s.texture);
+				if (sheet == null) continue;
+				if (pixels == null) pixels = new int[REGION_PX * REGION_PX];
+				int srcX = s.getTextureU() * SUB, srcY = s.getTextureV() * SUB;
+				int dstX = sx * SUB, dstY = sy * SUB;
+				for (int row = 0; row < SUB; row++) {
+					System.arraycopy(sheet, (srcY + row) * TileTexture.SHEET_WIDTH + srcX, pixels, (dstY + row) * REGION_PX + dstX, SUB);
+				}
+				if (outlineMask != null) {
+					byte[] mask = SheetMasks.of(sheet);
+					boolean shore = SheetMasks.isShore(s.texture);
+					for (int row = 0; row < SUB; row++) {
+						int from = (srcY + row) * TileTexture.SHEET_WIDTH + srcX, to = (dstY + row) * REGION_PX + dstX;
+						for (int col = 0; col < SUB; col++) {
+							byte m = mask[from + col];
+							// Only shore art draws water; elsewhere light marks past an outline are just shading.
+							if (!shore) m &= SheetMasks.BLANK;
+							outlineMask[to + col] = m;
+						}
+					}
+				}
+			}
+		}
+		return pixels;
+	}
+}

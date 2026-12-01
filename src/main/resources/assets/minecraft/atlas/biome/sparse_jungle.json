@@ -1,0 +1,18 @@
+{
+  "color": "#5A8A32",
+  "textures": {
+    "valley": [
+      "parchment_atlas:biome/woodland/jungle/sparse/grass_palm",
+      "parchment_atlas:biome/woodland/jungle/sparse/grass_oak_swamp_1",
+      "parchment_atlas:biome/woodland/jungle/sparse/grass_oak_swamp_2",
+      "parchment_atlas:base/grass",
+      "parchment_atlas:biome/flatland/plains/grass_3"
+    ],
+    "peak": {
+      "parchment_atlas:biome/woodland/jungle/sparse/grass_palm_hills": 1,
+      "parchment_atlas:biome/woodland/jungle/sparse/grass_oak_swamp_hills_1": 1,
+      "parchment_atlas:biome/woodland/jungle/sparse/grass_oak_swamp_hills_2": 1,
+      "parchment_atlas:biome/flatland/plains/grass_hills": 2
+    }
+  }
+}

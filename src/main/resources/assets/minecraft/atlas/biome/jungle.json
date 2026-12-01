@@ -1,0 +1,18 @@
+{
+  "color": "#3E7A20",
+  "textures": {
+    "valley": [
+      "parchment_atlas:biome/woodland/jungle/jungle_mega",
+      "parchment_atlas:biome/woodland/jungle/jungle_mega_palm"
+    ],
+    "high": [
+      "parchment_atlas:biome/woodland/jungle/jungle_mega_hills_low",
+      "parchment_atlas:biome/woodland/jungle/jungle_mega_palm_hills_low"
+    ],
+    "peak": [
+      "parchment_atlas:biome/woodland/jungle/bushes_oak_swamp_cliffs",
+      "parchment_atlas:biome/woodland/jungle/bushes_jungle_mega_cliffs",
+      "parchment_atlas:biome/woodland/jungle/bushes_cliffs"
+    ]
+  }
+}

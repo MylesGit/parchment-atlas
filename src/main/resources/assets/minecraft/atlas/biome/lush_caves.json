@@ -1,0 +1,7 @@
+{
+  "color": "#5E8A3A",
+  "textures": {
+    "parchment_atlas:biome/cave/lush_caves": 5,
+    "parchment_atlas:biome/cave/lush_caves_aquifier": 1
+  }
+}

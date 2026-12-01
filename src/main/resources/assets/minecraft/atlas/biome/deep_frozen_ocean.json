@@ -1,0 +1,7 @@
+{
+  "color": "#86A9DC",
+  "textures": {
+    "parchment_atlas:biome/nonland/ocean/frozen/deep/water_ice_spikes_1": 1,
+    "parchment_atlas:biome/nonland/ocean/frozen/deep/water_ice_spikes_2": 1
+  }
+}

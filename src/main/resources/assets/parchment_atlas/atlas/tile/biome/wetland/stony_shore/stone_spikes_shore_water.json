@@ -1,0 +1,9 @@
+{
+  "borderType": "inner",
+  "tags": [
+    "parchment_atlas:shore_water"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:water"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "color": "#4C5E33",
+  "textures": {
+    "valley": [
+      "parchment_atlas:biome/wetland/swamp/swamp_water_oak_swamp_1",
+      "parchment_atlas:biome/wetland/swamp/swamp_water_oak_swamp_2",
+      "parchment_atlas:biome/wetland/swamp/swamp_water_oak_swamp_3",
+      "parchment_atlas:biome/wetland/swamp/swamp_water_oak_swamp_sparse_1",
+      "parchment_atlas:biome/wetland/swamp/swamp_water_oak_swamp_sparse_2"
+    ],
+    "high": [
+      "parchment_atlas:biome/wetland/swamp/swamp_water_grass_hills",
+      "parchment_atlas:biome/wetland/swamp/swamp_water_grass_oak_swamp_hills_1",
+      "parchment_atlas:biome/wetland/swamp/swamp_water_grass_oak_swamp_hills_2",
+      "parchment_atlas:biome/wetland/swamp/swamp_water_grass_oak_swamp_hills_3",
+      "parchment_atlas:biome/wetland/swamp/swamp_water_grass_oak_swamp_hills_4"
+    ]
+  }
+}

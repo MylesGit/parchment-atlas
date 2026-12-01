@@ -1,0 +1,8 @@
+{
+  "tags": [
+    "parchment_atlas:hills"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:plateaus"
+  ]
+}

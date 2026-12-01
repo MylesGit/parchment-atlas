@@ -1,0 +1,6 @@
+{
+  "parent": "parchment_atlas:biome/woodland/taiga/pine",
+  "tags": [
+    "parchment_atlas:hills_low"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "color": "#4E6E45",
+  "textures": {
+    "valley": [
+      "parchment_atlas:biome/woodland/taiga/pine",
+      "parchment_atlas:biome/woodland/taiga/pine_spruce_1",
+      "parchment_atlas:biome/woodland/taiga/pine_spruce_2"
+    ],
+    "high": [
+      "parchment_atlas:biome/woodland/taiga/pine_hills_low",
+      "parchment_atlas:biome/woodland/taiga/pine_spruce_hills_low_1",
+      "parchment_atlas:biome/woodland/taiga/pine_spruce_hills_low_2"
+    ]
+  }
+}

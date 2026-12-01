@@ -1,0 +1,13 @@
+{
+  "tags": [
+    "parchment_atlas:water",
+    "parchment_atlas:swamp_water"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:water",
+    "#parchment_atlas:ice",
+    "#parchment_atlas:shore_water",
+    "#parchment_atlas:swamp_water",
+    "#parchment_atlas:swamp_hills"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "tags": [
+    "parchment_atlas:flat"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:snow",
+    "#parchment_atlas:tiered",
+    "#parchment_atlas:caves",
+    "#parchment_atlas:low_plateaus",
+    "#parchment_atlas:cliffs",
+    "#parchment_atlas:plateaus",
+    "#parchment_atlas:mountains"
+  ]
+}

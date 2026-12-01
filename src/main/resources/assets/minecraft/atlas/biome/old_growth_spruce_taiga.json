@@ -1,0 +1,13 @@
+{
+  "color": "#486A42",
+  "textures": {
+    "valley": [
+      "parchment_atlas:biome/woodland/taiga/old_growth_spruce/podzol_mega_spruce_spruce",
+      "parchment_atlas:biome/woodland/taiga/old_growth_spruce/podzol_spruce_mega_spruce"
+    ],
+    "high": [
+      "parchment_atlas:biome/woodland/taiga/old_growth_spruce/pine_mega_spruce_hills_low",
+      "parchment_atlas:biome/woodland/taiga/old_growth_spruce/spruce_mega_spruce_hills_low"
+    ]
+  }
+}

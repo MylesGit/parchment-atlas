@@ -1,0 +1,6 @@
+{
+  "parent": "parchment_atlas:biome/woodland/forest/dark/oak_dense",
+  "tags": [
+    "parchment_atlas:hills_low"
+  ]
+}

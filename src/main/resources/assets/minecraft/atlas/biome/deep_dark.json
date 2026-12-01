@@ -1,0 +1,7 @@
+{
+  "color": "#2E3A40",
+  "textures": [
+    "parchment_atlas:feature/ravine/stone_ravine",
+    "parchment_atlas:feature/ravine/andesite_ravine"
+  ]
+}

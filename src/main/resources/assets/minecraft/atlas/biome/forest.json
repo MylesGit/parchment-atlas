@@ -1,0 +1,15 @@
+{
+  "color": "#4C7A2E",
+  "textures": {
+    "valley": [
+      "parchment_atlas:biome/woodland/forest/oak_fancy_mixed",
+      "parchment_atlas:biome/woodland/forest/oak_mixed",
+      "parchment_atlas:biome/woodland/forest/grass_oak_mixed"
+    ],
+    "high": [
+      "parchment_atlas:biome/woodland/forest/oak_fancy_mixed_hills_low",
+      "parchment_atlas:biome/woodland/forest/oak_mixed_hills_low",
+      "parchment_atlas:biome/woodland/forest/grass_oak_mixed_hills_low"
+    ]
+  }
+}

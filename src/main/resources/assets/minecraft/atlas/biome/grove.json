@@ -1,0 +1,8 @@
+{
+  "color": "#C4D2CC",
+  "textures": {
+    "parchment_atlas:biome/highland/grove/smooth_spruce_mountains": 2,
+    "parchment_atlas:biome/highland/peaks/stony/smooth_mountains": 1,
+    "parchment_atlas:base/smooth_mountains_edge": 1
+  }
+}

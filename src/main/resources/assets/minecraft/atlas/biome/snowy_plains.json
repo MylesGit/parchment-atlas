@@ -1,0 +1,16 @@
+{
+  "color": "#EEF2F4",
+  "textures": {
+    "valley": {
+      "parchment_atlas:base/snow": 5,
+      "parchment_atlas:biome/flatland/plains/snowy/snow_2": 3,
+      "parchment_atlas:biome/flatland/plains/snowy/snow_3": 3,
+      "parchment_atlas:biome/flatland/plains/snowy/snow_pine_sparse_1": 1,
+      "parchment_atlas:biome/flatland/plains/snowy/snow_pine_sparse_2": 1,
+      "parchment_atlas:biome/flatland/plains/snowy/snow_spruce_sparse_1": 1,
+      "parchment_atlas:biome/flatland/plains/snowy/snow_spruce_sparse_2": 1
+    },
+    "high": "parchment_atlas:biome/flatland/plains/snowy/snow_hills_low",
+    "peak": "parchment_atlas:biome/flatland/plains/snowy/snow_hills"
+  }
+}

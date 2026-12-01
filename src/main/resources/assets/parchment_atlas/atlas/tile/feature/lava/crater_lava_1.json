@@ -1,0 +1,9 @@
+{
+  "tags": [
+    "parchment_atlas:lava"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:lava",
+    "#parchment_atlas:shore_lava"
+  ]
+}

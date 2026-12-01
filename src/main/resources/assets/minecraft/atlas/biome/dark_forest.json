@@ -1,0 +1,7 @@
+{
+  "color": "#3C5A22",
+  "textures": {
+    "valley": "parchment_atlas:biome/woodland/forest/dark/oak_dense",
+    "high": "parchment_atlas:biome/woodland/forest/dark/oak_dense_hills"
+  }
+}

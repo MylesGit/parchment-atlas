@@ -1,0 +1,7 @@
+{
+  "color": "#3B95D0",
+  "textures": [
+    "parchment_atlas:feature/water/water_1",
+    "parchment_atlas:feature/water/water_2"
+  ]
+}

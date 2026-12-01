@@ -1,0 +1,8 @@
+{
+  "color": "#E6EAEA",
+  "textures": {
+    "parchment_atlas:biome/wetland/beach/snowy/snow_shore_water_1": 1,
+    "parchment_atlas:biome/wetland/beach/snowy/snow_shore_water_2": 1,
+    "parchment_atlas:biome/wetland/beach/snowy/snow_shore_water_3": 1
+  }
+}

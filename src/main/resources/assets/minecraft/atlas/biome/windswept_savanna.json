@@ -1,0 +1,16 @@
+{
+  "color": "#8F9555",
+  "textures": {
+    "valley": [
+      "parchment_atlas:biome/arid/savanna/windswept/acacia_cliffs_1",
+      "parchment_atlas:biome/arid/savanna/windswept/acacia_cliffs_2",
+      "parchment_atlas:biome/arid/savanna/windswept/acacia_cliffs_3"
+    ],
+    "peak": [
+      "parchment_atlas:biome/arid/savanna/windswept/cliffs_clouds",
+      "parchment_atlas:biome/arid/savanna/windswept/acacia_cliffs_clouds_1",
+      "parchment_atlas:biome/arid/savanna/windswept/acacia_cliffs_clouds_2",
+      "parchment_atlas:biome/arid/savanna/windswept/acacia_cliffs_clouds_3"
+    ]
+  }
+}

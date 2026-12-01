@@ -1,0 +1,14 @@
+{
+  "color": "#5E7E3E",
+  "textures": {
+    "valley": {
+      "parchment_atlas:biome/woodland/forest/birch/birch": 2,
+      "parchment_atlas:biome/woodland/forest/birch/birch_dense": 1,
+      "parchment_atlas:biome/woodland/forest/birch/grass_birch": 2
+    },
+    "high": [
+      "parchment_atlas:biome/woodland/forest/birch/birch_hills_low",
+      "parchment_atlas:biome/woodland/forest/birch/grass_birch_hills_low"
+    ]
+  }
+}

@@ -1,0 +1,122 @@
+package io.github.mylesgit.parchmentatlas.data;
+
+import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.render.BlockColorSampler;
+import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
+import io.github.mylesgit.parchmentatlas.tiles.TileElevation;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.jspecify.annotations.Nullable;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Decides which biome tile a freshly loaded client chunk gets. Samples a 4x4 grid of columns at the
+ * surface, weights each (biome, elevation) pair the way Antique Atlas 4 does, and picks the winner.
+ * Only biomes and ground height are used: no block, structure or water detection.
+ */
+public final class ChunkScanner {
+	public static final Identifier END_VOID = ParchmentAtlas.id("feature/end_void");
+	public static final Identifier EMPTY = ParchmentAtlas.id("feature/empty");
+
+	private static final int EMPTY_PRIORITY = 16;
+	private static final int BEACH_PRIORITY = 3;
+	private static final TagKey<Biome> IS_BEACH = TagKey.create(Registries.BIOME, Identifier.withDefaultNamespace("is_beach"));
+	private static final TagKey<Biome> IS_NETHER = TagKey.create(Registries.BIOME, Identifier.withDefaultNamespace("is_nether"));
+
+	private ChunkScanner() {
+	}
+
+	/**
+	 * @param colors if given, also records the color of the top block at each sample (leaves, water, snow...)
+	 *               under its biome; skipped in dimensions with a roof, where the top is the roof
+	 */
+	public static @Nullable TileKey scan(ClientLevel level, int chunkX, int chunkZ, @Nullable SurfaceColors colors) {
+		int minY = level.getMinY();
+		int seaLevel = level.getSeaLevel();
+		boolean ceiling = level.dimensionType().hasCeiling();
+		boolean end = level.dimension() == Level.END;
+		// Dimensions with a roof (the Nether) have no useful surface; sample at a fixed height instead.
+		int ceilingSampleY = seaLevel + 32;
+
+		// Per biome: weighted votes for each elevation band, plus one slot for "no elevation".
+		Map<Identifier, int[]> votes = new HashMap<>();
+		int noElevation = TileElevation.values().length;
+		int emptyVotes = 0;
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		for (int sx = 0; sx < 4; sx++) {
+			for (int sz = 0; sz < 4; sz++) {
+				int x = (chunkX << 4) + sx * 4 + 2;
+				int z = (chunkZ << 4) + sz * 4 + 2;
+				int y;
+				TileElevation elevation = null;
+				if (ceiling) {
+					y = ceilingSampleY;
+				} else {
+					int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+					if (surface <= minY) {
+						emptyVotes += EMPTY_PRIORITY;
+						continue;
+					}
+					y = surface - 1;
+					if (!end) elevation = TileElevation.fromBlocksAboveSea(y - seaLevel);
+				}
+				Holder<Biome> biome = level.getBiome(pos.set(x, y, z));
+				Optional<ResourceKey<Biome>> key = biome.unwrapKey();
+				if (key.isEmpty()) continue;
+				if (colors != null && !ceiling) {
+					int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1;
+					if (top >= minY) {
+						pos.set(x, top, z);
+						BlockState surface = level.getBlockState(pos);
+						Identifier biomeId = key.get().identifier();
+						// Land biomes are colored by their land (grass, leaves, plants), not by their ponds and swamp
+						// water; oceans and rivers by their water (or ice), not by the banks and beaches they reach onto.
+						boolean wet = surface.is(Blocks.WATER) || surface.is(Blocks.ICE) || surface.is(Blocks.PACKED_ICE)
+							|| surface.is(Blocks.BLUE_ICE) || surface.is(Blocks.FROSTED_ICE);
+						if (wet == BiomeTileProviders.isWater(biomeId)) {
+							int rgb = BlockColorSampler.colorAt(level, pos, surface);
+							if (rgb >= 0) colors.add(biomeId, rgb);
+						}
+					}
+				}
+				int weight = biome.is(IS_BEACH) ? BEACH_PRIORITY : biome.is(IS_NETHER) ? 2 : 1;
+				int[] bands = votes.computeIfAbsent(key.get().identifier(), k -> new int[noElevation + 1]);
+				bands[elevation == null ? noElevation : elevation.ordinal()] += weight;
+			}
+		}
+
+		Identifier bestBiome = null;
+		int bestVotes = emptyVotes;
+		for (Map.Entry<Identifier, int[]> e : votes.entrySet()) {
+			int total = 0;
+			for (int v : e.getValue()) total += v;
+			if (total > bestVotes) {
+				bestBiome = e.getKey();
+				bestVotes = total;
+			}
+		}
+		if (bestBiome == null) {
+			return emptyVotes > 0 ? new TileKey(end ? END_VOID : EMPTY, null) : null;
+		}
+		int[] bands = votes.get(bestBiome);
+		int bestBand = noElevation;
+		for (int i = 0; i < bands.length; i++) {
+			if (bands[i] > bands[bestBand]) bestBand = i;
+		}
+		TileKey best = new TileKey(bestBiome, bestBand == noElevation ? null : TileElevation.values()[bestBand]);
+		return best;
+	}
+}

@@ -1,0 +1,18 @@
+{
+  "tilesToThis": [
+    "#parchment_atlas:caves",
+    "#parchment_atlas:cliffs",
+    "#parchment_atlas:flat",
+    "#parchment_atlas:floating_islands",
+    "#parchment_atlas:grass",
+    "#parchment_atlas:plateaus",
+    "#parchment_atlas:low_plateaus",
+    "#parchment_atlas:sky",
+    "#parchment_atlas:mountains",
+    "#parchment_atlas:snow",
+    "#parchment_atlas:tiered",
+    "#parchment_atlas:ice",
+    "#parchment_atlas:lava",
+    "#parchment_atlas:water"
+  ]
+}

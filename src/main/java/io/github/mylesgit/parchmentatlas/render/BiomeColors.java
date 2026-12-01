@@ -1,0 +1,356 @@
+package io.github.mylesgit.parchmentatlas.render;
+
+import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
+import io.github.mylesgit.parchmentatlas.data.TileKey;
+import io.github.mylesgit.parchmentatlas.gui.Theme;
+import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
+import io.github.mylesgit.parchmentatlas.tiles.TileElevation;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The colored map style: each biome's parchment is washed with its color (from the biome's {@code "color"}),
+ * the ink stays ink, and colors fade into each other across tile edges like watercolor. Pure Java, so it runs
+ * on the painter thread and in tests.
+ */
+public final class BiomeColors {
+	private static final int TILES = RegionPainter.REGION_TILES;
+	private static final int PX = RegionPainter.TILE_PX;
+
+	private BiomeColors() {
+	}
+
+	/**
+	 * A tile's color: what its biome measured from the real blocks seen there, else the biome file's built-in
+	 * color; then lightened or darkened a little by height, so hills and valleys read at a glance. 0 for none.
+	 */
+	public static int tileColor(DimensionAtlas atlas, TileKey key) {
+		int color = atlas.surfaceColors().get(key.biome());
+		if (color == 0) {
+			// Biomes with special tiles (the void) stay uncolored even if something was measured there.
+			color = BiomeTileProviders.colorFor(key.biome());
+			if (color == 0) return 0;
+		}
+		TileElevation elevation = key.elevation();
+		if (elevation == null) return color;
+		float shade = switch (elevation) {
+			case VALLEY -> 0.92F;
+			case LOW -> 1.0F;
+			case MID -> 1.06F;
+			case HIGH -> 1.12F;
+			case PEAK -> 1.18F;
+		};
+		return 0xFF000000 | lift(color, shade);
+	}
+
+	private static int lift(int rgb, float f) {
+		int r = Math.min(255, Math.round(((rgb >> 16) & 0xFF) * f));
+		int g = Math.min(255, Math.round(((rgb >> 8) & 0xFF) * f));
+		int b = Math.min(255, Math.round((rgb & 0xFF) * f));
+		return r << 16 | g << 8 | b;
+	}
+
+	/**
+	 * @param outlineMask from {@link RegionPainter#paint}: which pixels lie past an edge piece's outline; without it
+	 *                    shores and the map's ragged edge are drawn as plain squares
+	 * @param blend how far colors blend into neighboring biomes, in tiles (0-3), like the game's Biome Blend
+	 *              setting. Water and land never blend into each other, so coastlines stay crisp.
+	 */
+	public static void apply(int[] pixels, byte @Nullable [] outlineMask, TileGrid grid, int regionX, int regionZ, int step, boolean dark, int blend) {
+		int radius = Math.max(0, Math.min(3, blend));
+		// Raw colors for the region's tiles plus a ring wide enough for the blur, plus one for interpolation.
+		int ring = radius + 1, rawSide = TILES + 2 * ring;
+		int[] raw = new int[rawSide * rawSide];
+		boolean[] rawWater = new boolean[raw.length];
+		for (int tz = 0; tz < rawSide; tz++) {
+			for (int tx = 0; tx < rawSide; tx++) {
+				int cx = (regionX * TILES + tx - ring) * step, cz = (regionZ * TILES + tz - ring) * step;
+				raw[tz * rawSide + tx] = grid.getColor(cx, cz);
+				rawWater[tz * rawSide + tx] = grid.isWater(cx, cz);
+			}
+		}
+		// Each tile's color blurred with its neighbors (same kind only: water with water, land with land).
+		int side = TILES + 2;
+		int[] colors = new int[side * side];
+		boolean[] water = new boolean[side * side];
+		for (int tz = 0; tz < side; tz++) {
+			for (int tx = 0; tx < side; tx++) {
+				int center = (tz + radius) * rawSide + tx + radius;
+				water[tz * side + tx] = rawWater[center];
+				colors[tz * side + tx] = radius == 0 ? raw[center] : blur(raw, rawWater, rawSide, center, radius);
+			}
+		}
+		// Paper and ink colors per tile, worked out once here instead of for every pixel.
+		int[] paperOf = new int[colors.length], inkOf = new int[colors.length];
+		for (int k = 0; k < colors.length; k++) {
+			if (colors[k] == 0) continue;
+			paperOf[k] = paper(colors[k], dark);
+			inkOf[k] = ink(colors[k], paperOf[k], dark);
+		}
+		// Per pixel column/row: the two nearest tile centers and how far toward the second one we are. Without
+		// blending the color holds flat across most of a tile; with it, it glides from center to center.
+		int[] near = new int[TILES * PX];
+		float[] weight = new float[TILES * PX];
+		for (int p = 0; p < near.length; p++) {
+			float u = (p + 0.5F) / PX - 0.5F; // in tiles, 0 = center of the first tile
+			int t0 = (int) Math.floor(u);
+			near[p] = t0 + 1; // index into the ringed array
+			weight[p] = radius == 0 ? smooth(u - t0) : u - t0;
+		}
+		int[] owners = owners(outlineMask, pixels, grid, regionX, regionZ, step, colors, water);
+		int[] corner = new int[4];
+		float[] w = new float[4];
+		for (int y = 0; y < TILES * PX; y++) {
+			int ownZ = y / PX + 1;
+			int z0 = near[y];
+			float wz = weight[y];
+			for (int x = 0; x < TILES * PX; x++) {
+				int i = y * TILES * PX + x;
+				int pixel = pixels[i];
+				int ownIndex = ownZ * side + x / PX + 1;
+				if (colors[ownIndex] == 0) { // no color (the void, unexplored): drawn as in the plain style
+					if (dark && pixel >>> 24 != 0) pixels[i] = Theme.ink(pixel);
+					continue;
+				}
+				int alpha = pixel >>> 24;
+				if (alpha == 0 && owners[i] == OUTSIDE) continue; // beyond the map's ragged edge
+				if (owners[i] > 0) ownIndex = owners[i] - 1; // past a shore line: the neighbor's ground or water
+				// Blend weights of the four surrounding tiles; tiles of the other kind (water/land) don't count.
+				int x0 = near[x];
+				float wx = weight[x];
+				corner[0] = z0 * side + x0;
+				corner[1] = corner[0] + 1;
+				corner[2] = corner[0] + side;
+				corner[3] = corner[2] + 1;
+				w[0] = (1 - wx) * (1 - wz);
+				w[1] = wx * (1 - wz);
+				w[2] = (1 - wx) * wz;
+				w[3] = wx * wz;
+				boolean ownWater = water[ownIndex];
+				float total = 0;
+				for (int k = 0; k < 4; k++) {
+					if (colors[corner[k]] == 0 || water[corner[k]] != ownWater) w[k] = 0;
+					total += w[k];
+				}
+				int paper, ink;
+				if (total == 0) {
+					paper = paperOf[ownIndex];
+					ink = inkOf[ownIndex];
+				} else {
+					paper = weighted(paperOf, corner, w, total);
+					ink = weighted(inkOf, corner, w, total);
+				}
+				if (alpha == 0) { // the art's paper is transparent: inside the map it takes the biome's paper
+					pixels[i] = 0xFF000000 | paper;
+					continue;
+				}
+				int shade;
+				if (Theme.isColorDetail(pixel)) {
+					shade = dark ? Theme.ink(pixel) & 0xFFFFFF : pixel & 0xFFFFFF;
+				} else {
+					shade = mix(paper, ink, Theme.inkAmount(pixel));
+				}
+				// The art is one ink color at many opacities: the soft shading in trees, waves and mountains is
+				// see-through ink. Lay it over the biome's paper so the page never shows through inside the map.
+				pixels[i] = 0xFF000000 | (alpha == 255 ? shade : mix(paper, shade, alpha / 255F));
+			}
+		}
+	}
+
+	private static int weighted(int[] values, int[] corner, float[] w, float total) {
+		float r = 0, g = 0, b = 0;
+		for (int k = 0; k < 4; k++) {
+			if (w[k] == 0) continue;
+			int c = values[corner[k]];
+			r += w[k] * ((c >> 16) & 0xFF);
+			g += w[k] * ((c >> 8) & 0xFF);
+			b += w[k] * (c & 0xFF);
+		}
+		return Math.round(r / total) << 16 | Math.round(g / total) << 8 | Math.round(b / total);
+	}
+
+	/** The paper color for a biome color: what bare ground in that biome is drawn as. */
+	static int paper(int wash, boolean dark) {
+		wash &= 0xFFFFFF;
+		// Night: scaled in RGB (not HSL) so near-white snow dims to gray instead of picking up a hue.
+		return dark ? scale(saturate(wash, PAPER_SATURATION), Math.min(0.5F, 0.3F / Math.max(0.01F, lightness(wash)))) : paperFor(wash);
+	}
+
+	/** The ink color for a biome color: a deep shade of it by day, a pale one at night. */
+	static int ink(int wash, int paper, boolean dark) {
+		wash &= 0xFFFFFF;
+		if (dark) return mix(saturate(wash, PAPER_SATURATION), 0xF2EAD8, 0.6F);
+		// The ink is a deep shade of the ground's own color (dark green lines in a forest, navy at sea), so the
+		// whole tile carries the color instead of brown lines on top of it.
+		return withLightness(wash, Math.min(0.2F, lightness(paper) * 0.3F), 0.6F);
+	}
+
+	/** Weighted average of the colored tiles of the same kind within {@code radius} tiles; falls off with distance. */
+	private static int blur(int[] raw, boolean[] rawWater, int rawSide, int center, int radius) {
+		int own = raw[center];
+		if (own == 0) return 0;
+		boolean w = rawWater[center];
+		float r = 0, g = 0, b = 0, total = 0, reach = (radius + 1) * (radius + 1);
+		for (int dz = -radius; dz <= radius; dz++) {
+			for (int dx = -radius; dx <= radius; dx++) {
+				int d2 = dx * dx + dz * dz;
+				if (d2 > radius * radius + radius) continue; // round, not square
+				int k = center + dz * rawSide + dx;
+				int c = raw[k];
+				if (c == 0 || rawWater[k] != w) continue;
+				float weight = 1 - d2 / reach;
+				r += weight * ((c >> 16) & 0xFF);
+				g += weight * ((c >> 8) & 0xFF);
+				b += weight * (c & 0xFF);
+				total += weight;
+			}
+		}
+		return 0xFF000000 | Math.round(r / total) << 16 | Math.round(g / total) << 8 | Math.round(b / total);
+	}
+
+	/** {@link #owners} value: the pixel belongs to its own tile. */
+	private static final int OWN = 0;
+	/** {@link #owners} value: the pixel is beyond the map's ragged edge and stays empty. */
+	private static final int OUTSIDE = -1;
+
+	/**
+	 * Who each pixel past an outline belongs to (see {@link SheetMasks}), for quarter-tiles facing a different
+	 * neighbor: {@link #OUTSIDE} for blank space toward unexplored land; for a water tile next to land, the blank
+	 * space before its shore line is the land's; for a land tile next to water, ripples it drew past its outline
+	 * (a beach) are the water's. Everything else stays {@link #OWN}.
+	 *
+	 * @param colors tile colors in the ringed layout (side = TILES + 2), 0 = none
+	 */
+	private static int[] owners(byte @Nullable [] mask, int[] pixels, TileGrid grid, int regionX, int regionZ, int step, int[] colors, boolean[] water) {
+		int n = TILES * PX, sub = PX / 2, side = TILES + 2;
+		int[] owner = new int[n * n];
+		if (mask == null) return owner;
+		for (int sy = 0; sy < n; sy += sub) {
+			for (int sx = 0; sx < n; sx += sub) {
+				int tx = regionX * TILES + sx / PX, tz = regionZ * TILES + sy / PX;
+				if (!grid.isExplored(tx * step, tz * step)) continue;
+				int own = (sy / PX + 1) * side + sx / PX + 1;
+				int dx = (sx % PX) == 0 ? -1 : 1, dz = (sy % PX) == 0 ? -1 : 1;
+				int sideLabel = beyond(grid, (tx + dx) * step, tz * step, own + dx, colors, water, own);
+				int endLabel = beyond(grid, tx * step, (tz + dz) * step, own + dz * side, colors, water, own);
+				int cornerLabel = beyond(grid, (tx + dx) * step, (tz + dz) * step, own + dx + dz * side, colors, water, own);
+				// Water touching land only diagonally gives it nothing: the land tile rounds its own corner, and what
+				// the water tile has there is the space between its shore line and its ripples.
+				if (water[own] && cornerLabel > 0) cornerLabel = OWN;
+				if (sideLabel == OWN && endLabel == OWN && cornerLabel == OWN) continue;
+				for (int ly = 0; ly < sub; ly++) {
+					for (int lx = 0; lx < sub; lx++) {
+						int i = (sy + ly) * n + sx + lx;
+						byte m = mask[i];
+						if (m == SheetMasks.INSIDE) continue;
+						// Distance to the outer side and outer end: the nearer one is what this pixel looks out on.
+						int toSide = dx < 0 ? lx : sub - 1 - lx, toEnd = dz < 0 ? ly : sub - 1 - ly;
+						int label;
+						if (sideLabel != OWN && endLabel != OWN) label = toSide <= toEnd ? sideLabel : endLabel;
+						else if (sideLabel != OWN) label = sideLabel;
+						else if (endLabel != OWN) label = endLabel;
+						else label = cornerLabel;
+						if (label == OWN) continue;
+						boolean blank = pixels[i] >>> 24 == 0;
+						boolean past = (m & SheetMasks.BLANK) != 0 && blank;
+						if (label == OUTSIDE) {
+							if (past) owner[i] = OUTSIDE;
+						} else if (water[own] ? past : (m & (SheetMasks.DRAWN | SheetMasks.ALL_WATER)) != 0) {
+							owner[i] = label;
+						}
+					}
+				}
+			}
+		}
+		return owner;
+	}
+
+	/** What lies past one side of a quarter-tile: {@link #OWN} (same kind), {@link #OUTSIDE}, or a neighbor's index + 1. */
+	private static int beyond(TileGrid grid, int chunkX, int chunkZ, int neighbor, int[] colors, boolean[] water, int own) {
+		if (!grid.isExplored(chunkX, chunkZ)) return OUTSIDE;
+		if (colors[neighbor] != 0 && water[neighbor] != water[own]) return neighbor + 1;
+		return OWN;
+	}
+
+	/** Holds the color flat in the middle of a tile and fades over the middle half of the gap between centers. */
+	private static float smooth(float f) {
+		float t = Math.min(1, Math.max(0, (f - 0.25F) * 2));
+		return t * t * (3 - 2 * t);
+	}
+
+	/** Below 1 = a little calmer than the raw game color. */
+	private static final float PAPER_SATURATION = 0.88F;
+	private static final java.util.Map<Integer, Integer> PAPER_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * The light theme's paper for a wash: the color with a touch of parchment, and more for dark ground (jungle,
+	 * deep ocean) until the ink stands out from it at least 4:1.
+	 */
+	static int paperFor(int wash) {
+		return PAPER_CACHE.computeIfAbsent(wash & 0xFFFFFF, w -> {
+			// The game's color, softened slightly the way a map print would be. Dark ground (swamp, dark forest,
+			// deep ocean) is lifted toward a lighter shade of its own color until the ink reads on it, so a swamp
+			// stays dark olive green instead of going gray.
+			int base = saturate(w, PAPER_SATURATION);
+			int lighter = withLightness(base, 0.62F, 0.85F);
+			int paper = base;
+			for (float amount = 0.05F; luminance(paper) < 0.17F && amount <= 0.6F; amount += 0.05F) paper = mix(base, lighter, amount);
+			return paper;
+		});
+	}
+
+	// HSL helpers -------------------------------------------------------------------------------------------------
+
+	static float lightness(int rgb) {
+		int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+		return (Math.max(r, Math.max(g, b)) + Math.min(r, Math.min(g, b))) / 510F;
+	}
+
+	/** The same hue at another lightness, with its saturation scaled by {@code saturation}. */
+	static int withLightness(int rgb, float lightness, float saturation) {
+		float[] hsl = hsl(rgb);
+		return fromHsl(hsl[0], Math.min(1, hsl[1] * saturation), Math.max(0, Math.min(1, lightness)));
+	}
+
+	private static int saturate(int rgb, float factor) {
+		float[] hsl = hsl(rgb);
+		return fromHsl(hsl[0], Math.min(1, hsl[1] * factor), hsl[2]);
+	}
+
+	private static float[] hsl(int rgb) {
+		float r = ((rgb >> 16) & 0xFF) / 255F, g = ((rgb >> 8) & 0xFF) / 255F, b = (rgb & 0xFF) / 255F;
+		float max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b)), l = (max + min) / 2, d = max - min;
+		if (d == 0) return new float[]{0, 0, l};
+		float sat = d / (1 - Math.abs(2 * l - 1));
+		float h = max == r ? ((g - b) / d) % 6 : max == g ? (b - r) / d + 2 : (r - g) / d + 4;
+		return new float[]{(h * 60 + 360) % 360, sat, l};
+	}
+
+	private static int fromHsl(float h, float s, float l) {
+		float c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+		float r, g, b;
+		if (h < 60) { r = c; g = x; b = 0; } else if (h < 120) { r = x; g = c; b = 0; } else if (h < 180) { r = 0; g = c; b = x; }
+		else if (h < 240) { r = 0; g = x; b = c; } else if (h < 300) { r = x; g = 0; b = c; } else { r = c; g = 0; b = x; }
+		return Math.round((r + m) * 255) << 16 | Math.round((g + m) * 255) << 8 | Math.round((b + m) * 255);
+	}
+
+	/** Relative luminance (WCAG), 0-1. */
+	static float luminance(int rgb) {
+		return 0.2126F * linear((rgb >> 16) & 0xFF) + 0.7152F * linear((rgb >> 8) & 0xFF) + 0.0722F * linear(rgb & 0xFF);
+	}
+
+	private static float linear(int c) {
+		float s = c / 255F;
+		return s <= 0.04045F ? s / 12.92F : (float) Math.pow((s + 0.055F) / 1.055F, 2.4F);
+	}
+
+	private static int scale(int rgb, float f) {
+		return Math.round(((rgb >> 16) & 0xFF) * f) << 16 | Math.round(((rgb >> 8) & 0xFF) * f) << 8 | Math.round((rgb & 0xFF) * f);
+	}
+
+	private static int mix(int from, int to, float t) {
+		int r = Math.round(((from >> 16) & 0xFF) + (((to >> 16) & 0xFF) - ((from >> 16) & 0xFF)) * t);
+		int g = Math.round(((from >> 8) & 0xFF) + (((to >> 8) & 0xFF) - ((from >> 8) & 0xFF)) * t);
+		int b = Math.round((from & 0xFF) + ((to & 0xFF) - (from & 0xFF)) * t);
+		return r << 16 | g << 8 | b;
+	}
+}

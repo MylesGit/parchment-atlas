@@ -1,0 +1,135 @@
+# Parchment Atlas
+
+A hand-drawn map of the biomes you've explored, kept in a book you open with **M**. Based on the art and style of
+[Antique Atlas](https://github.com/sleepingdragoninn/antique-atlas), for **Minecraft 26.2 and 26.3** on **Fabric**.
+
+Parchment Atlas is **client-side only**: install it on your own game and it works everywhere, including vanilla
+servers. Nothing is installed or sent server-side.
+
+> Parchment Atlas is an independent mod built on Antique Atlas's art and code (both openly licensed). It is not
+> made by the Antique Atlas team. The two can be installed together, but both open with **M** by default, so
+> rebind one of them under Controls.
+
+## Features
+
+- **A map that draws itself as you explore.** Every chunk you load is added to the atlas as hand-drawn tiles:
+  forests, mountains, coastlines, deserts, End islands and more.
+- **Your markers, not a structure finder.** The atlas never reveals villages or temples for you. Mark them
+  yourself with 27 structure icons (every village type, mansions, monuments, strongholds, ancient cities, trial
+  chambers...) and 12 general symbols, each with a color and a label.
+- **Biome colors.** Turn on *Map Colors: Biomes* to wash each biome in the color of its real ground, measured
+  from the blocks you've seen there: green forests, sandy deserts, blue seas, terracotta badlands. Colors follow
+  your resource packs, and *Biome Blend* fades neighboring biomes into each other.
+- **Modded biomes just work.** Biomes from worldgen mods (Terralith, Biomes O' Plenty, Nature's Spirit...) are
+  drawn like the closest vanilla biome, picked from their name, tags and climate. Hover one to see what it's
+  drawn like.
+- **A tab for each dimension.** Tabs along the bottom of the book open the map of any dimension you've explored
+  or marked, including modded ones, from wherever you are. Each tab remembers where you left its map.
+- **Portal planning.** Press `P` (or the purple bookmark) to see the other side of your Nether portals. On the
+  Nether map, your explored Overworld appears faintly at 1/8 scale; on the Overworld map, the area you've explored
+  in the Nether is shaded purple at 8× scale. Markers from the other dimension appear faded where they line up
+  on this side, so you can see where to build a linked portal and what's near it. Hover one for its coordinates
+  in both dimensions.
+- **Death markers.** A skull marks where you last died (or every death, or none).
+- **Marker list** with search, sorted by distance. Click to jump, double-click to edit.
+- **Biome finder.** The list's *Biomes* tab shows every biome you've explored, nearest first. Hover one to shade
+  it on the map; click to jump to the nearest area of it, and click again for the next nearest.
+- **To-do markers.** Set a marker's *To-do* to Open ("come back with silk touch", "unlooted chest") and it gets a
+  checkbox on the map and a place in the list's *To-do* tab. Shift-click it to check it off.
+- **Trails.** A dotted line shows where you've walked this session, so you can retrace a trip or find your way
+  back to a cave entrance. Set it to show the last three sessions (older ones fainter), pick its color, or turn it off.
+- **Scale bar and ruler** for measuring distances in blocks and chunks.
+- **Export as PNG.** Saves your whole explored dimension, with markers, as an image.
+- **Night theme** with dark pages and light ink.
+- **Fits any screen**, from 4:3 to ultrawide, at any GUI scale.
+- **Light on performance.** The map is painted in the background and cached, so it costs about the same zoomed out
+  as zoomed in, and saving never stutters the game.
+
+## Controls
+
+| Action | How |
+|---|---|
+| Open / close | `M` (rebindable under Controls → Miscellaneous), or `Esc` to close |
+| See every shortcut | `?`, or *? Shortcuts* under the book |
+| Pan | drag with the left mouse button, or arrow keys / WASD |
+| Zoom | scroll wheel (zooms around the cursor), `+` / `-`, or the + and − buttons on the map |
+| Back to your position | `Space`, or the gray bookmark (also switches back to your dimension's map) |
+| Switch dimension | the tabs below the book, or `[` and `]` |
+| Go to coordinates | type them in the list's search box (`120 -45` or `120 64 -45`) and press `Enter` |
+| Copy coordinates | middle-click the map (or a marker) |
+| Add a marker | red bookmark, then click the map |
+| Mark where you're standing | `N`, or shift-click the red bookmark |
+| Edit a marker | click it; in the editor, `↑` `↓` pick the icon and `Shift+↑` `↓` the color |
+| Move a marker | drag it |
+| More marker actions | right-click it, on the map or in the list: Go to, Edit, To-do, Copy coordinates, Delete (`↑` `↓` and `Enter` work in the menu too) |
+| Delete markers | orange bookmark, then click markers; right-click or `Esc` to stop |
+| Undo / redo marker changes | the cyan bookmarks (left side), `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z`; after a delete you can also click the message above the book |
+| Hide / show markers (and trails) | `H`, or the yellow bookmark |
+| Check off a to-do | shift-click it on the map or in the list |
+| Overlapping markers | shown as one icon with a count; hover to see them, click to zoom in |
+| Portal planning overlay | `P`, or the purple bookmark (Overworld and Nether only) |
+| Marker list | `L`, or the blue bookmark (left side); searches also find other dimensions' markers |
+| Search from the keyboard | `Ctrl+F`; then `↑` `↓` pick a row, `Enter` goes there, `Shift+Enter` opens its actions, `Tab` switches list tabs, `Esc` leaves the search |
+| Ruler | `R`, or the brown bookmark (left side), then drag on the map; right-click or `Esc` to stop |
+| Export as PNG | `E`, or the green bookmark (left side); click the message above the book to open the folder |
+| Settings | gray bookmark (left side), or Mod Menu's *Configure* button |
+
+Hovering the map shows the biome and the block coordinates under the cursor.
+
+## Settings
+
+Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a second click first).
+
+| Tab | Setting | Options |
+|---|---|---|
+| General | Book Size | how much of the screen the atlas fills |
+| General | Autosave | how often the map is saved, in minutes (it also saves when you close the atlas or leave) |
+| General | Scale Bar, Cursor Info | on / off |
+| Map | Theme | Parchment, Night |
+| Map | Map Colors | Ink Only (the classic look), Biomes |
+| Map | Biome Blend | Off, Low, Medium, High (with Map Colors: Biomes) |
+| Map | Portal Overlay | on / off (also toggled with `P` in the atlas) |
+| Markers | Marker Size | Small, Normal, Large |
+| Markers | Marker Labels | Off, Zoomed In, Always: marker names under their icons |
+| Markers | Death Markers | Off, Latest, Every Death |
+| Trails | Trails | Off, This Session, Last 3 Sessions |
+| Trails | Trail Color | Ink (follows the theme), Red, Orange, Yellow, Green, Light Blue, Blue, Purple, White, Gray, Brown |
+
+Settings are stored in `config/parchment_atlas.json`.
+
+## Where maps are saved
+
+In `.minecraft/parchment_atlas/`, one folder per world:
+
+- **Singleplayer:** by the world's save folder, so two worlds with the same name never share a map.
+- **Servers:** by server address and world. A server or network with several worlds keeps a separate map for
+  each. (Servers that hide their world seed get one map per address.)
+
+Exports go to `.minecraft/parchment_atlas/exports/`.
+
+## Requirements
+
+- Minecraft 26.2 or 26.3, with the matching download (`…+26.2.jar` or `…+26.3.jar`)
+- Fabric Loader 0.20.1 or newer, Java 25
+- [Fabric API](https://modrinth.com/mod/fabric-api)
+- Optional: [Mod Menu](https://modrinth.com/mod/modmenu), for a *Configure* button in the mod list
+
+## Resource packs and translations
+
+Resource packs can restyle the map, give modded biomes their own tiles and colors, and add marker icons; see
+[docs/resource-packs.md](docs/resource-packs.md).
+
+Parchment Atlas is in English only so far. Translations are welcome: copy
+`src/main/resources/assets/parchment_atlas/lang/en_us.json` to your language's file (e.g. `fr_fr.json`), translate the
+text, and open a pull request.
+
+## For developers
+
+Building, running the tests and how the code is organized: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License and credits
+
+Code: **LGPL-3.0-or-later**. Textures: **CC BY-NC-SA 4.0**. Both are inherited from Antique Atlas 4, which this mod
+is based on. Tile art by Hunternif and lumiscosity; new structure icons by MylesGit. Biome colors work the way
+[Color Accurate Maps](https://github.com/Syconn/Color-Accurate-Maps) colors maps. Full credits in
+[CREDITS.md](CREDITS.md), license texts in [LICENSE](LICENSE).

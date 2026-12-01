@@ -1,0 +1,10 @@
+{
+  "color": "#6C9A58",
+  "textures": {
+    "parchment_atlas:biome/arid/savanna/plateau/grass_plateau_1": 1,
+    "parchment_atlas:biome/arid/savanna/plateau/grass_plateau_2": 1,
+    "parchment_atlas:biome/arid/savanna/plateau/grass_plateau_3": 1,
+    "parchment_atlas:biome/highland/meadow/grass_dandelions_plateau": 1,
+    "parchment_atlas:biome/highland/meadow/grass_daisies_plateau": 1
+  }
+}

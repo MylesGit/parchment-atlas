@@ -1,0 +1,18 @@
+{
+  "color": "#A3A35A",
+  "textures": {
+    "valley": [
+      "parchment_atlas:biome/arid/savanna/grass_acacia_1",
+      "parchment_atlas:biome/arid/savanna/grass_acacia_2",
+      "parchment_atlas:biome/arid/savanna/grass_acacia_3"
+    ],
+    "peak": {
+      "parchment_atlas:biome/arid/savanna/plateau/grass_plateau_1": 2,
+      "parchment_atlas:biome/arid/savanna/plateau/grass_plateau_2": 2,
+      "parchment_atlas:biome/arid/savanna/plateau/grass_plateau_3": 2,
+      "parchment_atlas:biome/arid/savanna/plateau/grass_acacia_plateau_1": 1,
+      "parchment_atlas:biome/arid/savanna/plateau/grass_acacia_plateau_2": 1,
+      "parchment_atlas:biome/arid/savanna/plateau/grass_acacia_plateau_3": 1
+    }
+  }
+}

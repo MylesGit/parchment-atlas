@@ -1,0 +1,20 @@
+{
+  "color": "#8E7240",
+  "textures": {
+    "valley": [
+      "parchment_atlas:biome/arid/desert/sand_1",
+      "parchment_atlas:biome/arid/desert/sand_cacti_sparse",
+      "parchment_atlas:biome/arid/desert/sand_shrubs"
+    ],
+    "low": {
+      "parchment_atlas:biome/arid/badlands/terracotta_shrubs_tiered": 4,
+      "parchment_atlas:biome/arid/badlands/terracotta_tiered": 2,
+      "parchment_atlas:biome/arid/badlands/terracotta_tiered_separate": 1
+    },
+    "high": [
+      "parchment_atlas:biome/arid/badlands/shrubs_plateau_low",
+      "parchment_atlas:biome/arid/badlands/wooded/grass_oak_plateau_low"
+    ],
+    "peak": "parchment_atlas:biome/arid/badlands/wooded/grass_oak_plateau"
+  }
+}

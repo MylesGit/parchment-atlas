@@ -1,0 +1,9 @@
+{
+  "tags": [
+    "parchment_atlas:sky"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:sky",
+    "#parchment_atlas:floating_islands"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "parent": "parchment_atlas:biome/woodland/jungle/jungle_mega",
+  "tags": [
+    "parchment_atlas:hills_low"
+  ]
+}
