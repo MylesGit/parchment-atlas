@@ -25,7 +25,8 @@ Which tile sheets a biome is drawn with, chosen by ground height. Same format as
 - `parent`: instead of `textures`, reuse another biome's tiles, e.g. `"parent": "minecraft:forest"`.
 - `color` (optional): the biome's color in the *Biomes* map style, used until the biome has been measured in the
   player's world (the atlas measures real ground colors as it explores). A biome with a `parent` inherits the
-  parent's color unless it sets its own.
+  parent's color unless it sets its own. Give the biome's real ground color: the map lightens dark colors just
+  enough for its drawings to stay readable, and blends neighboring biomes, on its own.
 
 **Modded biomes without a file** are drawn like the closest vanilla biome, guessed from their name, biome tags and
 climate. The game log lists every guess, with the file a pack would add to replace it:

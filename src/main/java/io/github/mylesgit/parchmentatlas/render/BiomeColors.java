@@ -181,7 +181,17 @@ public final class BiomeColors {
 		if (dark) return mix(saturate(wash, PAPER_SATURATION), 0xF2EAD8, 0.6F);
 		// The ink is a deep shade of the ground's own color (dark green lines in a forest, navy at sea), so the
 		// whole tile carries the color instead of brown lines on top of it.
-		return withLightness(wash, Math.min(0.2F, lightness(paper) * 0.3F), 0.6F);
+		return dayInk(wash, paper);
+	}
+
+	/**
+	 * The light theme's ink: a soft deep shade on light ground (sand, snow), going nearly black on darker ground
+	 * (forest, ocean), so the drawing reads everywhere without the paper having to wash out.
+	 */
+	private static int dayInk(int wash, int paper) {
+		// Measured by luminance, not HSL lightness: blues look lighter in HSL than they read.
+		float t = Math.max(0, Math.min(1, (luminance(paper) - 0.3F) / 0.2F)); // 0 on dark ground, 1 on light
+		return withLightness(wash, Math.min(0.08F + 0.12F * t, lightness(paper) * 0.3F), 0.6F);
 	}
 
 	/** Weighted average of the colored tiles of the same kind within {@code radius} tiles; falls off with distance. */
@@ -281,9 +291,13 @@ public final class BiomeColors {
 	private static final float PAPER_SATURATION = 0.88F;
 	private static final java.util.Map<Integer, Integer> PAPER_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
+	/** How much brighter the paper is than the ink drawn on it, at least (WCAG's ratio for small text). */
+	static final double MIN_INK_CONTRAST = 4.5;
+
 	/**
-	 * The light theme's paper for a wash: the color with a touch of parchment, and more for dark ground (jungle,
-	 * deep ocean) until the ink stands out from it at least 4:1.
+	 * The light theme's paper for a wash: the color softened slightly, and lifted toward a lighter shade of itself
+	 * for darker ground (forest, ocean, jungle) until the ink drawn on it stands out at least
+	 * {@link #MIN_INK_CONTRAST}:1, so the tile art always reads.
 	 */
 	static int paperFor(int wash) {
 		return PAPER_CACHE.computeIfAbsent(wash & 0xFFFFFF, w -> {
@@ -292,10 +306,40 @@ public final class BiomeColors {
 			// stays dark olive green instead of going gray.
 			int base = saturate(w, PAPER_SATURATION);
 			int lighter = withLightness(base, 0.62F, 0.85F);
-			int paper = base;
-			for (float amount = 0.05F; luminance(paper) < 0.17F && amount <= 0.6F; amount += 0.05F) paper = mix(base, lighter, amount);
-			return paper;
+			// Lighter ground aims a little higher, so lifting keeps the order: a dark forest stays darker than a
+			// forest, a deep ocean darker than an ocean.
+			double target = MIN_INK_CONTRAST + 1.5 * luminance(base);
+			if (contrast(base, dayInk(w, base)) >= target) return base;
+			// The smallest lift that reaches the target (a binary search, so each biome lands right on its own
+			// target and the order between biomes holds).
+			float low = 0, high = 1;
+			for (int i = 0; i < 14; i++) {
+				float mid = (low + high) / 2;
+				int p = mix(base, lighter, mid);
+				if (contrast(p, dayInk(w, p)) >= target) high = mid;
+				else low = mid;
+			}
+			return mix(base, lighter, high);
 		});
+	}
+
+	/**
+	 * Behind the End's islands in Biomes color mode (day theme): the dark of the End sky. The void tile is clear, so
+	 * plain parchment there would look like unexplored paper and barely differ from pale end stone; the night
+	 * theme's dark page already does this.
+	 */
+	public static final int END_SKY = 0xFF2A2433;
+	private static final net.minecraft.resources.Identifier THE_END = net.minecraft.resources.Identifier.withDefaultNamespace("the_end");
+
+	/** Whether a dimension's map gets {@link #END_SKY} behind it instead of parchment. */
+	public static boolean skyBackdrop(net.minecraft.resources.Identifier dimension, boolean colors, boolean dark) {
+		return colors && !dark && THE_END.equals(dimension);
+	}
+
+	/** WCAG contrast ratio between two colors (1 to 21). */
+	static double contrast(int a, int b) {
+		double la = luminance(a), lb = luminance(b);
+		return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 	}
 
 	// HSL helpers -------------------------------------------------------------------------------------------------

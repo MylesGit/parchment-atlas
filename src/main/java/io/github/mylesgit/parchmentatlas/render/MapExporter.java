@@ -103,6 +103,7 @@ public final class MapExporter {
 		String fileName = dimension.getPath().replace('/', '_') + "_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")) + ".png";
 		int finalStep = step;
 		boolean dark = Theme.dark();
+		boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, dark);
 		int blend = AtlasConfig.get().biomeBlend;
 		int border = Theme.ink();
 
@@ -119,7 +120,7 @@ public final class MapExporter {
 				BufferedImage out = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
 				Graphics2D g = out.createGraphics();
 				g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-				drawParchment(g, parchment, width, height, dark, border);
+				drawParchment(g, sky ? null : parchment, width, height, dark, border, sky);
 
 				int columns = maxRX - minRX + 1;
 				for (int i = 0; i < grids.size(); i++) {
@@ -173,9 +174,9 @@ public final class MapExporter {
 	}
 
 	/** Tiles the plain middle of the book page across the image. */
-	private static void drawParchment(Graphics2D g, @Nullable BufferedImage page, int width, int height, boolean dark, int border) {
+	private static void drawParchment(Graphics2D g, @Nullable BufferedImage page, int width, int height, boolean dark, int border, boolean sky) {
 		if (page == null) {
-			g.setColor(new java.awt.Color(dark ? Theme.paper(0xFFE7CC99) : 0xFFE7CC99));
+			g.setColor(new java.awt.Color(sky ? BiomeColors.END_SKY : dark ? Theme.paper(0xFFE7CC99) : 0xFFE7CC99, true));
 			g.fillRect(0, 0, width, height);
 			return;
 		}
