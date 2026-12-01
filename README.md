@@ -132,4 +132,4 @@ Building, running the tests and how the code is organized: see [CONTRIBUTING.md]
 Code: **LGPL-3.0-or-later**. Textures: **CC BY-NC-SA 4.0**. Both are inherited from Antique Atlas 4, which this mod
 is based on. Tile art by Hunternif and lumiscosity; new structure icons by MylesGit. Biome colors work the way
 [Color Accurate Maps](https://github.com/Syconn/Color-Accurate-Maps) colors maps. Full credits in
-[CREDITS.md](CREDITS.md), license texts in [LICENSE](LICENSE).
+[CREDITS.md](CREDITS.md), license texts in [LICENSE](LICENSE) and [COPYING](COPYING) (the GNU GPL, which the LGPL builds on).

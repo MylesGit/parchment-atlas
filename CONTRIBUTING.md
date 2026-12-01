@@ -136,4 +136,4 @@ All text is in `src/main/resources/assets/parchment_atlas/lang/`. Add a file nam
 ## Licenses
 
 Code is LGPL-3.0-or-later; textures are CC BY-NC-SA 4.0 (inherited from Antique Atlas 4). Art contributions should use
-CC BY-NC-SA 4.0 too, so the art stays under one license. See `LICENSE` and `CREDITS.md`.
+CC BY-NC-SA 4.0 too, so the art stays under one license. See `LICENSE`, `COPYING` (the GNU GPL, which the LGPL builds on) and `CREDITS.md`.
