@@ -23,24 +23,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Build and test
         run: ./gradlew build -Pmc=${{ matrix.mc }}
-      - name: TEMP check the Modrinth token
-        if: matrix.mc == '26.2'
-        env:
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-        run: |
-          if [ -z "$MODRINTH_TOKEN" ]; then echo "TOKEN: missing (secret not set or not visible)"; exit 0; fi
-          echo "TOKEN: present, ${#MODRINTH_TOKEN} characters, starts with ${MODRINTH_TOKEN:0:4}"
-          for url in https://api.modrinth.com/v2/user https://api.modrinth.com/v2/project/TK2k2OEd https://api.modrinth.com/v2/project/TK2k2OEd/version; do
-            code=$(curl -s -o /tmp/r.json -w '%{http_code}' -H "Authorization: $MODRINTH_TOKEN" -H "User-Agent: MylesGit/parchment-atlas token check" "$url")
-            echo "TOKEN $url -> HTTP $code: $(jq -c '{error, description, username, id, title, status, slug, length: (if type=="array" then length else null end)}' /tmp/r.json 2>/dev/null | head -c 300)"
-          done
-          # A version with no file: Modrinth checks the token, the project and upload permission, then refuses it
-          # for having no file, so nothing is created.
-          data='{"name":"token check","version_number":"0.0.0-token-check","changelog":"","dependencies":[],"game_versions":["26.2"],"version_type":"alpha","loaders":["fabric"],"featured":false,"project_id":"TK2k2OEd","file_parts":["missing.jar"]}'
-          code=$(curl -s -o /tmp/r.json -w '%{http_code}' -H "Authorization: $MODRINTH_TOKEN" -H "User-Agent: MylesGit/parchment-atlas token check" -F "data=$data" https://api.modrinth.com/v2/version)
-          echo "TOKEN create-version probe -> HTTP $code: $(head -c 300 /tmp/r.json)"
-          code=$(curl -s -o /tmp/r.json -w '%{http_code}' -H "Authorization: mrp_notarealtoken0000000000000000000000000000000000000000000000000" -H "User-Agent: MylesGit/parchment-atlas token check" -F "data=$data" https://api.modrinth.com/v2/version)
-          echo "TOKEN create-version probe with a fake token (for comparison) -> HTTP $code: $(head -c 200 /tmp/r.json)"
       - name: Upload the jar
         uses: actions/upload-artifact@v7
         with:
