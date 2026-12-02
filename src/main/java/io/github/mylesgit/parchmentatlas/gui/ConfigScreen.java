@@ -70,6 +70,9 @@ public class ConfigScreen extends Screen {
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.trail_color",
 				Component.translatable("gui.parchment_atlas.settings.trail_color." + c.trailColor)),
 			() -> c.trailColor = (c.trailColor + 1) % (Marker.COLORS.length + 1), "gui.parchment_atlas.settings.trail_color.tooltip", Tab.TRAILS));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.trail_length",
+				Component.translatable("gui.parchment_atlas.settings.trail_length." + c.trailLength)),
+			() -> c.trailLength = (c.trailLength + 1) % 4, "gui.parchment_atlas.settings.trail_length.tooltip", Tab.TRAILS));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.book_size", c.bookSize + "%"),
 			() -> c.bookSize = AtlasConfig.next(AtlasConfig.BOOK_SIZES, c.bookSize), "gui.parchment_atlas.settings.book_size.tooltip", Tab.GENERAL));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.marker_size", value("gui.parchment_atlas.settings.marker_size", c.markerSize)),

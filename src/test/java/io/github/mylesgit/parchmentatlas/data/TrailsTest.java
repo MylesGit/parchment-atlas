@@ -62,4 +62,43 @@ class TrailsTest {
 		assertEquals(20, back.trips().getFirst().lines().getFirst().z(1));
 		assertEquals(0, Trails.fromJson(JsonParser.parseString("{\"version\":1}").getAsJsonObject()).trips().size());
 	}
+
+	@Test
+	void trailIsFullNearYouAndFadesToNothingAtItsReach() {
+		double reach = Trails.reach(1); // Medium
+		assertEquals(2_000.0, reach);
+		assertEquals(1F, Trails.fade(0, reach));
+		assertEquals(1F, Trails.fade(1_000, reach), "the newer half is drawn in full");
+		assertEquals(0.5F, Trails.fade(1_500, reach), 0.001F);
+		assertEquals(0F, Trails.fade(2_000, reach));
+		assertEquals(0F, Trails.fade(50_000, reach));
+		float previous = 1;
+		for (int behind = 0; behind <= 2_000; behind += 50) {
+			float f = Trails.fade(behind, reach);
+			assertTrue(f <= previous, "never gets stronger further back");
+			previous = f;
+		}
+	}
+
+	@Test
+	void unlimitedNeverFades() {
+		double reach = Trails.reach(3);
+		assertTrue(Double.isInfinite(reach));
+		assertEquals(1F, Trails.fade(1_000_000, reach));
+	}
+
+	@Test
+	void lengthsGrowAndOutOfRangeSettingsAreClamped() {
+		assertTrue(Trails.reach(0) < Trails.reach(1) && Trails.reach(1) < Trails.reach(2) && Trails.reach(2) < Trails.reach(3));
+		assertEquals(Trails.reach(0), Trails.reach(-5));
+		assertEquals(Trails.reach(3), Trails.reach(99));
+	}
+
+	@Test
+	void lineLengthIsBlocksWalked() {
+		Trails trails = new Trails();
+		for (int x = 0; x <= 60; x += 6) trails.record(OVERWORLD, x, 0);
+		for (int z = 6; z <= 30; z += 6) trails.record(OVERWORLD, 60, z);
+		assertEquals(90, trails.trips().getLast().lines().getFirst().length(), 0.001);
+	}
 }

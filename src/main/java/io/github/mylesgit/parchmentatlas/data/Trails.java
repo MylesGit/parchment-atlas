@@ -25,6 +25,27 @@ public final class Trails {
 	static final int BREAK = 48;
 	/** Points kept per trip (about 120 km of walking); older ones are dropped first. */
 	static final int MAX_POINTS = 20_000;
+	/** How far back a trail reaches for each Trail Length setting, in blocks walked: Short, Medium, Long, Unlimited. */
+	static final double[] LENGTHS = {500, 2_000, 8_000, Double.POSITIVE_INFINITY};
+	/** The newest part of a trail is drawn in full; the older end fades out over this share of its length. */
+	static final double FADE_SHARE = 0.5;
+
+	/** How far back a trail reaches, in blocks walked, for a Trail Length setting. */
+	public static double reach(int lengthSetting) {
+		return LENGTHS[Math.max(0, Math.min(LENGTHS.length - 1, lengthSetting))];
+	}
+
+	/**
+	 * How strongly to draw a trail at this many blocks walked before your latest step, from 1 (full) to 0 (gone):
+	 * full along the newer part, fading to nothing at the trail's reach.
+	 */
+	public static float fade(double behind, double reach) {
+		if (Double.isInfinite(reach)) return 1;
+		if (behind >= reach) return 0;
+		double fadeStart = reach * (1 - FADE_SHARE);
+		if (behind <= fadeStart) return 1;
+		return (float) ((reach - behind) / (reach - fadeStart));
+	}
 
 	/** An unbroken line in one dimension, as x, z block pairs. */
 	public record Line(Identifier dimension, IntArrayList points) {
@@ -38,6 +59,13 @@ public final class Trails {
 
 		public int z(int i) {
 			return points.getInt(2 * i + 1);
+		}
+
+		/** The line's length in blocks. */
+		public double length() {
+			double total = 0;
+			for (int i = 1; i < size(); i++) total += Math.hypot(x(i) - x(i - 1), z(i) - z(i - 1));
+			return total;
 		}
 	}
 
