@@ -1,5 +1,6 @@
 plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'com.modrinth.minotaur' version '2.+'
 }
 
 // One source tree, one jar per Minecraft version: `./gradlew build` builds for the version in gradle.properties,
@@ -76,4 +77,37 @@ jar {
 		rename { "${it}_$projectName" }
 	}
 	from("CREDITS.md")
+}
+
+// Uploading to Modrinth: `./gradlew modrinth -Pmc=<version>` with the MODRINTH_TOKEN environment variable set (a
+// personal access token with the CREATE_VERSION scope). The publish workflow runs this for every Minecraft version
+// when a GitHub release is published. -Pmodrinth_dry_run=true checks everything without uploading.
+def modVersion = project.mod_version
+def changelogFile = file("CHANGELOG.md")
+modrinth {
+	token = providers.environmentVariable("MODRINTH_TOKEN").orElse("")
+	projectId = "TK2k2OEd"
+	versionNumber = project.version.toString()
+	versionName = "${modVersion} for Minecraft ${mcVersions.minecraft_version}"
+	versionType = modVersion.contains("alpha") ? "alpha" : modVersion.contains("beta") || modVersion.contains("rc") ? "beta" : "release"
+	uploadFile = tasks.jar
+	gameVersions = [mcVersions.minecraft_version]
+	loaders = ["fabric"]
+	changelog = providers.provider { changelogSection(changelogFile, modVersion) }
+	dependencies {
+		required.project "fabric-api"
+		optional.project "modmenu"
+	}
+	debugMode = providers.gradleProperty("modrinth_dry_run").map { it.toBoolean() }.getOrElse(false)
+}
+
+/** This version's section of CHANGELOG.md: the lines under "## <version>" up to the next "## " heading. */
+String changelogSection(File file, String version) {
+	def lines = file.readLines()
+	int start = lines.findIndexOf { it.trim() == "## ${version}" }
+	if (start < 0) throw new GradleException("CHANGELOG.md has no \"## ${version}\" section")
+	int end = lines.findIndexOf(start + 1) { it.startsWith("## ") }
+	def section = lines.subList(start + 1, end < 0 ? lines.size() : end).join("\n").trim()
+	if (section.isEmpty()) throw new GradleException("CHANGELOG.md's \"## ${version}\" section is empty")
+	return section
 }
