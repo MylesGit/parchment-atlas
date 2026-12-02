@@ -23,6 +23,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Build and test
         run: ./gradlew build -Pmc=${{ matrix.mc }}
+      - name: TEMP javap
+        run: |
+          jars=$(find ~/.gradle .gradle -name '*.jar' 2>/dev/null | grep -i minecraft | grep -iv 'sources\|fabric-api\|loader' | head -20); echo "$jars"
+          for j in $jars; do unzip -l "$j" 2>/dev/null | grep -iE 'PlayerFace|PlayerSkin|ClientAsset|AbstractClientPlayer.class|SkinManager.class' | awk '{print $4}' | sed 's/.class$//; s#/#.#g' > /tmp/c.txt; if [ -s /tmp/c.txt ]; then echo "== $j"; for c in $(cat /tmp/c.txt | grep -v '\$' ); do javap -cp "$j" $c | grep -iE 'class |record |face|skin|texture|draw|extract|body|static' ; done; fi; done 2>&1 | head -150
       - name: Upload the jar
         uses: actions/upload-artifact@v7
         with:
