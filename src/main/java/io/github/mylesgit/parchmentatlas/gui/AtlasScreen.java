@@ -28,6 +28,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -1452,17 +1453,74 @@ public class AtlasScreen extends Screen {
 	private void drawPlayer(GuiGraphicsExtractor g) {
 		LocalPlayer player = minecraft.player;
 		if (player == null) return;
+		AtlasConfig c = AtlasConfig.get();
 		float px = (float) Mth.clamp(worldToBookX(player.getX()), MAP_X + 3, MAP_X + mapW - 3);
 		float py = (float) Mth.clamp(worldToBookY(player.getZ()), MAP_Y + 3, MAP_Y + mapH - 3);
-		// Snap the arrow to 16 directions, like a compass rose.
+		// Snap the heading to 16 directions, like a compass rose.
 		float yaw = Math.round(player.getYRot() / 22.5F) * 22.5F;
+		float scale = PLAYER_SCALES[c.playerSize];
+		int tint = c.playerColor == 0 ? 0 : Marker.COLORS[c.playerColor - 1];
 		g.pose().pushMatrix();
 		g.pose().translate(px, py);
-		g.pose().scale(1.25F, 1.25F);
-		g.pose().rotate((float) Math.toRadians(180 + yaw));
-		g.pose().translate(-3.5F, -4.0F);
-		g.blit(RenderPipelines.GUI_TEXTURED, PLAYER, 0, 0, 0.0F, 0.0F, 7, 8, 7, 8);
+		g.pose().scale(scale, scale);
+		switch (c.playerIcon) {
+			case 1 -> {
+				// Your skin's face, framed, with a pointer outside the frame showing where you face.
+				drawHeading(g, yaw, 5, tint == 0 ? PLAYER_LIGHT : 0xFF000000 | tint);
+				g.fill(-5, -5, 5, 5, tint == 0 ? PLAYER_RIM : 0xFF000000 | darker(tint));
+				PlayerFaceExtractor.extractRenderState(g, player.getSkin(), -4, -4, 8);
+			}
+			case 2 -> {
+				int fill = tint == 0 ? PLAYER_LIGHT : 0xFF000000 | tint;
+				drawHeading(g, yaw, 4, fill);
+				// A round dot, 8 pixels across, with a 1-pixel dark rim.
+				int[] rim = {2, 3, 4, 4, 4, 4, 3, 2};
+				for (int row = 0; row < 8; row++) g.fill(-rim[row], row - 4, rim[row], row - 3, PLAYER_RIM);
+				int[] inner = {2, 3, 3, 3, 3, 2};
+				for (int row = 0; row < 6; row++) g.fill(-inner[row], row - 3, inner[row], row - 2, fill);
+			}
+			default -> {
+				g.pose().rotate((float) Math.toRadians(180 + yaw));
+				g.pose().translate(-3.5F, -4.0F);
+				g.blit(RenderPipelines.GUI_TEXTURED, PLAYER, 0, 0, 0.0F, 0.0F, 7, 8, 7, 8, tint == 0 ? 0xFFFFFFFF : 0xFF000000 | lighter(tint));
+			}
+		}
 		g.pose().popMatrix();
+	}
+
+	/** The player icon's scale for each Player Icon Size: small, normal, large. */
+	private static final float[] PLAYER_SCALES = {1.0F, 1.25F, 1.75F};
+	/** The player icon's default light fill and its dark rim. */
+	private static final int PLAYER_LIGHT = 0xFFF4EBD8, PLAYER_RIM = 0xFF2A1C12;
+
+	/**
+	 * A small wedge just outside the icon, toward the way you face. {@code radius} is how far the icon reaches from its
+	 * center, so the wedge's base sits against it.
+	 */
+	private static void drawHeading(GuiGraphicsExtractor g, float yaw, int radius, int color) {
+		g.pose().pushMatrix();
+		g.pose().rotate((float) Math.toRadians(180 + yaw));
+		// Pointing up (north) before the turn: rows 2, 4 and 6 wide with a dark rim, then a dark base.
+		int tip = -radius - 4;
+		g.fill(-1, tip, 1, tip + 1, PLAYER_RIM);
+		g.fill(-2, tip + 1, 2, tip + 2, PLAYER_RIM);
+		g.fill(-1, tip + 1, 1, tip + 2, color);
+		g.fill(-3, tip + 2, 3, tip + 3, PLAYER_RIM);
+		g.fill(-2, tip + 2, 2, tip + 3, color);
+		g.fill(-3, tip + 3, 3, tip + 4, PLAYER_RIM);
+		g.pose().popMatrix();
+	}
+
+	/** A marker color lifted toward white, so the arrow's shading still shows through the tint. */
+	private static int lighter(int rgb) {
+		int r = (rgb >> 16) & 0xFF, gr = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+		return (r + (255 - r) / 3) << 16 | (gr + (255 - gr) / 3) << 8 | (b + (255 - b) / 3);
+	}
+
+	/** A marker color darkened, for a frame in that color. */
+	private static int darker(int rgb) {
+		int r = (rgb >> 16) & 0xFF, gr = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
+		return (r / 2) << 16 | (gr / 2) << 8 | b / 2;
 	}
 
 	// ---- scale bar and ruler --------------------------------------------------------------------------------------

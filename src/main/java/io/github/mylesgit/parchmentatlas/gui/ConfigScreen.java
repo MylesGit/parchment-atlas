@@ -87,6 +87,16 @@ public class ConfigScreen extends Screen {
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.marker_labels",
 				Component.translatable("gui.parchment_atlas.settings.marker_labels." + c.markerLabels)),
 			() -> c.markerLabels = (c.markerLabels + 1) % 3, "gui.parchment_atlas.settings.marker_labels.tooltip", Tab.MARKERS));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.player_icon",
+				Component.translatable("gui.parchment_atlas.settings.player_icon." + c.playerIcon)),
+			() -> c.playerIcon = (c.playerIcon + 1) % 3, "gui.parchment_atlas.settings.player_icon.tooltip", Tab.MARKERS));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.player_color",
+				c.playerColor == 0 ? Component.translatable("gui.parchment_atlas.settings.player_color.0")
+					: Component.translatable("gui.parchment_atlas.settings.trail_color." + c.playerColor)),
+			() -> c.playerColor = (c.playerColor + 1) % (Marker.COLORS.length + 1), "gui.parchment_atlas.settings.player_color.tooltip", Tab.MARKERS));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.player_size",
+				Component.translatable("gui.parchment_atlas.settings.player_size." + c.playerSize)),
+			() -> c.playerSize = (c.playerSize + 1) % 3, "gui.parchment_atlas.settings.player_size.tooltip", Tab.MARKERS));
 		return list;
 	}
 

@@ -16,7 +16,7 @@ servers. Nothing is installed or sent server-side.
   forests, mountains, coastlines, deserts, End islands and more.
 - **Your markers, not a structure finder.** The atlas never reveals villages or temples for you. Mark them
   yourself with 27 structure icons (every village type, mansions, monuments, strongholds, ancient cities, trial
-  chambers...) and 12 general symbols, each with a color and a label.
+  chambers...) and 28 general symbols (home, chest, farm, portal, spawner...), each with a color and a label.
 - **Biome colors.** Turn on *Map Colors: Biomes* to wash each biome in the color of its real ground, measured
   from the blocks you've seen there: green forests, sandy deserts, blue seas, terracotta badlands. Colors follow
   your resource packs, and *Biome Blend* fades neighboring biomes into each other.
@@ -92,6 +92,9 @@ Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a
 | Markers | Marker Size | Small, Normal, Large |
 | Markers | Marker Labels | Off, Zoomed In, Always: marker names under their icons |
 | Markers | Death Markers | Off, Latest, Every Death |
+| Markers | Player Icon | Arrow, Head (your skin's face), Dot |
+| Markers | Player Icon Color | Default, or any marker color |
+| Markers | Player Icon Size | Small, Normal, Large |
 | Trails | Trails | Off, This Session, Last 3 Sessions |
 | Trails | Trail Color | Ink (follows the theme), Red, Orange, Yellow, Green, Light Blue, Blue, Purple, White, Gray, Brown |
 
@@ -130,6 +133,6 @@ Building, running the tests and how the code is organized: see [CONTRIBUTING.md]
 ## License and credits
 
 Code: **LGPL-3.0-or-later**. Textures: **CC BY-NC-SA 4.0**. Both are inherited from Antique Atlas 4, which this mod
-is based on. Tile art by Hunternif and lumiscosity; new structure icons by MylesGit. Biome colors work the way
+is based on. Tile art by Hunternif and lumiscosity; new structure and marker icons by MylesGit. Biome colors work the way
 [Color Accurate Maps](https://github.com/Syconn/Color-Accurate-Maps) colors maps. Full credits in
 [CREDITS.md](CREDITS.md), license texts in [LICENSE](LICENSE) and [COPYING](COPYING) (the GNU GPL, which the LGPL builds on).

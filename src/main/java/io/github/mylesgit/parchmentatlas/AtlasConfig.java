@@ -57,6 +57,12 @@ public final class AtlasConfig {
 	public int trailColor = 0;
 	/** Marker names on the map: 0 off, 1 when zoomed in, 2 always. */
 	public int markerLabels = 1;
+	/** How you're shown on the map: 0 an arrow, 1 your skin's face with a pointer, 2 a dot with a pointer. */
+	public int playerIcon = 0;
+	/** The player icon's color: 0 its own (a white arrow, or the theme's ink), else 1 + an index into Marker.COLORS. */
+	public int playerColor = 0;
+	/** The player icon's size: 0 small, 1 normal, 2 large. */
+	public int playerSize = 1;
 
 	private static AtlasConfig instance = new AtlasConfig();
 
@@ -99,6 +105,9 @@ public final class AtlasConfig {
 		biomeBlend = Math.max(0, Math.min(3, biomeBlend));
 		trails = Math.max(0, Math.min(2, trails));
 		markerLabels = Math.max(0, Math.min(2, markerLabels));
+		playerIcon = Math.max(0, Math.min(2, playerIcon));
+		playerColor = Math.max(0, Math.min(io.github.mylesgit.parchmentatlas.data.Marker.COLORS.length, playerColor));
+		playerSize = Math.max(0, Math.min(2, playerSize));
 		trailColor = Math.max(0, Math.min(io.github.mylesgit.parchmentatlas.data.Marker.COLORS.length, trailColor));
 		if (deathMarkers == null) deathMarkers = DeathMarkers.LATEST;
 		bookSize = Math.max(50, Math.min(100, bookSize));

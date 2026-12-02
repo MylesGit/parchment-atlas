@@ -19,6 +19,9 @@ Textures created by Hunternif and lumiscosity, via Antique Atlas 4, unless liste
 - Structure marker icons `stronghold`, `ancient_city`, `trial_chambers`, `ocean_ruins`, `mineshaft`,
   `trail_ruins`, `dungeon`, `buried_treasure` are new for Parchment Atlas (MylesGit), drawn in the Antique Atlas
   palette.
+- Marker icons `custom/anchor`, `anvil`, `campfire`, `cave`, `chest`, `exclamation`, `flag`, `heart`, `house`, `key`,
+  `portal`, `potion`, `question`, `spawner`, `star`, `wheat` are new for Parchment Atlas (MylesGit), drawn in the Antique
+  Atlas palette.
 - Bookmark icons `gui/icons/marker_list`, `gui/icons/ruler`, `gui/icons/settings`, `gui/icons/undo`, `gui/icons/redo` are new for Parchment Atlas
   (MylesGit), drawn in the Antique Atlas palette.
 

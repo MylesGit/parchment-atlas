@@ -63,37 +63,47 @@ public class MarkerEditScreen extends Screen {
 
 	/**
 	 * Positions of everything in the panel. Rows, top to bottom: title + coordinates, label box, icon grid,
-	 * color swatches, buttons. On short screens the icon grid gets more columns (fewer rows) so it all fits.
+	 * color swatches, key hint, buttons. On short screens the icon grid gets more columns (fewer rows) so it all fits;
+	 * on the very smallest, smaller grid cells and no key hint.
 	 */
-	public record Layout(int panelX, int panelY, int panelW, int panelH, int columns, int rows,
+	public record Layout(int panelX, int panelY, int panelW, int panelH, int columns, int rows, int cell, boolean hint,
 	                     int titleY, int labelY, int gridY, int swatchY, int swatchX, int swatchStep, int hintY, int buttonY) {
 		public static Layout compute(int screenW, int screenH, int iconCount, int colorLabelWidth) {
 			int inset = BookRenderer.PAGE_INSET_X;
-			int columns = MIN_COLUMNS;
-			while (height(rows(iconCount, columns)) > screenH - 8 && (columns + 1) * CELL + 2 * inset <= screenW - 8) columns++;
+			// Roomiest first: full cells with the key hint, then smaller cells, then no hint.
+			int[][] tries = {{CELL, 1}, {18, 1}, {CELL, 0}, {18, 0}, {16, 0}};
+			int columns = MIN_COLUMNS, cell = CELL;
+			boolean hint = true;
+			for (int[] t : tries) {
+				cell = t[0];
+				hint = t[1] == 1;
+				columns = MIN_COLUMNS;
+				while (height(rows(iconCount, columns), cell, hint) > screenH - 8 && (columns + 1) * cell + 2 * inset <= screenW - 8) columns++;
+				if (height(rows(iconCount, columns), cell, hint) <= screenH - 8) break;
+			}
 			int rows = rows(iconCount, columns);
-			int panelW = columns * CELL + 2 * inset;
-			int panelH = height(rows);
+			int panelW = columns * cell + 2 * inset;
+			int panelH = height(rows, cell, hint);
 			int panelX = (screenW - panelW) / 2;
 			int panelY = Math.max(2, (screenH - panelH) / 2);
 			int titleY = panelY + BookRenderer.PAGE_INSET_TOP;
 			int labelY = titleY + 13;
 			int gridY = labelY + 18 + 6;
-			int swatchY = gridY + rows * CELL + 6;
-			int contentW = columns * CELL;
+			int swatchY = gridY + rows * cell + 6;
+			int contentW = columns * cell;
 			int swatchX = panelX + inset + colorLabelWidth + 6;
 			int swatchStep = Math.max(SWATCH + 1, Math.min(SWATCH + 4, (panelX + inset + contentW - swatchX) / Marker.COLORS.length));
 			int hintY = swatchY + SWATCH + 6;
-			int buttonY = hintY + HINT_H;
-			return new Layout(panelX, panelY, panelW, panelH, columns, rows, titleY, labelY, gridY, swatchY, swatchX, swatchStep, hintY, buttonY);
+			int buttonY = hint ? hintY + HINT_H : hintY;
+			return new Layout(panelX, panelY, panelW, panelH, columns, rows, cell, hint, titleY, labelY, gridY, swatchY, swatchX, swatchStep, hintY, buttonY);
 		}
 
 		private static int rows(int iconCount, int columns) {
 			return Math.max(1, (iconCount + columns - 1) / columns);
 		}
 
-		private static int height(int rows) {
-			return BookRenderer.PAGE_INSET_TOP + 13 + 18 + 6 + rows * CELL + 6 + SWATCH + 6 + HINT_H + 20 + BookRenderer.PAGE_INSET_BOTTOM;
+		private static int height(int rows, int cell, boolean hint) {
+			return BookRenderer.PAGE_INSET_TOP + 13 + 18 + 6 + rows * cell + 6 + SWATCH + 6 + (hint ? HINT_H : 0) + 20 + BookRenderer.PAGE_INSET_BOTTOM;
 		}
 
 		public int contentX() {
@@ -101,7 +111,7 @@ public class MarkerEditScreen extends Screen {
 		}
 
 		public int contentW() {
-			return columns * CELL;
+			return columns * cell;
 		}
 	}
 
@@ -163,26 +173,27 @@ public class MarkerEditScreen extends Screen {
 
 		List<MarkerTexture> icons = MarkerTextures.all();
 		MarkerTexture hovered = null;
+		int cell = l.cell();
 		for (int i = 0; i < icons.size(); i++) {
 			MarkerTexture t = icons.get(i);
-			int cx = l.contentX() + (i % l.columns()) * CELL;
-			int cy = l.gridY() + (i / l.columns()) * CELL;
+			int cx = l.contentX() + (i % l.columns()) * cell;
+			int cy = l.gridY() + (i / l.columns()) * cell;
 			boolean selected = t.id().equals(icon);
-			boolean hover = mouseX >= cx && mouseX < cx + CELL && mouseY >= cy && mouseY < cy + CELL;
+			boolean hover = mouseX >= cx && mouseX < cx + cell && mouseY >= cy && mouseY < cy + cell;
 			if (hover) hovered = t;
 			if (selected) {
-				g.fill(cx, cy, cx + CELL, cy + CELL, Theme.selected());
+				g.fill(cx, cy, cx + cell, cy + cell, Theme.selected());
 				// An ink outline, so the selection is clear (3:1+) and not just a faint tint.
-				g.fill(cx, cy, cx + CELL, cy + 1, Theme.ink());
-				g.fill(cx, cy + CELL - 1, cx + CELL, cy + CELL, Theme.ink());
-				g.fill(cx, cy, cx + 1, cy + CELL, Theme.ink());
-				g.fill(cx + CELL - 1, cy, cx + CELL, cy + CELL, Theme.ink());
+				g.fill(cx, cy, cx + cell, cy + 1, Theme.ink());
+				g.fill(cx, cy + cell - 1, cx + cell, cy + cell, Theme.ink());
+				g.fill(cx, cy, cx + 1, cy + cell, Theme.ink());
+				g.fill(cx + cell - 1, cy, cx + cell, cy + cell, Theme.ink());
 			}
-			else if (hover) g.fill(cx, cy, cx + CELL, cy + CELL, Theme.hover());
+			else if (hover) g.fill(cx, cy, cx + cell, cy + cell, Theme.hover());
 			float scale = 16.0F / Math.max(t.width(), t.height());
 			// Center the icon in its cell regardless of the texture's own offset.
-			float ox = cx + CELL / 2.0F - (t.offsetX() + t.width() / 2.0F) * scale;
-			float oy = cy + CELL / 2.0F - (t.offsetY() + t.height() / 2.0F) * scale;
+			float ox = cx + cell / 2.0F - (t.offsetX() + t.width() / 2.0F) * scale;
+			float oy = cy + cell / 2.0F - (t.offsetY() + t.height() / 2.0F) * scale;
 			t.draw(g, ox, oy, scale, color, 1.0F);
 		}
 
@@ -199,7 +210,7 @@ public class MarkerEditScreen extends Screen {
 
 		// Which keys pick the icon and color, centered under the swatches.
 		Component hint = Component.translatable("gui.parchment_atlas.marker.keys_hint");
-		if (font.width(hint) <= l.contentW()) {
+		if (l.hint() && font.width(hint) <= l.contentW()) {
 			g.text(font, hint, l.contentX() + (l.contentW() - font.width(hint)) / 2, l.hintY(), Theme.inkSoft(), false);
 		}
 
@@ -256,8 +267,8 @@ public class MarkerEditScreen extends Screen {
 		Layout l = layout;
 		if (l == null) return super.mouseClicked(event, doubleClick);
 		List<MarkerTexture> icons = MarkerTextures.all();
-		if (mx >= l.contentX() && mx < l.contentX() + l.contentW() && my >= l.gridY() && my < l.gridY() + l.rows() * CELL) {
-			int index = (int) ((my - l.gridY()) / CELL) * l.columns() + (int) ((mx - l.contentX()) / CELL);
+		if (mx >= l.contentX() && mx < l.contentX() + l.contentW() && my >= l.gridY() && my < l.gridY() + l.rows() * l.cell()) {
+			int index = (int) ((my - l.gridY()) / l.cell()) * l.columns() + (int) ((mx - l.contentX()) / l.cell());
 			if (index >= 0 && index < icons.size()) {
 				icon = icons.get(index).id();
 				if (doubleClick) save();
