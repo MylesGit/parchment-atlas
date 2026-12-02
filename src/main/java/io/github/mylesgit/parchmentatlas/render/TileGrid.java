@@ -21,9 +21,15 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 	private final int @Nullable [] colors;
 	/** Per tile: water (ocean, river) or land, so colors don't blend across coastlines. */
 	private final boolean @Nullable [] water;
+	/** Per tile: which biome (a hash of its id, 0 = none), so shading can glide across one biome's hills. */
+	private final int @Nullable [] biomes;
 
 	// Package-private so tests can build a grid directly.
 	TileGrid(int originX, int originZ, int step, int size, @Nullable TileTexture[] tiles, int @Nullable [] colors, boolean @Nullable [] water) {
+		this(originX, originZ, step, size, tiles, colors, water, null);
+	}
+
+	private TileGrid(int originX, int originZ, int step, int size, @Nullable TileTexture[] tiles, int @Nullable [] colors, boolean @Nullable [] water, int @Nullable [] biomes) {
 		this.originX = originX;
 		this.originZ = originZ;
 		this.step = step;
@@ -31,6 +37,7 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 		this.tiles = tiles;
 		this.colors = colors;
 		this.water = water;
+		this.biomes = biomes;
 	}
 
 	/** @param withColors also record each tile's biome color, for the colored map style */
@@ -44,20 +51,20 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 				tiles[tz * size + tx] = atlas.getTileTexture(originX + tx * step, originZ + tz * step, step);
 			}
 		}
-		int[] colors = null;
-		boolean[] water = null;
-		if (withColors) {
-			colors = new int[size * size];
-			water = new boolean[size * size];
-			for (int i = 0; i < colors.length; i++) {
-				if (tiles[i] == null) continue;
-				TileKey key = atlas.getTileKey(originX + (i % size) * step, originZ + (i / size) * step, step);
-				if (key == null) continue;
-				colors[i] = BiomeColors.tileColor(atlas, key);
-				water[i] = BiomeTileProviders.isWater(key.biome());
-			}
+		int[] colors = withColors ? new int[size * size] : null;
+		boolean[] wet = new boolean[size * size];
+		int[] biomes = withColors ? new int[size * size] : null;
+		for (int i = 0; i < tiles.length; i++) {
+			if (tiles[i] == null) continue;
+			TileKey key = atlas.getTileKey(originX + (i % size) * step, originZ + (i / size) * step, step);
+			if (key == null) continue;
+			if (colors != null) colors[i] = BiomeColors.tileColor(atlas, key);
+			wet[i] = BiomeTileProviders.isWater(key.biome());
+			if (biomes != null) biomes[i] = key.biome().hashCode() | 1;
 		}
-		return new TileGrid(originX, originZ, step, size, tiles, colors, water);
+		bridgeDiagonalWater(tiles, colors, wet, biomes, size, originX / step, originZ / step);
+		boolean[] water = withColors ? wet : null;
+		return new TileGrid(originX, originZ, step, size, tiles, colors, water, biomes);
 	}
 
 	public boolean isEmpty() {
@@ -90,6 +97,15 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 		return getTile(chunkX, chunkZ) != null;
 	}
 
+	/** Which biome the tile containing this chunk is (equal values, same biome), or 0 for none or no colors. */
+	public int getBiome(int chunkX, int chunkZ) {
+		if (biomes == null) return 0;
+		int tx = Math.floorDiv(chunkX - originX, step);
+		int tz = Math.floorDiv(chunkZ - originZ, step);
+		if (tx < 0 || tz < 0 || tx >= size || tz >= size) return 0;
+		return biomes[tz * size + tx];
+	}
+
 	/** The biome color of the tile containing this chunk, or 0 for none. */
 	public int getColor(int chunkX, int chunkZ) {
 		if (colors == null) return 0;
@@ -97,6 +113,39 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 		int tz = Math.floorDiv(chunkZ - originZ, step);
 		if (tx < 0 || tz < 0 || tx >= size || tz >= size) return 0;
 		return colors[tz * size + tx];
+	}
+
+	/**
+	 * Joins water that touches only at a corner. Tile art connects through shared sides, so a narrow river stepping
+	 * diagonally would draw as a string of round ponds; one of the two land tiles at each such step becomes water
+	 * too (copied from a water tile beside it). Which one is picked from world position, so neighboring regions,
+	 * whose grids overlap, agree.
+	 */
+	static void bridgeDiagonalWater(@Nullable TileTexture[] tiles, int @Nullable [] colors, boolean[] water, int @Nullable [] biomes, int size, int worldX, int worldZ) {
+		int[] from = new int[tiles.length];
+		java.util.Arrays.fill(from, -1);
+		for (int z = 0; z < size - 1; z++) {
+			for (int x = 0; x < size - 1; x++) {
+				int a = z * size + x, b = a + 1, c = a + size, d = c + 1;
+				if (tiles[a] == null || tiles[b] == null || tiles[c] == null || tiles[d] == null) continue;
+				boolean main = water[a] && water[d] && !water[b] && !water[c];
+				boolean anti = water[b] && water[c] && !water[a] && !water[d];
+				if (!main && !anti) continue;
+				boolean first = Math.floorMod((worldX + x) * 31 + (worldZ + z) * 17, 2) == 0;
+				if (main) {
+					if (first) from[b] = a; else from[c] = a;
+				} else {
+					if (first) from[a] = b; else from[d] = b;
+				}
+			}
+		}
+		for (int i = 0; i < tiles.length; i++) {
+			if (from[i] < 0) continue;
+			tiles[i] = tiles[from[i]];
+			water[i] = true;
+			if (colors != null) colors[i] = colors[from[i]];
+			if (biomes != null) biomes[i] = biomes[from[i]];
+		}
 	}
 
 	@Override

@@ -8,6 +8,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
+import io.github.mylesgit.parchmentatlas.render.BiomeColors;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.ChunkScanner;
@@ -841,7 +842,8 @@ public class AtlasScreen extends Screen {
 		try {
 			// Plain paper, the map, then the page's binder shading on top, so the spine fold and page edges show
 			// over a colored map just as they show through an ink-only one.
-			g.fill(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH, BookRenderer.plainPaper());
+			boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, Theme.dark());
+			g.fill(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH, sky ? BiomeColors.END_SKY : BookRenderer.plainPaper());
 			drawTiles(g, atlas);
 			if (portalOverlayShown()) drawPortalOverlay(g, storage, dimension);
 			BookRenderer.drawShade(g, 0, 0, bookW, bookH);

@@ -25,7 +25,8 @@ Which tile sheets a biome is drawn with, chosen by ground height. Same format as
 - `parent`: instead of `textures`, reuse another biome's tiles, e.g. `"parent": "minecraft:forest"`.
 - `color` (optional): the biome's color in the *Biomes* map style, used until the biome has been measured in the
   player's world (the atlas measures real ground colors as it explores). A biome with a `parent` inherits the
-  parent's color unless it sets its own.
+  parent's color unless it sets its own. Give the biome's real ground color: the map lightens dark colors just
+  enough for its drawings to stay readable, and blends neighboring biomes, on its own.
 
 **Modded biomes without a file** are drawn like the closest vanilla biome, guessed from their name, biome tags and
 climate. The game log lists every guess, with the file a pack would add to replace it:
@@ -47,7 +48,11 @@ transparency.
 - Blank space past an edge piece's outline is left for the neighbor: a water tile's shore line, or the ragged
   edge of the explored map.
 - Land art that draws the neighboring water itself (a beach's ripples beyond its sand) should have **`shore`** in
-  its file name, like the bundled `sand_shore_water_1.png`. Its ripples are then colored as the sea.
+  its file name, like the bundled `sand_shore_water_1.png`. Its ripples are then colored as the sea. Its inner
+  corner pieces are always read as its own ground.
+- A tile whose edge line only marks where the biome ends (the snowfield's box round the bundled snow tiles) can
+  carry the **`parchment_atlas:soft_edge`** tag. When only colored land surrounds it, it's drawn whole, since the
+  change of color shows the border already. Next to water, the void or unexplored ground it keeps its edges.
 
 ## Tiling rules: `assets/<namespace>/atlas/tile/<path>.json`
 

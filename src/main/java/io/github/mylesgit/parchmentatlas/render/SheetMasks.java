@@ -58,10 +58,17 @@ public final class SheetMasks {
 				// Blank space past the outline: any ink is a wall (water art draws its shore line lightly).
 				int[] region = flood(sheet, w, ox, oy, left, top, fromSide, fromEnd, fromCorner, 1);
 				if (region != null) for (int k : region) mask[(oy + k / SUB) * w + ox + k % SUB] |= BLANK;
-				// Water drawn past a strong outline (shore art): light ripples don't stop this one.
+				// Water drawn past a strong outline (shore art): light ripples don't stop this one. Never in an inner
+				// corner: there the water tile on the diagonal draws its own shore, and shore art fills the corner with
+				// its ground (whose texture, a stony shore's rocks or a mangrove's trees, could pass for ripples).
+				if (shape == SubTile.Shape.CONCAVE) continue;
 				int[] drawn = flood(sheet, w, ox, oy, left, top, fromSide, fromEnd, fromCorner, LINE_ALPHA);
 				if (drawn != null && marked(sheet, w, ox, oy, drawn) * 5 >= drawn.length) {
 					for (int k : drawn) mask[(oy + k / SUB) * w + ox + k % SUB] |= DRAWN;
+					// The flood stops at bold strokes, but those touching the water it found are the water's drawing
+					// too: heavier waves out at sea, and the shore line itself (so it takes the sea's ink, like a lake
+					// shore does, instead of leaving specks of sand ink in the water).
+					for (int k : boldStrokesTouching(sheet, w, ox, oy, drawn)) mask[(oy + k / SUB) * w + ox + k % SUB] |= DRAWN;
 				} else if (drawn == null && outerCorner && ripples(sheet, w, ox, oy)) {
 					// An outer corner that is nothing but ripples: the water wraps round the shore's corner here.
 					for (int y = 0; y < SUB; y++) for (int x = 0; x < SUB; x++) mask[(oy + y) * w + ox + x] |= ALL_WATER;
@@ -106,6 +113,56 @@ public final class SheetMasks {
 			if (corner ? (x == innerX && y == innerY) : ((fromSide && x == innerX) || (fromEnd && y == innerY))) return null;
 		}
 		return java.util.Arrays.copyOf(queue, tail);
+	}
+
+	/**
+	 * Bold strokes (pixels at an outline's opacity, joined corner to corner) that touch a region, followed to their
+	 * ends within the piece: the shore line along the sea, and heavier waves drawn inside it.
+	 */
+	static int[] boldStrokesTouching(int[] sheet, int w, int ox, int oy, int[] region) {
+		boolean[] in = new boolean[SUB * SUB];
+		for (int k : region) in[k] = true;
+		boolean[] taken = new boolean[SUB * SUB];
+		int[] queue = new int[SUB * SUB];
+		int tail = 0;
+		for (int y = 0; y < SUB; y++) {
+			for (int x = 0; x < SUB; x++) {
+				int k = y * SUB + x;
+				if (in[k] || !bold(sheet, w, ox, oy, x, y)) continue;
+				if (touches(in, x, y)) {
+					taken[k] = true;
+					queue[tail++] = k;
+				}
+			}
+		}
+		for (int head = 0; head < tail; head++) {
+			int x = queue[head] % SUB, y = queue[head] / SUB;
+			for (int dy = -1; dy <= 1; dy++) {
+				for (int dx = -1; dx <= 1; dx++) {
+					int nx = x + dx, ny = y + dy;
+					if (nx < 0 || ny < 0 || nx >= SUB || ny >= SUB) continue;
+					int k = ny * SUB + nx;
+					if (taken[k] || in[k] || !bold(sheet, w, ox, oy, nx, ny)) continue;
+					taken[k] = true;
+					queue[tail++] = k;
+				}
+			}
+		}
+		return java.util.Arrays.copyOf(queue, tail);
+	}
+
+	private static boolean bold(int[] sheet, int w, int ox, int oy, int x, int y) {
+		return (sheet[(oy + y) * w + ox + x] >>> 24) >= LINE_ALPHA;
+	}
+
+	private static boolean touches(boolean[] in, int x, int y) {
+		for (int dy = -1; dy <= 1; dy++) {
+			for (int dx = -1; dx <= 1; dx++) {
+				int nx = x + dx, ny = y + dy;
+				if (nx >= 0 && ny >= 0 && nx < SUB && ny < SUB && in[ny * SUB + nx]) return true;
+			}
+		}
+		return false;
 	}
 
 	private static int marked(int[] sheet, int w, int ox, int oy, int[] region) {

@@ -129,14 +129,50 @@ class BiomeColorsTest {
 		return (Math.max(la, lb) + 0.05F) / (Math.min(la, lb) + 0.05F);
 	}
 
+	/** A biome's color, from its biome file. */
+	private static int colorOf(String biome) throws IOException, URISyntaxException {
+		Path file = Path.of(BiomeColorsTest.class.getResource("/assets/minecraft/atlas/biome/" + biome + ".json").toURI());
+		return 0xFF000000 | Integer.parseInt(JsonParser.parseString(Files.readString(file)).getAsJsonObject().get("color").getAsString().substring(1), 16);
+	}
+
+	/** The color a valley tile gets (the darkest elevation shading). */
+	private static int valley(int rgb) {
+		int r = Math.round(((rgb >> 16) & 0xFF) * 0.92F), g = Math.round(((rgb >> 8) & 0xFF) * 0.92F), b = Math.round((rgb & 0xFF) * 0.92F);
+		return 0xFF000000 | r << 16 | g << 8 | b;
+	}
+
 	@Test
 	void inkStaysReadableOnEveryBiome() throws Exception {
 		for (int color : vanillaColors()) {
-			for (boolean dark : new boolean[]{false, true}) {
-				int paper = BiomeColors.paper(color, dark), ink = BiomeColors.ink(color, paper, dark);
-				assertTrue(contrast(paper, ink) >= 3F, String.format("#%06X %s: %.2f", color & 0xFFFFFF, dark ? "night" : "day", contrast(paper, ink)));
+			for (int shaded : new int[]{color, valley(color)}) {
+				for (boolean dark : new boolean[]{false, true}) {
+					int paper = BiomeColors.paper(shaded, dark), ink = BiomeColors.ink(shaded, paper, dark);
+					assertTrue(contrast(paper, ink) >= BiomeColors.MIN_INK_CONTRAST - 0.01,
+						String.format("#%06X %s: %.2f", shaded & 0xFFFFFF, dark ? "night" : "day", contrast(paper, ink)));
+				}
 			}
 		}
+	}
+
+	@Test
+	void darkGroundStaysDarkerAfterLifting() throws Exception {
+		// Lifting dark paper for readability keeps the order, so a dark forest still looks darker than a forest.
+		String[][] darkerThan = {{"dark_forest", "forest"}, {"deep_ocean", "ocean"}, {"dark_forest", "plains"}};
+		for (String[] pair : darkerThan) {
+			float a = BiomeColors.luminance(BiomeColors.paper(colorOf(pair[0]), false));
+			float b = BiomeColors.luminance(BiomeColors.paper(colorOf(pair[1]), false));
+			assertTrue(a < b, pair[0] + " (" + a + ") should be darker than " + pair[1] + " (" + b + ")");
+		}
+	}
+
+	@Test
+	void iceSpikesReadAsSnowNotWater() throws Exception {
+		// Its ground is snow; colored like frozen water it was mistaken for a lake.
+		float spikes = BiomeColors.luminance(BiomeColors.paper(colorOf("ice_spikes"), false));
+		float frozenOcean = BiomeColors.luminance(BiomeColors.paper(colorOf("frozen_ocean"), false));
+		float snow = BiomeColors.luminance(BiomeColors.paper(colorOf("snowy_plains"), false));
+		assertTrue(spikes > frozenOcean * 1.5F, "ice spikes " + spikes + " vs frozen ocean " + frozenOcean);
+		assertTrue(spikes > snow * 0.8F, "ice spikes " + spikes + " should be close to snow " + snow);
 	}
 
 	@Test
