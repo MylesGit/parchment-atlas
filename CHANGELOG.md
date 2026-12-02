@@ -1,0 +1,32 @@
+# Changelog
+
+## 1.1.0
+
+Improvements to the Biomes (colored) map style.
+
+### Readability
+- Map ink is now readable on every biome in both themes (at least 4.5:1 contrast), while dark biomes stay darker than light ones.
+- Ice Spikes reads as snow instead of frozen water.
+- The End's void shows as a night sky instead of bare parchment.
+
+### Coasts and borders
+- Beach coastlines take the sea's ink, like lake shores, with no sand-colored specks left in the water.
+- Mangrove swamps meet the sea on a drawn coast instead of a square color change.
+- Stony shores no longer show patches of sea color in their inner corners.
+- Narrow rivers that step diagonally stay joined instead of breaking into round ponds.
+- Snowfields and Ice Spikes no longer draw a box around themselves where they meet other land.
+
+### The End
+- Islands keep their color inside their drawn coastline instead of filling square tiles.
+- Islands cast a soft shadow onto the void, so they look like they're floating.
+
+### Terrain
+- Hills and peaks shade smoothly within a biome, even with Biome Blend turned off.
+
+### Resource packs
+- New `parchment_atlas:soft_edge` tile tag: a tagged tile surrounded only by colored land is drawn without its edge line. See `docs/resource-packs.md`.
+- Shore art's inner-corner pieces are always read as the shore's own ground.
+
+## 1.0.0
+
+First release.
