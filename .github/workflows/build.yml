@@ -23,6 +23,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Build and test
         run: ./gradlew build -Pmc=${{ matrix.mc }}
+      - name: TEMP check the Modrinth token
+        if: matrix.mc == '26.2'
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: |
+          if [ -z "$MODRINTH_TOKEN" ]; then echo "TOKEN: missing (secret not set or not visible)"; exit 0; fi
+          echo "TOKEN: present, ${#MODRINTH_TOKEN} characters, starts with ${MODRINTH_TOKEN:0:4}"
+          for url in https://api.modrinth.com/v2/user https://api.modrinth.com/v2/project/TK2k2OEd https://api.modrinth.com/v2/project/TK2k2OEd/version; do
+            code=$(curl -s -o /tmp/r.json -w '%{http_code}' -H "Authorization: $MODRINTH_TOKEN" -H "User-Agent: MylesGit/parchment-atlas token check" "$url")
+            echo "TOKEN $url -> HTTP $code: $(jq -c '{error, description, username, id, title, status, slug, length: (if type=="array" then length else null end)}' /tmp/r.json 2>/dev/null | head -c 300)"
+          done
+          code=$(curl -s -o /tmp/r.json -w '%{http_code}' -H "User-Agent: MylesGit/parchment-atlas token check" https://api.modrinth.com/v2/project/TK2k2OEd)
+          echo "TOKEN (no token) project -> HTTP $code"
       - name: Upload the jar
         uses: actions/upload-artifact@v7
         with:
