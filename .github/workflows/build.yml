@@ -23,8 +23,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Build and test
         run: ./gradlew build -Pmc=${{ matrix.mc }}
-      - name: TEMP dry-run Modrinth upload
-        run: ./gradlew modrinth -Pmc=${{ matrix.mc }} -Pmodrinth_dry_run=true --no-configuration-cache --info | grep -iv "^\s*$" | tail -60
       - name: Upload the jar
         uses: actions/upload-artifact@v7
         with:
