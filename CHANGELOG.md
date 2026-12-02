@@ -1,5 +1,13 @@
 # Changelog
 
+Versions follow [Semantic Versioning](https://semver.org/) and this file follows
+[Keep a Changelog](https://keepachangelog.com/): changes go under **Unreleased** as they're merged, and that
+section becomes the next version when it's released (see *Releasing* in CONTRIBUTING.md).
+
+## Unreleased
+
+- Trails fade out toward their older end instead of growing for the whole session. New Trail Length setting: Short (500 blocks), Medium (2,000, the default), Long (8,000) or Unlimited.
+
 ## 1.1.0
 
 Improvements to the Biomes (colored) map style.
