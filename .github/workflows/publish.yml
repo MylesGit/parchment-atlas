@@ -1,25 +1,39 @@
-# Uploads a new version to Modrinth for every supported Minecraft version, and attaches the jars to the GitHub
-# release, whenever a release is published on GitHub. Before releasing: bump mod_version in gradle.properties, add
-# its section to CHANGELOG.md, and tag the release v<mod_version> (for example v1.1.0).
+# Releases a new version: builds the mod for every supported Minecraft version, uploads each jar to Modrinth, and
+# attaches the jars to the GitHub release (filling in its notes from CHANGELOG.md if they were left empty).
+#
+# Runs when a version tag (v<mod_version>, for example v1.1.0) is created, which happens when you publish a GitHub
+# release with a new tag. Before releasing: bump mod_version in gradle.properties and add its section to CHANGELOG.md.
 #
 # Needs the repository secret MODRINTH_TOKEN: a Modrinth personal access token with the CREATE_VERSION scope.
 #
-# It can also be run by hand (Actions tab, "Publish", "Run workflow"), for example to re-upload after a failed run.
-# Leave "Dry run" ticked to check everything without uploading.
+# It can also be run by hand (Actions tab, "Publish", "Run workflow"), for example to finish a release whose run
+# failed. "Dry run" (ticked by default) checks everything without uploading anywhere.
 name: Publish
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
+      tag:
+        description: Version tag to release (for example v1.1.0)
+        type: string
+        required: true
       dry_run:
         description: Dry run (check everything, upload nothing)
+        type: boolean
+        default: true
+      modrinth:
+        description: Upload to Modrinth (untick to only attach the jars to the GitHub release)
         type: boolean
         default: true
 
 permissions:
   contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  DRY_RUN: ${{ inputs.dry_run || false }}
 
 jobs:
   publish:
@@ -31,28 +45,40 @@ jobs:
     name: Minecraft ${{ matrix.mc }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
-      - name: Check the release tag matches mod_version
-        if: github.event_name == 'release'
+      - name: Check the tag matches mod_version
         run: |
           version=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
-          tag="${{ github.event.release.tag_name }}"
-          if [ "$tag" != "v$version" ]; then
-            echo "::error::Release tag $tag doesn't match mod_version $version in gradle.properties (expected v$version)."
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG doesn't match mod_version $version in gradle.properties (expected v$version)."
             exit 1
           fi
       - name: Build and test
         run: ./gradlew build -Pmc=${{ matrix.mc }}
       - name: Upload to Modrinth
+        if: github.event_name == 'push' || inputs.modrinth
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-        run: ./gradlew modrinth -Pmc=${{ matrix.mc }} -Pmodrinth_dry_run=${{ inputs.dry_run || false }} --no-configuration-cache
+        run: ./gradlew modrinth -Pmc=${{ matrix.mc }} -Pmodrinth_dry_run=$DRY_RUN --no-configuration-cache
       - name: Attach the jar to the GitHub release
-        if: github.event_name == 'release'
+        if: env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" $(ls build/libs/*.jar | grep -v -- '-sources\.jar$') --clobber
+        run: |
+          version=${TAG#v}
+          # This version's CHANGELOG.md section, for the release notes.
+          awk -v h="## $version" '$0 == h {on = 1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
+          # The release is normally already there (publishing it created the tag); a tag pushed on its own gets one.
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "Parchment Atlas $version" --notes-file notes.md || true
+          fi
+          if [ -z "$(gh release view "$TAG" --json body --jq .body)" ]; then
+            gh release edit "$TAG" --notes-file notes.md
+          fi
+          gh release upload "$TAG" $(ls build/libs/*.jar | grep -v -- '-sources\.jar$') --clobber

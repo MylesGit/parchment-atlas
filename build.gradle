@@ -81,7 +81,7 @@ jar {
 
 // Uploading to Modrinth: `./gradlew modrinth -Pmc=<version>` with the MODRINTH_TOKEN environment variable set (a
 // personal access token with the CREATE_VERSION scope, which Minotaur reads from there). The publish workflow runs this for every Minecraft version
-// when a GitHub release is published. -Pmodrinth_dry_run=true checks everything without uploading.
+// when a version tag is pushed. -Pmodrinth_dry_run=true checks everything without uploading.
 def modVersion = project.mod_version
 def changelogFile = file("CHANGELOG.md")
 modrinth {
