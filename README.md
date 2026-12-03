@@ -37,7 +37,8 @@ servers. Nothing is installed or sent server-side.
 - **To-do markers.** Set a marker's *To-do* to Open ("come back with silk touch", "unlooted chest") and it gets a
   checkbox on the map and a place in the list's *To-do* tab. Shift-click it to check it off.
 - **Trails.** A dotted line shows where you've walked this session, so you can retrace a trip or find your way
-  back to a cave entrance. Set it to show the last three sessions (older ones fainter), pick its color, or turn it off.
+  back to a cave entrance. It fades out toward its older end; set how far back it reaches, show the last three
+  sessions (older ones fainter), pick its color, or turn it off.
 - **Scale bar and ruler** for measuring distances in blocks and chunks.
 - **Export as PNG.** Saves your whole explored dimension, with markers, as an image.
 - **Night theme** with dark pages and light ink.
@@ -97,6 +98,7 @@ Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a
 | Markers | Player Icon Size | Small, Normal, Large |
 | Trails | Trails | Off, This Session, Last 3 Sessions |
 | Trails | Trail Color | Ink (follows the theme), Red, Orange, Yellow, Green, Light Blue, Blue, Purple, White, Gray, Brown |
+| Trails | Trail Length | Short (500 blocks), Medium (2,000), Long (8,000), Unlimited |
 
 Settings are stored in `config/parchment_atlas.json`.
 

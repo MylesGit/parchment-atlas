@@ -1873,44 +1873,64 @@ public class AtlasScreen extends Screen {
 
 	// ---- trails -----------------------------------------------------------------------------------------------------
 
-	/** Dotted lines where you've walked in this dimension; older sessions fainter. */
+	/**
+	 * Dotted lines where you've walked in this dimension; older sessions fainter. The trail reaches back as far as the
+	 * Trail Length setting allows, measured in blocks walked from your latest step, and fades out toward that end.
+	 */
 	private void drawTrails(GuiGraphicsExtractor g, AtlasStorage storage, Identifier dimension) {
 		int setting = AtlasConfig.get().trails;
 		if (setting == 0) return;
+		double reach = Trails.reach(AtlasConfig.get().trailLength);
 		List<Trails.Trip> trips = storage.trails().trips();
-		int first = setting == 1 ? trips.size() - 1 : 0;
-		for (int t = Math.max(0, first); t < trips.size(); t++) {
+		int first = Math.max(0, setting == 1 ? trips.size() - 1 : 0);
+		int base = AtlasConfig.get().trailColor == 0 ? Theme.ink() : Marker.COLORS[AtlasConfig.get().trailColor - 1];
+		// Newest line first, adding up how far behind your latest step each line ends (walking in every dimension counts).
+		double behind = 0;
+		for (int t = trips.size() - 1; t >= first && behind < reach; t--) {
 			int age = trips.size() - 1 - t;
 			int alpha = age == 0 ? 0xC8 : age == 1 ? 0x80 : 0x50;
-			int base = AtlasConfig.get().trailColor == 0 ? Theme.ink() : Marker.COLORS[AtlasConfig.get().trailColor - 1];
-			int color = (base & 0xFFFFFF) | alpha << 24;
-			for (Trails.Line line : trips.get(t).lines()) {
-				if (line.dimension().equals(dimension)) drawDotted(g, line, color);
+			List<Trails.Line> lines = trips.get(t).lines();
+			for (int l = lines.size() - 1; l >= 0 && behind < reach; l--) {
+				Trails.Line line = lines.get(l);
+				double length = line.length();
+				if (line.dimension().equals(dimension)) drawDotted(g, line, base & 0xFFFFFF, alpha, behind, length, reach);
+				behind += length;
 			}
 		}
 	}
 
-	private void drawDotted(GuiGraphicsExtractor g, Trails.Line line, int color) {
+	/**
+	 * Draws one line as dots. {@code endBehind} is how far (in blocks walked) the line's last point is behind your
+	 * latest step; dots fade with that distance, up to {@code reach}.
+	 */
+	private void drawDotted(GuiGraphicsExtractor g, Trails.Line line, int rgb, int alpha, double endBehind, double lineLength, double reach) {
 		if (line.size() < 2) return;
 		// Bigger dots unless zoomed far out, where a whole trip shrinks to a few pixels.
 		int dot = pixelsPerBlock() >= 0.5 ? 2 : 1;
 		final double gap = dot * 2.5;
 		double left = MAP_X - 2, right = MAP_X + mapW + 2, top = MAP_Y - 2, bottom = MAP_Y + mapH + 2;
 		double px = worldToBookX(line.x(0) + 0.5), py = worldToBookY(line.z(0) + 0.5);
-		double since = 0; // distance along the line since the last dot
+		double since = 0; // distance along the line since the last dot, on screen
+		double walked = 0; // blocks from the line's start to the current piece's start
 		for (int i = 1; i < line.size(); i++) {
 			double qx = worldToBookX(line.x(i) + 0.5), qy = worldToBookY(line.z(i) + 0.5);
+			double blocks = Math.hypot(line.x(i) - line.x(i - 1), line.z(i) - line.z(i - 1));
+			double startBehind = endBehind + lineLength - walked;
+			walked += blocks;
 			double length = Math.hypot(qx - px, qy - py);
 			boolean offscreen = (px < left && qx < left) || (px > right && qx > right) || (py < top && qy < top) || (py > bottom && qy > bottom);
-			if (offscreen || length == 0) {
+			boolean faded = startBehind - blocks >= reach; // even this piece's newer end is past the trail's reach
+			if (offscreen || faded || length == 0) {
 				since += length;
 			} else {
 				// The first dot here keeps the spacing from the last dot on the previous piece.
 				double d = Math.max(0, gap - since);
 				for (; d <= length; d += gap) {
+					int a = Math.round(alpha * Trails.fade(startBehind - blocks * d / length, reach));
+					if (a < 8) continue;
 					int ix = (int) Math.round(px + (qx - px) * d / length - dot / 2.0);
 					int iy = (int) Math.round(py + (qy - py) * d / length - dot / 2.0);
-					g.fill(ix, iy, ix + dot, iy + dot, color);
+					g.fill(ix, iy, ix + dot, iy + dot, rgb | a << 24);
 				}
 				since = length - (d - gap);
 			}
