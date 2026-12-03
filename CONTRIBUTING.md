@@ -146,8 +146,8 @@ Each pull request that players will notice adds a line under **Unreleased** in `
 3. Publish a GitHub release with a new tag `v` + the version (`v1.2.0`), targeting `main`.
 
 Creating the tag starts `.github/workflows/publish.yml`: it builds every Minecraft version, uploads each jar to
-Modrinth with that version's changelog section, and attaches the jars to the GitHub release (filling in its notes
-if they were left empty). It stops before uploading if the tag doesn't match `mod_version`, or if `CHANGELOG.md`
+Modrinth and CurseForge with that version's changelog section, and attaches the jars to the GitHub release (filling
+in its notes if they were left empty). It stops before uploading if the tag doesn't match `mod_version`, or if `CHANGELOG.md`
 has no section for the version.
 
 ## Translations
