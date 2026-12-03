@@ -128,6 +128,28 @@ those sources, so look at them first if `compileJava` complains:
 
 Once the build has been confirmed against the real game, this list can be trimmed.
 
+## Releasing
+
+Versions follow [Semantic Versioning](https://semver.org/), MAJOR.MINOR.PATCH, bumped once per release (not per
+pull request) by the biggest change in it:
+
+| Bump | When the release... |
+|---|---|
+| Patch (1.1.0 → 1.1.1) | only fixes things that were wrong |
+| Minor (1.1.0 → 1.2.0) | adds anything players can notice: a setting, icons, a map feature |
+| Major (1.x → 2.0.0) | breaks something players or pack authors rely on: saved markers, trails or settings that stop loading, a resource pack format change, a dropped Minecraft version |
+
+Each pull request that players will notice adds a line under **Unreleased** in `CHANGELOG.md`. To release:
+
+1. Rename **Unreleased** to the new version (`## 1.2.0`) and start a fresh, empty **Unreleased** above it.
+2. Set `mod_version` in `gradle.properties` to the same version, and merge that to `main`.
+3. Publish a GitHub release with a new tag `v` + the version (`v1.2.0`), targeting `main`.
+
+Creating the tag starts `.github/workflows/publish.yml`: it builds every Minecraft version, uploads each jar to
+Modrinth with that version's changelog section, and attaches the jars to the GitHub release (filling in its notes
+if they were left empty). It stops before uploading if the tag doesn't match `mod_version`, or if `CHANGELOG.md`
+has no section for the version.
+
 ## Translations
 
 All text is in `src/main/resources/assets/parchment_atlas/lang/`. Add a file named after the language code (`de_de.json`,

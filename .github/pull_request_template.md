@@ -25,3 +25,4 @@ Closes #<!-- issue number, if there is one -->
 - [ ] Save file changes bump that file's version and still read the old format (see *Save files* in [CONTRIBUTING.md](https://github.com/MylesGit/parchment-atlas/blob/main/CONTRIBUTING.md))
 - [ ] New or changed art is licensed CC BY-NC-SA 4.0 and credited in `CREDITS.md`
 - [ ] README or docs updated if players will notice the change
+- [ ] A line under **Unreleased** in `CHANGELOG.md` if players will notice the change
