@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 class MarkerEditLayoutTest {
-	/** Every bundled icon (27 structure + 28 general), with room for a resource pack's few more. */
-	private static final int[] ICON_COUNTS = {55, 60};
+	/** The bundled icons (27 structure + 12 general), and room for many more from new art or resource packs. */
+	private static final int[] ICON_COUNTS = {39, 55, 60};
 	/** Scaled screen sizes from GUI scale 4 at 720p up to wide and portrait windows. */
 	private static final int[][] SCREENS = {{320, 180}, {360, 640}, {512, 384}, {560, 350}, {640, 360}, {960, 540}, {1707, 480}};
 
