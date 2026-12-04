@@ -79,8 +79,14 @@ public final class ChunkScanner {
 				if (colors != null && !ceiling) {
 					int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1;
 					if (top >= minY) {
-						pos.set(x, top, z);
+						// Snow layers don't block movement, so the height map passes under them; but snow is what you
+						// see from above, so it's the snow that's measured, not the snowy grass or dirt beneath.
+						pos.set(x, top + 1, z);
 						BlockState surface = level.getBlockState(pos);
+						if (!surface.is(Blocks.SNOW)) {
+							pos.set(x, top, z);
+							surface = level.getBlockState(pos);
+						}
 						Identifier biomeId = key.get().identifier();
 						// Land biomes are colored by their land (grass, leaves, plants), not by their ponds and swamp
 						// water; oceans and rivers by their water (or ice), not by the banks and beaches they reach onto.
