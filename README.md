@@ -115,8 +115,8 @@ Exports go to `.minecraft/parchment_atlas/exports/`.
   `parchment-atlas-fabric-…+26.2.jar` or `parchment-atlas-neoforge-…+26.3.jar`)
 - **Fabric:** Fabric Loader 0.20.1 or newer and [Fabric API](https://modrinth.com/mod/fabric-api). Optional:
   [Mod Menu](https://modrinth.com/mod/modmenu), for a *Configure* button in the mod list.
-- **NeoForge:** NeoForge 26.2.0.95 or newer for 26.2, or 26.3.0.119 or newer for 26.3. The settings are behind the
-  mod list's *Config* button.
+- **NeoForge:** any NeoForge build for your Minecraft version (26.2.x or 26.3.x). The settings are behind the mod
+  list's *Config* button.
 
 ## Resource packs and translations
 

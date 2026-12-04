@@ -25,13 +25,13 @@ neoForge {
 
 processResources {
 	def version = project.version
-	def neoforgeVersion = mcVersions.neoforge_version
+	def neoforgeRange = mcVersions.neoforge_range
 	def minecraftRange = mcVersions.minecraft_range
 	inputs.property "version", version
-	inputs.property "neoforgeVersion", neoforgeVersion
+	inputs.property "neoforgeRange", neoforgeRange
 	inputs.property "minecraftRange", minecraftRange
 
 	filesMatching("META-INF/neoforge.mods.toml") {
-		expand "version": version, "neoforge_version": neoforgeVersion, "minecraft_range": minecraftRange
+		expand "version": version, "neoforge_range": neoforgeRange, "minecraft_range": minecraftRange
 	}
 }

@@ -17,7 +17,7 @@ A client-side, hand-drawn map of the biomes you've explored, with markers you pl
 [[dependencies.parchment_atlas]]
 modId = "neoforge"
 type = "required"
-versionRange = "[${neoforge_version},)"
+versionRange = "${neoforge_range}"
 ordering = "NONE"
 side = "CLIENT"
 

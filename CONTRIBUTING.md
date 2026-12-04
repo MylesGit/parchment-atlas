@@ -30,7 +30,8 @@ code only uses Minecraft. The few things that work differently per loader (the c
 key mapping is bound to) go through the `Platform` interface, implemented once per loader and found through its
 `META-INF/services` file. Events are forwarded by each entry point to `ParchmentAtlas`'s `on...` methods.
 
-Each version's Minecraft, Fabric API and NeoForge numbers live in `versions/<mc>.properties`; `fabric.mod.json` and
+Each version's Minecraft, Fabric API and NeoForge numbers live in `versions/<mc>.properties`, along with the NeoForge
+range the jar accepts (`neoforge_range`: any build for that Minecraft version, not just the one it was built against); `fabric.mod.json` and
 `neoforge.mods.toml` get the matching Minecraft dependency at build time. A jar has to be built against its own version: some values, like key
 codes, are copied into the jar when it's compiled, and they differ between versions (26.3 switched from GLFW to
 SDL for input). So name keys through `InputConstants` (`KEY_LEFT`, `MOUSE_BUTTON_RIGHT`...), never GLFW, and
