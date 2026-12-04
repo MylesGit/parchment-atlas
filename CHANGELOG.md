@@ -6,6 +6,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- Now available for NeoForge as well as Fabric, on both Minecraft 26.2 and 26.3. On NeoForge, the settings are behind the mod list's Config button.
 - Trails fade out toward their older end instead of growing for the whole session. New Trail Length setting: Short (500 blocks), Medium (2,000, the default), Long (8,000) or Unlimited.
 
 ## 1.1.0

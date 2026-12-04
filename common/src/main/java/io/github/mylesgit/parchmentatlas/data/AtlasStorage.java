@@ -8,7 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.mylesgit.parchmentatlas.BackgroundWork;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
-import net.fabricmc.loader.api.FabricLoader;
+import io.github.mylesgit.parchmentatlas.Platform;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.Identifier;
@@ -123,7 +123,7 @@ public final class AtlasStorage {
 
 	/** Storage for the world {@code level} belongs to (see {@link WorldIdentity}). */
 	public static AtlasStorage forWorld(Minecraft client, @Nullable ClientLevel level) {
-		Path root = FabricLoader.getInstance().getGameDir().resolve(ParchmentAtlas.MOD_ID);
+		Path root = Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID);
 		String name = WorldIdentity.folderName(client, level);
 		Path folder = root.resolve(name);
 		return new AtlasStorage(name, folder);

@@ -9,7 +9,7 @@ body:
 
         - It's **client-side only** and works on any server, so it can't use anything the server doesn't send to players.
         - It maps **biomes, not structures**. It won't find villages, temples or other structures for you; that's on purpose, so exploring stays yours.
-        - It's for **Fabric** on **current Minecraft versions**. Requests for Forge/NeoForge ports or older versions will be closed.
+        - It's for **Fabric** and **NeoForge** on **current Minecraft versions**. Requests for Forge ports or older versions will be closed.
         - Please don't ask for release dates ("ETA?"). Features ship when they're ready.
   - type: checkboxes
     id: etiquette

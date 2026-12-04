@@ -16,7 +16,7 @@
 	"environment": "client",
 	"entrypoints": {
 		"client": [
-			"io.github.mylesgit.parchmentatlas.ParchmentAtlas"
+			"io.github.mylesgit.parchmentatlas.fabric.ParchmentAtlasFabric"
 		],
 		"modmenu": [
 			"io.github.mylesgit.parchmentatlas.compat.ModMenuIntegration"

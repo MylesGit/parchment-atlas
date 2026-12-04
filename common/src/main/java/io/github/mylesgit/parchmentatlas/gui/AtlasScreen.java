@@ -10,6 +10,7 @@ import java.util.concurrent.CompletableFuture;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.render.BiomeColors;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.Platform;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.ChunkScanner;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
@@ -20,8 +21,6 @@ import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.render.MapExporter;
 import io.github.mylesgit.parchmentatlas.render.MapTileCache;
 import io.github.mylesgit.parchmentatlas.render.RegionPainter;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -2185,7 +2184,7 @@ public class AtlasScreen extends Screen {
 		// The player arrow only goes on the export of the dimension you're in.
 		LocalPlayer player = viewingOwnDimension() ? minecraft.player : null;
 		if (level == null || storage == null || atlas == null || MapExporter.isRunning()) return;
-		Path folder = FabricLoader.getInstance().getGameDir().resolve(ParchmentAtlas.MOD_ID).resolve("exports");
+		Path folder = Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID).resolve("exports");
 		boolean started = MapExporter.start(atlas, storage.getMarkers(dimension), dimension, folder,
 			player != null ? player.getX() : 0, player != null ? player.getZ() : 0, player != null ? player.getYRot() : 0, player != null,
 			result -> {
@@ -2393,7 +2392,7 @@ public class AtlasScreen extends Screen {
 		else if (key == InputConstants.KEY_UP || key == InputConstants.KEY_W) centerZ -= step;
 		else if (key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S) centerZ += step;
 		else if (key == InputConstants.KEY_SPACE) returnToPlayer();
-		else if (key == KeyMappingHelper.getBoundKeyOf(ParchmentAtlas.openKey).getValue()) onClose();
+		else if (key == Platform.get().boundKey(ParchmentAtlas.openKey).getValue()) onClose();
 		else if (key == InputConstants.KEY_P && portalPartner() != null) togglePortalOverlay();
 		// Letter shortcuts for the bookmarks (after the open key, so rebinding that to a letter still works).
 		else if (key == InputConstants.KEY_N) markHere();

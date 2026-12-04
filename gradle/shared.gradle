@@ -1,0 +1,78 @@
+// Shared by fabric/build.gradle and neoforge/build.gradle (applied after each one's plugins).
+//
+// One source tree, one jar per Minecraft version and loader: `./gradlew build` builds both loaders for the version
+// in gradle.properties, `./gradlew build -Pmc=26.3` for another, and `./gradlew :fabric:build` just one loader. Each
+// version's Minecraft, Fabric API and NeoForge numbers are in versions/<mc>.properties. (A jar has to be built against
+// its own version: key codes, for example, are copied into the jar at compile time and differ between 26.2 and 26.3.)
+def mcTarget = providers.gradleProperty("mc").get()
+def versionFile = rootProject.file("versions/${mcTarget}.properties")
+if (!versionFile.exists()) throw new GradleException("No versions/${mcTarget}.properties: supported versions are " + rootProject.file("versions").list().collect { it - ".properties" }.sort())
+def mcVersions = new Properties()
+versionFile.withInputStream { mcVersions.load(it) }
+ext.mcVersions = mcVersions
+
+group = rootProject.group
+version = "${rootProject.mod_version}+${mcTarget}"
+
+base {
+	archivesName = "${rootProject.archives_base_name}-${project.name}"
+}
+
+// The shared code and assets. They must not use either loader's API: anything loader-specific goes behind the
+// Platform interface (common/.../Platform.java), implemented in each loader's folder. Building both loaders checks it.
+sourceSets {
+	main {
+		java.srcDir rootProject.file("common/src/main/java")
+		resources.srcDir rootProject.file("common/src/main/resources")
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+	def baseName = rootProject.archives_base_name
+	inputs.property "baseName", baseName
+	from(rootProject.files("LICENSE", "COPYING")) {
+		rename { "${it}_$baseName" }
+	}
+	from(rootProject.file("CREDITS.md"))
+}
+
+/** This version's section of CHANGELOG.md: the lines under "## <version>" up to the next "## " heading. */
+ext.changelogSection = { File file, String modVersion ->
+	def lines = file.readLines()
+	int start = lines.findIndexOf { it.trim() == "## ${modVersion}" }
+	if (start < 0) throw new GradleException("CHANGELOG.md has no \"## ${modVersion}\" section")
+	int end = lines.findIndexOf(start + 1) { it.startsWith("## ") }
+	def section = lines.subList(start + 1, end < 0 ? lines.size() : end).join("\n").trim()
+	if (section.isEmpty()) throw new GradleException("CHANGELOG.md's \"## ${modVersion}\" section is empty")
+	return section
+}
+
+// Uploading to Modrinth: `./gradlew :<loader>:modrinth -Pmc=<version>` with the MODRINTH_TOKEN environment variable
+// set (a personal access token with the CREATE_VERSION scope, which Minotaur reads from there). The publish workflow
+// runs this for every Minecraft version and loader when a version tag is pushed. -Pmodrinth_dry_run=true checks
+// everything without uploading. Each loader's build adds its dependencies.
+def modVersion = rootProject.mod_version
+def changelogFile = rootProject.file("CHANGELOG.md")
+def loaderName = project.name == "neoforge" ? "NeoForge" : "Fabric"
+def section = ext.changelogSection
+modrinth {
+	projectId = "TK2k2OEd"
+	versionNumber = "${project.version}-${project.name}"
+	versionName = "${modVersion} for ${loaderName} ${mcVersions.minecraft_version}"
+	versionType = modVersion.contains("alpha") ? "alpha" : modVersion.contains("beta") || modVersion.contains("rc") ? "beta" : "release"
+	uploadFile = tasks.jar
+	gameVersions = [mcVersions.minecraft_version]
+	loaders = [project.name]
+	changelog = providers.provider { section(changelogFile, modVersion) }
+	debugMode = providers.gradleProperty("modrinth_dry_run").map { it.toBoolean() }.getOrElse(false)
+}

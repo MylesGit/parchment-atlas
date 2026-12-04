@@ -1,0 +1,62 @@
+# Starts the real game with the mod, for every supported Minecraft version and loader, and checks that the mod loads
+# and reads its resources. It catches what compiling can't (metadata, event registration, a renamed hook after a
+# Minecraft or NeoForge update). Run it from the Actions tab ("Boot test", "Run workflow"), for example before a release.
+#
+# The runners have no graphics card: the game draws to a virtual screen with Mesa's software drivers (on 26.3 it falls
+# back to software Vulkan). Sound, narrator and login errors in the log come from that and can be ignored.
+name: Boot test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ["26.2", "26.3"]
+        loader: [fabric, neoforge]
+    name: ${{ matrix.loader == 'neoforge' && 'NeoForge' || 'Fabric' }} ${{ matrix.mc }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Install a virtual screen and software graphics drivers
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          install() {
+            timeout 240 sudo -E apt-get update -qq && \
+              timeout 240 sudo -E apt-get install -y -qq --no-install-recommends xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libegl1 > /dev/null
+          }
+          install || install
+      - name: Start the game
+        env:
+          SDL_VIDEODRIVER: x11
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          log=${{ matrix.loader }}/run/logs/latest.log
+          # The game is stopped after 10 minutes at most, or as soon as the mod has read its resources (at the title screen).
+          timeout -k 10 600 xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX +render -noreset" \
+            ./gradlew :${{ matrix.loader }}:runClient -Pmc=${{ matrix.mc }} --no-configuration-cache > gradle-run.log 2>&1 &
+          pid=$!
+          loaded=
+          while kill -0 $pid 2> /dev/null; do
+            if grep -q "\[Parchment Atlas\] Loaded [0-9]* marker icons" "$log" 2> /dev/null; then loaded=1; sleep 5; break; fi
+            sleep 5
+          done
+          kill $pid 2> /dev/null || true
+          pkill -f 'xvfb|Xvfb' || true
+          pkill -f java || true
+          echo "== Parchment Atlas lines"; grep "Parchment Atlas" "$log" || true
+          if grep -q -i "parchmentatlas" <(grep -A30 -E "Exception|Error" "$log" 2>/dev/null); then
+            echo "::error::A stack trace in the log mentions Parchment Atlas:"; grep -B2 -A30 -i "parchmentatlas" "$log" | head -60; exit 1
+          fi
+          if [ -z "${loaded:-}" ]; then
+            echo "::error::The mod didn't finish loading."; tail -40 "$log" 2>/dev/null || tail -40 gradle-run.log; exit 1
+          fi
+          echo "The mod loaded."
