@@ -77,8 +77,9 @@ public final class SurfaceColors {
 	/**
 	 * Bump when the way colors are measured changes; older files are dropped and measured again (takes a few
 	 * chunks per biome). 2: land biomes no longer count their water. 3: water biomes no longer count their banks.
+	 * 4: snow layers count as the surface (they were skipped, so snowy biomes measured the ground under the snow).
 	 */
-	static final int FORMAT = 3;
+	static final int FORMAT = 4;
 
 	public JsonObject toJson() {
 		dirty = false;

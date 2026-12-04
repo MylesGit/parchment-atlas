@@ -7,6 +7,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 ## Unreleased
 
 - Trails fade out toward their older end instead of growing for the whole session. New Trail Length setting: Short (500 blocks), Medium (2,000, the default), Long (8,000) or Unlimited.
+- Snowy biomes are colored white again on the Biomes map style. Snow layers were skipped when measuring a biome's color, so it measured the ground under the snow and came out brown. Colors already measured are measured again.
 
 ## 1.1.0
 
