@@ -1,0 +1,57 @@
+plugins {
+	id 'net.fabricmc.fabric-loom'
+	id 'com.modrinth.minotaur'
+}
+
+apply from: rootProject.file("gradle/shared.gradle")
+
+// Client-only mod: everything lives in the "main" source set (plus common/, see gradle/shared.gradle), which Loom
+// compiles against the merged (client + server) Minecraft jar. 26.x is unobfuscated (Mojang names at runtime), so
+// there is no mappings line and no remap step.
+
+// Mod Menu support without a Mod Menu dependency: src/modmenuApi holds a compile-time copy of the two Mod Menu
+// interfaces the integration class uses. It is compiled against Minecraft, visible to the main code at compile
+// time only, and never packaged; at runtime Mod Menu (if installed) provides the real interfaces.
+sourceSets {
+	modmenuApi {
+		compileClasspath += configurations.compileClasspath
+	}
+	main {
+		compileClasspath += sourceSets.modmenuApi.output
+	}
+	// The unit tests live with the shared code (common/src/test) and run here, on Fabric Loader.
+	test {
+		java.srcDir rootProject.file("common/src/test/java")
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${mcVersions.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${mcVersions.fabric_api_version}"
+
+	// Unit tests run on JUnit 5 through Fabric Loader, so Minecraft classes like Identifier load as in game.
+	testImplementation "net.fabricmc:fabric-loader-junit:${rootProject.loader_version}"
+}
+
+test {
+	useJUnitPlatform()
+}
+
+processResources {
+	def version = project.version
+	def minecraftVersion = mcVersions.minecraft_version
+	inputs.property "version", version
+	inputs.property "minecraftVersion", minecraftVersion
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version, "minecraft_version": minecraftVersion
+	}
+}
+
+modrinth {
+	dependencies {
+		required.project "fabric-api"
+		optional.project "modmenu"
+	}
+}

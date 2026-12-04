@@ -1,7 +1,7 @@
 # Parchment Atlas
 
 A hand-drawn map of the biomes you've explored, kept in a book you open with **M**. Based on the art and style of
-[Antique Atlas](https://github.com/sleepingdragoninn/antique-atlas), for **Minecraft 26.2 and 26.3** on **Fabric**.
+[Antique Atlas](https://github.com/sleepingdragoninn/antique-atlas), for **Minecraft 26.2 and 26.3** on **Fabric** and **NeoForge**.
 
 Parchment Atlas is **client-side only**: install it on your own game and it works everywhere, including vanilla
 servers. Nothing is installed or sent server-side.
@@ -73,7 +73,7 @@ servers. Nothing is installed or sent server-side.
 | Search from the keyboard | `Ctrl+F`; then `↑` `↓` pick a row, `Enter` goes there, `Shift+Enter` opens its actions, `Tab` switches list tabs, `Esc` leaves the search |
 | Ruler | `R`, or the brown bookmark (left side), then drag on the map; right-click or `Esc` to stop |
 | Export as PNG | `E`, or the green bookmark (left side); click the message above the book to open the folder |
-| Settings | gray bookmark (left side), or Mod Menu's *Configure* button |
+| Settings | gray bookmark (left side), or the mod list's *Configure* / *Config* button |
 
 Hovering the map shows the biome and the block coordinates under the cursor.
 
@@ -111,10 +111,12 @@ Exports go to `.minecraft/parchment_atlas/exports/`.
 
 ## Requirements
 
-- Minecraft 26.2 or 26.3, with the matching download (`…+26.2.jar` or `…+26.3.jar`)
-- Fabric Loader 0.20.1 or newer, Java 25
-- [Fabric API](https://modrinth.com/mod/fabric-api)
-- Optional: [Mod Menu](https://modrinth.com/mod/modmenu), for a *Configure* button in the mod list
+- Minecraft 26.2 or 26.3, and Java 25, with the download for your loader and version (for example
+  `parchment-atlas-fabric-…+26.2.jar` or `parchment-atlas-neoforge-…+26.3.jar`)
+- **Fabric:** Fabric Loader 0.20.1 or newer and [Fabric API](https://modrinth.com/mod/fabric-api). Optional:
+  [Mod Menu](https://modrinth.com/mod/modmenu), for a *Configure* button in the mod list.
+- **NeoForge:** any NeoForge build for your Minecraft version (26.2.x or 26.3.x). The settings are behind the mod
+  list's *Config* button.
 
 ## Resource packs and translations
 
@@ -122,7 +124,7 @@ Resource packs can restyle the map, give modded biomes their own tiles and color
 [docs/resource-packs.md](docs/resource-packs.md).
 
 Parchment Atlas is in English only so far. Translations are welcome: copy
-`src/main/resources/assets/parchment_atlas/lang/en_us.json` to your language's file (e.g. `fr_fr.json`), translate the
+`common/src/main/resources/assets/parchment_atlas/lang/en_us.json` to your language's file (e.g. `fr_fr.json`), translate the
 text, and open a pull request.
 
 ## For developers
