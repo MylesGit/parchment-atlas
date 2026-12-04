@@ -131,6 +131,11 @@ text, and open a pull request.
 
 Building, running the tests and how the code is organized: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Support
+
+Parchment Atlas is free and always will be. If you'd like to support its development, you can on
+[Ko-fi](https://ko-fi.com/mylesgit).
+
 ## License and credits
 
 Code: **LGPL-3.0-or-later**. Textures: **CC BY-NC-SA 4.0**. Both are inherited from Antique Atlas 4, which this mod
