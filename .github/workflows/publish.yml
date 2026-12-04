@@ -1,5 +1,5 @@
-# Releases a new version: builds the mod for every supported Minecraft version, uploads each jar to Modrinth and
-# CurseForge, and
+# Releases a new version: builds the mod for every supported Minecraft version and loader, uploads each jar to
+# Modrinth and CurseForge, and
 # attaches the jars to the GitHub release (filling in its notes from CHANGELOG.md if they were left empty).
 #
 # Runs when a version tag (v<mod_version>, for example v1.1.0) is created, which happens when you publish a GitHub
@@ -48,7 +48,8 @@ jobs:
       fail-fast: false
       matrix:
         mc: ["26.2", "26.3"]
-    name: Minecraft ${{ matrix.mc }}
+        loader: [fabric, neoforge]
+    name: ${{ matrix.loader == 'neoforge' && 'NeoForge' || 'Fabric' }} ${{ matrix.mc }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -71,19 +72,19 @@ jobs:
             exit 1
           fi
       - name: Build and test
-        run: ./gradlew build -Pmc=${{ matrix.mc }}
+        run: ./gradlew :${{ matrix.loader }}:build -Pmc=${{ matrix.mc }}
       - name: Upload to Modrinth
         if: github.event_name == 'push' || inputs.modrinth
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-        run: ./gradlew modrinth -Pmc=${{ matrix.mc }} -Pmodrinth_dry_run=$DRY_RUN --no-configuration-cache
+        run: ./gradlew :${{ matrix.loader }}:modrinth -Pmc=${{ matrix.mc }} -Pmodrinth_dry_run=$DRY_RUN --no-configuration-cache
       - name: Upload to CurseForge
         if: github.event_name == 'push' || inputs.curseforge
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
         run: |
           version=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
-          ci/.github/scripts/curseforge-upload.sh "$(ls build/libs/*.jar | grep -v -- '-sources\.jar$')" "${{ matrix.mc }}" "$version"
+          ci/.github/scripts/curseforge-upload.sh "$(ls ${{ matrix.loader }}/build/libs/*.jar | grep -v -- '-sources\.jar$')" "${{ matrix.mc }}" "$version" "${{ matrix.loader }}"
       - name: Attach the jar to the GitHub release
         if: env.DRY_RUN != 'true'
         env:
@@ -99,4 +100,4 @@ jobs:
           if [ -z "$(gh release view "$TAG" --json body --jq .body)" ]; then
             gh release edit "$TAG" --notes-file notes.md
           fi
-          gh release upload "$TAG" $(ls build/libs/*.jar | grep -v -- '-sources\.jar$') --clobber
+          gh release upload "$TAG" $(ls ${{ matrix.loader }}/build/libs/*.jar | grep -v -- '-sources\.jar$') --clobber

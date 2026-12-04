@@ -14,31 +14,27 @@ import io.github.mylesgit.parchmentatlas.render.SheetMasks;
 import io.github.mylesgit.parchmentatlas.render.MapTileCache;
 import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
 import io.github.mylesgit.parchmentatlas.tiles.TileTextures;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import io.github.mylesgit.parchmentatlas.data.Marker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Client entrypoint. Everything in this mod runs on the client: chunks are mapped as the client
- * receives them, and the map and markers are saved in the game folder, never sent to a server.
+ * The mod's shared core. Everything in this mod runs on the client: chunks are mapped as the client receives them,
+ * and the map and markers are saved in the game folder, never sent to a server.
+ *
+ * <p>Each loader's entry point (ParchmentAtlasFabric, ParchmentAtlasNeoForge) calls {@link #init()} once, registers
+ * {@link #openKey} and {@link #reloadListener()}, and forwards its events to the {@code on...} methods here.
  */
-public class ParchmentAtlas implements ClientModInitializer {
+public class ParchmentAtlas {
 	public static final String MOD_ID = "parchment_atlas";
 	public static final Logger LOGGER = LoggerFactory.getLogger("Parchment Atlas");
 
@@ -68,73 +64,83 @@ public class ParchmentAtlas implements ClientModInitializer {
 		return level.dimension().identifier();
 	}
 
-	@Override
-	public void onInitializeClient() {
+	/** Loads the settings and creates the key mapping. Called once by the loader's entry point, before anything else. */
+	public static void init() {
 		AtlasConfig.load();
 		// Keys are named through InputConstants (GLFW codes on 26.2, SDL on 26.3); the 3-argument constructor means
 		// "a keyboard key" on both.
-		openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-			"key.parchment_atlas.open", InputConstants.KEY_M, KeyMapping.Category.MISC));
+		openKey = new KeyMapping("key.parchment_atlas.open", InputConstants.KEY_M, KeyMapping.Category.MISC);
+	}
 
-		ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(id("atlas_textures"),
-			(ResourceManagerReloadListener) manager -> {
-				try {
-					TileTextures.reload(manager);
-					BiomeTileProviders.reload(manager);
-					MarkerTextures.reload(manager);
-					BlockColorSampler.clear();
-					SheetMasks.clear();
-					Theme.clear();
-				} catch (Exception e) {
-					LOGGER.error("[Parchment Atlas] Failed to load atlas resources", e);
-				}
-			});
-
-		ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> {
-			saveAndClose();
-			storageLevel = null;
-			BiomeTileProviders.clearFallbacks();
-			ensureStorage(client, client.level);
-		});
-		// DISCONNECT can fire on the network thread (e.g. leaving a singleplayer world), but map textures may only be
-		// freed on the render thread, and chunks are mapped there too; so do the cleanup on the main thread.
-		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> client.execute(ParchmentAtlas::saveAndClose));
-		// Saves are written in the background; make sure they finish before the game exits.
-		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
-			saveAndClose();
-			BackgroundWork.finishSaves();
-		});
-
-		ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> {
-			// A server network can move you to another world without reconnecting: switch maps before mapping.
-			ensureStorage(Minecraft.getInstance(), level);
-			if (storage == null) return;
-			ChunkPos pos = chunk.getPos();
+	/** Reloads the atlas's textures and biome tiles when resource packs change. The loader registers it. */
+	public static ResourceManagerReloadListener reloadListener() {
+		return manager -> {
 			try {
-				DimensionAtlas atlas = storage.getDimension(dimensionId(level));
-				TileKey key = ChunkScanner.scan(level, pos.x(), pos.z(), atlas.surfaceColors());
-				if (key != null) atlas.put(pos.x(), pos.z(), key);
+				TileTextures.reload(manager);
+				BiomeTileProviders.reload(manager);
+				MarkerTextures.reload(manager);
+				BlockColorSampler.clear();
+				SheetMasks.clear();
+				Theme.clear();
 			} catch (Exception e) {
-				LOGGER.warn("[Parchment Atlas] Couldn't map chunk {}", pos, e);
+				LOGGER.error("[Parchment Atlas] Failed to load atlas resources", e);
 			}
-		});
+		};
+	}
 
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			if (client.level != null && client.level != storageLevel && storage != null) ensureStorage(client, client.level);
-			while (openKey.consumeClick()) {
-				if (client.level != null && client.player != null && client.gui.screen() == null) {
-					client.gui.setScreen(new AtlasScreen());
-				}
+	/** Joined a world or server. */
+	public static void onJoin(Minecraft client) {
+		saveAndClose();
+		storageLevel = null;
+		BiomeTileProviders.clearFallbacks();
+		ensureStorage(client, client.level);
+	}
+
+	/**
+	 * Left a world or server. This can fire on the network thread (e.g. leaving a singleplayer world), but map
+	 * textures may only be freed on the render thread, and chunks are mapped there too; so the cleanup runs there.
+	 */
+	public static void onDisconnect(Minecraft client) {
+		client.execute(ParchmentAtlas::saveAndClose);
+	}
+
+	/** The game is closing. Saves are written in the background; make sure they finish before it exits. */
+	public static void onStopping() {
+		saveAndClose();
+		BackgroundWork.finishSaves();
+	}
+
+	/** The client received a chunk. */
+	public static void onChunkLoad(ClientLevel level, LevelChunk chunk) {
+		// A server network can move you to another world without reconnecting: switch maps before mapping.
+		ensureStorage(Minecraft.getInstance(), level);
+		if (storage == null) return;
+		ChunkPos pos = chunk.getPos();
+		try {
+			DimensionAtlas atlas = storage.getDimension(dimensionId(level));
+			TileKey key = ChunkScanner.scan(level, pos.x(), pos.z(), atlas.surfaceColors());
+			if (key != null) atlas.put(pos.x(), pos.z(), key);
+		} catch (Exception e) {
+			LOGGER.warn("[Parchment Atlas] Couldn't map chunk {}", pos, e);
+		}
+	}
+
+	/** The end of every client tick. */
+	public static void onEndTick(Minecraft client) {
+		if (client.level != null && client.level != storageLevel && storage != null) ensureStorage(client, client.level);
+		while (openKey.consumeClick()) {
+			if (client.level != null && client.player != null && client.gui.screen() == null) {
+				client.gui.setScreen(new AtlasScreen());
 			}
-			if (storage != null && ++ticksSinceSave >= AtlasConfig.get().autosaveMinutes * 60 * 20) {
-				ticksSinceSave = 0;
-				storage.save();
-			}
-			checkForDeath(client);
-			if (storage != null && client.level != null && client.player != null && AtlasConfig.get().trails > 0) {
-				storage.trails().record(dimensionId(client.level), client.player.getX(), client.player.getZ());
-			}
-		});
+		}
+		if (storage != null && ++ticksSinceSave >= AtlasConfig.get().autosaveMinutes * 60 * 20) {
+			ticksSinceSave = 0;
+			storage.save();
+		}
+		checkForDeath(client);
+		if (storage != null && client.level != null && client.player != null && AtlasConfig.get().trails > 0) {
+			storage.trails().record(dimensionId(client.level), client.player.getX(), client.player.getZ());
+		}
 	}
 
 	/** The map cache for this dimension's atlas, replacing (and freeing) the cache of another dimension. */

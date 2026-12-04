@@ -2,35 +2,54 @@
 
 ## Building
 
-**JDK 25**, and the same toolchain as Fabric's official example mod (Loom 1.19-SNAPSHOT, Fabric Loader 0.20.1).
+**JDK 25.** Fabric builds use the same toolchain as Fabric's official example mod (Loom 1.19-SNAPSHOT, Fabric Loader
+0.20.1); NeoForge builds use ModDevGradle (version in `gradle.properties`).
 
-The mod supports **Minecraft 26.2 and 26.3** from one source tree, with a separate jar for each. Pick the version
-with `-Pmc` (the default, 26.2, is set in `gradle.properties`):
+The mod supports **Minecraft 26.2 and 26.3** on **Fabric and NeoForge** from one source tree, with a separate jar for
+each version and loader. Pick the version with `-Pmc` (the default, 26.2, is set in `gradle.properties`) and the
+loader with the task's prefix:
 
 ```sh
-./gradlew build                # for 26.2: build/libs/parchment-atlas-<version>+26.2.jar (runs the tests too)
-./gradlew build -Pmc=26.3      # for 26.3: build/libs/parchment-atlas-<version>+26.3.jar
-./gradlew test -Pmc=26.3       # just the tests; report in build/reports/tests/test/index.html
-./gradlew runClient -Pmc=26.3  # a development client with the mod loaded
+./gradlew build                          # both loaders for 26.2 (and runs the tests)
+./gradlew :fabric:build -Pmc=26.3        # Fabric for 26.3: fabric/build/libs/parchment-atlas-fabric-<version>+26.3.jar
+./gradlew :neoforge:build -Pmc=26.3      # NeoForge for 26.3: neoforge/build/libs/parchment-atlas-neoforge-<version>+26.3.jar
+./gradlew :fabric:test                   # just the tests; report in fabric/build/reports/tests/test/index.html
+./gradlew :fabric:runClient -Pmc=26.3    # a development client with the mod loaded (or :neoforge:runClient)
 ```
 
-Each version's Minecraft and Fabric API numbers live in `versions/<mc>.properties`; `fabric.mod.json` gets the
-matching Minecraft dependency at build time. A jar has to be built against its own version: some values, like key
+The code is in three folders:
+
+| Folder | What's in it |
+|---|---|
+| `common/` | everything shared: all the code below, the assets and the tests. It must not use either loader's API. |
+| `fabric/` | the Fabric entry point (`ParchmentAtlasFabric`), `fabric.mod.json`, Mod Menu integration |
+| `neoforge/` | the NeoForge entry point (`ParchmentAtlasNeoForge`, which also adds the settings screen to the mod list), `neoforge.mods.toml` |
+
+Both loader builds compile `common/` into their jar (`gradle/shared.gradle`), so building both checks that the shared
+code only uses Minecraft. The few things that work differently per loader (the config and game folders, the key a
+key mapping is bound to) go through the `Platform` interface, implemented once per loader and found through its
+`META-INF/services` file. Events are forwarded by each entry point to `ParchmentAtlas`'s `on...` methods.
+
+Each version's Minecraft, Fabric API and NeoForge numbers live in `versions/<mc>.properties`; `fabric.mod.json` and
+`neoforge.mods.toml` get the matching Minecraft dependency at build time. A jar has to be built against its own version: some values, like key
 codes, are copied into the jar when it's compiled, and they differ between versions (26.3 switched from GLFW to
 SDL for input). So name keys through `InputConstants` (`KEY_LEFT`, `MOUSE_BUTTON_RIGHT`...), never GLFW, and
 compare them with `if`, not `switch`, since they may not be compile-time constants.
 
-**Adding a version:** add `versions/<mc>.properties` (take the numbers from that version's `fabric-example-mod`
-branch), add it to the matrix in `.github/workflows/build.yml`, and build. If code has to differ between versions,
+**Adding a version:** add `versions/<mc>.properties` (take the Fabric numbers from that version's
+`fabric-example-mod` branch and the NeoForge one from maven.neoforged.net), add it to the matrices in
+`.github/workflows/build.yml`, `publish.yml` and `boot.yml`, and build. If code has to differ between versions,
 consider a multi-version tool such as Stonecutter.
 
-GitHub Actions (`.github/workflows/build.yml`) builds and tests every supported version on each push and pull
-request, and attaches the jars to the run. If it fails with "permission denied" on `gradlew`, mark the file executable in git:
+GitHub Actions (`.github/workflows/build.yml`) builds every supported version and loader on each push and pull
+request, runs the tests, checks each jar's contents and attaches the jars to the run. **Boot test**
+(`.github/workflows/boot.yml`, run by hand from the Actions tab) starts the real game with each jar and checks the
+mod loads: worth running before a release or after updating Minecraft, Fabric API or NeoForge. If it fails with "permission denied" on `gradlew`, mark the file executable in git:
 `git update-index --chmod=+x gradlew`.
 
 ## Tests
 
-Unit tests live in `src/test/java` and run on JUnit 5 through `fabric-loader-junit`, so Minecraft classes such as
+Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5 through `fabric-loader-junit`, so Minecraft classes such as
 `Identifier` load as they do in game. They cover the logic that doesn't need a running game:
 
 | Test | Covers |
@@ -43,20 +62,21 @@ Unit tests live in `src/test/java` and run on JUnit 5 through `fabric-loader-jun
 | `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
 | `ThemeTest` | the binder shading laid over the colored map |
 
-`BiomeColorsTest` and `SheetMasksTest` paint with the mod's real tile art from `src/main/resources`, so changes to
+`BiomeColorsTest` and `SheetMasksTest` paint with the mod's real tile art from `common/src/main/resources`, so changes to
 the art are tested too. Rendering, screens and chunk scanning need the game; check those in `runClient`.
 
 ## How the code is organized
 
 | Package | What's in it |
 |---|---|
-| `ParchmentAtlas` | entrypoint: keybind, events (chunk loads, joining and leaving worlds, deaths), autosave |
+| `ParchmentAtlas` | the shared core the loader entry points call: keybind, events (chunk loads, joining and leaving worlds, deaths), autosave |
+| `Platform` | what differs per loader (folders, bound keys); implemented in `fabric/` and `neoforge/` |
 | `data` | what gets saved: `AtlasStorage` (per world), `DimensionAtlas` (explored chunks), `Marker`, `SurfaceColors` (measured biome colors), `Trails` (where you've walked), `BiomeFinder` (explored biomes split into areas, for the list's Biomes tab), `MarkerHistory` (undo and redo of marker changes), `ChunkScanner` (biome and height of a chunk), `WorldIdentity` (which folder a world uses) |
 | `tiles` | the Antique Atlas tiling: tile sheets and their rules, the biome → tiles mapping, autotiling, and `BiomeLookalike` for modded biomes |
 | `render` | the map image: `RegionPainter` paints 16×16-tile regions, `MapTileCache` paints them in the background and uploads them, `BiomeColors` and `SheetMasks` do the colored style, `BlockColorSampler` measures block colors, `MapExporter` writes PNGs |
 | `gui` | the atlas screen, marker editor, settings screen, book drawing, `Theme` (night theme, binder shading), `CoordinateQuery` (reading "x z" typed in search), `MarkerGroups` (which markers overlap on screen), and `PortalOverlay` (the 8:1 scale math for the portal planning overlay; the overlay keeps its own `MapTileCache` so toggling it never repaints the main map) |
 | `marker` | marker icons |
-| `compat` | Mod Menu integration |
+| `compat` (in `fabric/`) | Mod Menu integration |
 
 The map is drawn from cached region textures. A region's tiles are copied on the main thread (`TileGrid`, which is
 quick), painted on a background thread (`RegionPainter`, then `BiomeColors` for the colored style), encoded
@@ -81,10 +101,11 @@ is also rebuilt if unreadable, from the vanilla map files and the dimensions in 
 
 ## Mod Menu
 
-Mod Menu support uses a compile-only copy of Mod Menu's API (`src/modmenuApi`, wired up in `build.gradle`) instead
-of a Maven dependency, so no Mod Menu version has to match. If Gradle complains about that `sourceSets` block,
-delete it along with `src/modmenuApi`, `compat/ModMenuIntegration.java` and the `modmenu` entrypoint; the settings
-bookmark still works.
+Mod Menu (Fabric only) support uses a compile-only copy of Mod Menu's API (`fabric/src/modmenuApi`, wired up in
+`fabric/build.gradle`) instead of a Maven dependency, so no Mod Menu version has to match. If Gradle complains about
+that `sourceSets` block, delete it along with `fabric/src/modmenuApi`, `compat/ModMenuIntegration.java` and the
+`modmenu` entrypoint; the settings bookmark still works. On NeoForge the mod list's *Config* button is built in, set
+up in `ParchmentAtlasNeoForge`.
 
 ## Minecraft calls to check first if the build breaks
 
@@ -123,7 +144,7 @@ those sources, so look at them first if `compileJava` complains:
 - **26.3** was checked against Fabric API's 26.3 branch, the 26.3 example mod, Mod Menu, REI, Iris and Puzzles Lib:
   every class the mod imports is still there, and the one real change that affects it (input moving from GLFW to
   SDL) is handled. The first real `./gradlew build -Pmc=26.3` is still the true test.
-- Tests: `net.fabricmc:fabric-loader-junit` (in `build.gradle`). If Gradle can't resolve it, check the version
+- Tests: `net.fabricmc:fabric-loader-junit` (in `fabric/build.gradle`). If Gradle can't resolve it, check the version
   Fabric's documentation currently recommends.
 
 Once the build has been confirmed against the real game, this list can be trimmed.
@@ -145,14 +166,14 @@ Each pull request that players will notice adds a line under **Unreleased** in `
 2. Set `mod_version` in `gradle.properties` to the same version, and merge that to `main`.
 3. Publish a GitHub release with a new tag `v` + the version (`v1.2.0`), targeting `main`.
 
-Creating the tag starts `.github/workflows/publish.yml`: it builds every Minecraft version, uploads each jar to
+Creating the tag starts `.github/workflows/publish.yml`: it builds every Minecraft version and loader, uploads each jar to
 Modrinth with that version's changelog section, and attaches the jars to the GitHub release (filling in its notes
 if they were left empty). It stops before uploading if the tag doesn't match `mod_version`, or if `CHANGELOG.md`
 has no section for the version.
 
 ## Translations
 
-All text is in `src/main/resources/assets/parchment_atlas/lang/`. Add a file named after the language code (`de_de.json`,
+All text is in `common/src/main/resources/assets/parchment_atlas/lang/`. Add a file named after the language code (`de_de.json`,
 `pt_br.json`...) with the same keys as `en_us.json`.
 
 ## Licenses

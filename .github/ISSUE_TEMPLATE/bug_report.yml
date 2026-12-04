@@ -20,7 +20,7 @@ body:
           required: true
         - label: I downloaded the mod from Modrinth or this GitHub repository, not a reupload site.
           required: true
-        - label: I tested with only Parchment Atlas, Fabric API and (optionally) Mod Menu installed, or I name the other mod involved below.
+        - label: I tested with only Parchment Atlas installed (plus Fabric API and optionally Mod Menu on Fabric), or I name the other mod involved below.
           required: true
         - label: This issue is about one problem. (Please open separate issues for separate problems.)
           required: true
@@ -56,14 +56,24 @@ body:
     attributes:
       label: Parchment Atlas version
       description: From the jar's file name or Mod Menu.
-      placeholder: "1.0.0+26.2"
+      placeholder: "1.2.0+26.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: loader-type
+    attributes:
+      label: Mod loader
+      options:
+        - Fabric
+        - NeoForge
     validations:
       required: true
   - type: input
     id: loader
     attributes:
-      label: Fabric Loader and Fabric API versions
-      placeholder: "Loader 0.20.1, Fabric API 0.161.0+26.2"
+      label: Loader versions
+      description: "Fabric: Fabric Loader and Fabric API. NeoForge: the NeoForge version."
+      placeholder: "Fabric Loader 0.20.1, Fabric API 0.161.0+26.2 / NeoForge 26.2.0.95"
     validations:
       required: true
   - type: textarea

@@ -4,9 +4,17 @@ pluginManagement {
 			name = 'Fabric'
 			url = 'https://maven.fabricmc.net/'
 		}
+		maven {
+			name = 'NeoForged'
+			url = 'https://maven.neoforged.net/releases'
+		}
 		mavenCentral()
 		gradlePluginPortal()
 	}
 }
 
 rootProject.name = 'parchment-atlas'
+
+// One jar per mod loader. The shared code and assets in common/ are compiled into both; fabric/ and neoforge/ hold
+// only each loader's entry point and metadata.
+include 'fabric', 'neoforge'

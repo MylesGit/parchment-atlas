@@ -1,0 +1,29 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "LGPL-3.0-or-later (code), CC-BY-NC-SA-4.0 (textures)"
+issueTrackerURL = "https://github.com/MylesGit/parchment-atlas/issues"
+
+[[mods]]
+modId = "parchment_atlas"
+version = "${version}"
+displayName = "Parchment Atlas"
+displayURL = "https://github.com/MylesGit/parchment-atlas"
+authors = "MylesGit"
+credits = "Hunternif (original Antique Atlas, art), lumiscosity (art), Kenkron, asie, tyra314 and Sisby folk (Antique Atlas maintainers)"
+description = '''
+A client-side, hand-drawn map of the biomes you've explored, with markers you place yourself. An independent mod built on Antique Atlas 4's art and code.
+'''
+
+[[dependencies.parchment_atlas]]
+modId = "neoforge"
+type = "required"
+versionRange = "[${neoforge_version},)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.parchment_atlas]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_range}"
+ordering = "NONE"
+side = "CLIENT"

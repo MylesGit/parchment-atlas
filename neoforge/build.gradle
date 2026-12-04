@@ -1,0 +1,37 @@
+plugins {
+	id 'net.neoforged.moddev'
+	id 'com.modrinth.minotaur'
+}
+
+apply from: rootProject.file("gradle/shared.gradle")
+
+// Client-only mod on NeoForge: ModDevGradle compiles against Minecraft with NeoForge's patches. 26.x is unobfuscated
+// (Mojang names at runtime), so the plain jar is the finished mod. `./gradlew :neoforge:runClient` starts the game.
+neoForge {
+	version = mcVersions.neoforge_version
+
+	runs {
+		client {
+			client()
+		}
+	}
+
+	mods {
+		parchment_atlas {
+			sourceSet sourceSets.main
+		}
+	}
+}
+
+processResources {
+	def version = project.version
+	def neoforgeVersion = mcVersions.neoforge_version
+	def minecraftRange = mcVersions.minecraft_range
+	inputs.property "version", version
+	inputs.property "neoforgeVersion", neoforgeVersion
+	inputs.property "minecraftRange", minecraftRange
+
+	filesMatching("META-INF/neoforge.mods.toml") {
+		expand "version": version, "neoforge_version": neoforgeVersion, "minecraft_range": minecraftRange
+	}
+}

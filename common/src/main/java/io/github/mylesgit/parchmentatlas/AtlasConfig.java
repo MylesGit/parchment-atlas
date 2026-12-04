@@ -2,7 +2,6 @@ package io.github.mylesgit.parchmentatlas;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.Reader;
 import java.io.Writer;
@@ -16,7 +15,7 @@ import java.nio.file.Path;
  */
 public final class AtlasConfig {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("parchment_atlas.json");
+	private static final Path FILE = Platform.get().configDir().resolve("parchment_atlas.json");
 
 	public enum DeathMarkers { OFF, LATEST, ALL }
 
