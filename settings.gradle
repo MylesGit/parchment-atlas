@@ -8,8 +8,10 @@ pluginManagement {
 			name = 'NeoForged'
 			url = 'https://maven.neoforged.net/releases'
 		}
-		mavenCentral()
+		// The Plugin Portal first: it serves the build plugins' own dependencies too, so Maven Central (which sometimes
+		// rate-limits CI with "429 Too Many Requests") is only asked for what's missing there.
 		gradlePluginPortal()
+		mavenCentral()
 	}
 }
 
