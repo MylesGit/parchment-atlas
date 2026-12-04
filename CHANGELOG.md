@@ -7,6 +7,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 ## Unreleased
 
 - Trails fade out toward their older end instead of growing for the whole session. New Trail Length setting: Short (500 blocks), Medium (2,000, the default), Long (8,000) or Unlimited.
+- New Player Icon settings: show yourself on the map as an arrow, your skin's face, or a dot, in any marker color and three sizes.
 
 ## 1.1.0
 
