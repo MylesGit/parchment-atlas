@@ -577,6 +577,11 @@ public class AtlasScreen extends Screen {
 		return new int[]{toScreenX(worldToBookX(worldX + 0.5)), toScreenY(worldToBookY(worldZ + 0.5))};
 	}
 
+	/** A notice above the book about a marker the editor just changed, clickable to undo it. */
+	void markerNotice(String key, Marker marker) {
+		notice(Component.translatable(key, displayName(marker)), true, UNDO_NOTICE_MILLIS);
+	}
+
 	/** Whether a screen position is on the visible part of the map. */
 	boolean screenPosInMap(int screenX, int screenY) {
 		return inMap(toBookX(screenX), toBookY(screenY));

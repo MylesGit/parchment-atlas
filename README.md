@@ -60,7 +60,7 @@ servers. Nothing is installed or sent server-side.
 | Copy coordinates | middle-click the map (or a marker) |
 | Add a marker | red bookmark, then click the map |
 | Mark where you're standing | `N`, or shift-click the red bookmark |
-| Edit a marker | click it; in the editor, your recent icons are one click away, clicking an icon shows it in every color, and `↑` `↓` pick the icon and `Shift+↑` `↓` the color |
+| Edit a marker | click it; in the editor, your recent icons are one click away, the colors are a row of swatches, and `↑` `↓` pick the icon and `Shift+↑` `↓` the color |
 | Move a marker | drag it |
 | More marker actions | right-click it, on the map or in the list: Go to, Edit, To-do, Copy coordinates, Delete (`↑` `↓` and `Enter` work in the menu too) |
 | Delete markers | orange bookmark, then click markers; right-click or `Esc` to stop |
