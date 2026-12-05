@@ -8,6 +8,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 - A new marker editor. It opens as a card beside the marker's spot, so the map stays in view. Its top row shows the icon and color combinations you used most recently, so most markers take one click, and a new marker starts on the last one you used. "All icons" opens the full grid, split into Symbols and Structures tabs. The colors sit in the card as a row of swatches, named on hover. To-do is now a checkbox, editing a marker has a Delete button, and adding or saving a marker shows a notice you can click to undo. The editor is drawn in ink on parchment to match the atlas.
 - Five new symbol icons: Flag, Anchor, Key, Campfire and Potion. All but the campfire take the marker's color.
+- The marker color now shows clearly on more icons: the skull's eyes, the grips of both swords and the pickaxe's head take it.
 
 ## 1.2.0
 
