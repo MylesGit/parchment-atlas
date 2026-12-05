@@ -6,7 +6,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
-- A smaller marker editor. Icons are split into Symbols and Structures tabs, and clicking an icon that takes a color opens a color picker right under it, instead of a separate row of swatches. Hover a swatch to see its name.
+- A new marker editor. It opens as a card beside the marker's spot, so the map stays in view. Its top row shows the icon and color combinations you used most recently, so most markers take one click, and a new marker starts on the last one you used. "All icons" opens the full grid, split into Symbols and Structures tabs. Clicking an icon that takes a color opens a picker showing that icon in every color.
 - Five new symbol icons: Flag, Anchor, Key, Campfire and Potion. All but the campfire take the marker's color.
 
 ## 1.2.0

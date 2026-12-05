@@ -570,6 +570,30 @@ public class AtlasScreen extends Screen {
 		return centerZ + (bookPy - MAP_Y - mapH / 2.0) / pixelsPerBlock();
 	}
 
+	// ---- for the marker editor, which draws its card over this screen -------------------------------------------
+
+	/** Where a block is on screen (the center of the block, as markers are drawn). */
+	int[] screenPosOf(int worldX, int worldZ) {
+		return new int[]{toScreenX(worldToBookX(worldX + 0.5)), toScreenY(worldToBookY(worldZ + 0.5))};
+	}
+
+	/** Whether a screen position is on the visible part of the map. */
+	boolean screenPosInMap(int screenX, int screenY) {
+		return inMap(toBookX(screenX), toBookY(screenY));
+	}
+
+	/** Draws the atlas behind another screen, laid out again first if the window was resized meanwhile. */
+	void extractBehind(GuiGraphicsExtractor g, int screenW, int screenH, float delta) {
+		if (width != screenW || height != screenH) {
+			width = screenW;
+			height = screenH;
+			rebuildWidgets();
+		}
+		// The mouse is "nowhere", so nothing on the atlas shows as hovered under the editor.
+		extractBackground(g, -10000, -10000, delta);
+		extractRenderState(g, -10000, -10000, delta);
+	}
+
 	private boolean inMap(double bx, double by) {
 		return bx >= MAP_X && bx < MAP_X + mapW && by >= MAP_Y && by < MAP_Y + mapH && !inList(bx, by);
 	}
