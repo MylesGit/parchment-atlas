@@ -61,7 +61,7 @@ moved into a sidecar file: `parent`, `tags`, `tilesTo`, `tilesToThis`, `borderTy
 
 ## Marker icons: `assets/<namespace>/textures/atlas/marker/<path>.png`
 
-Every icon found is offered in the marker picker.
+Every icon found is offered in the marker picker: paths starting with `structure/` on its Structures tab, the rest on Symbols.
 
 - `<path>_accent.png` (optional): a layer tinted with the marker's color.
 - `assets/<namespace>/atlas/marker/<path>.json` (optional): `textureWidth`, `textureHeight`, `offsetX`, `offsetY`.

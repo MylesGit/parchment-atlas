@@ -6,6 +6,9 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- A smaller marker editor. Icons are split into Symbols and Structures tabs, and clicking an icon that takes a color opens a color picker right under it, instead of a separate row of swatches. Hover a swatch to see its name.
+- Five new symbol icons: Flag, Anchor, Key, Campfire and Potion. All but the campfire take the marker's color.
+
 ## 1.2.0
 
 - Now available for NeoForge as well as Fabric, on both Minecraft 26.2 and 26.3. On NeoForge, the settings are behind the mod list's Config button.
