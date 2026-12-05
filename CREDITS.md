@@ -19,8 +19,11 @@ Textures created by Hunternif and lumiscosity, via Antique Atlas 4, unless liste
 - Structure marker icons `stronghold`, `ancient_city`, `trial_chambers`, `ocean_ruins`, `mineshaft`,
   `trail_ruins`, `dungeon`, `buried_treasure` are new for Parchment Atlas (MylesGit), drawn in the Antique Atlas
   palette.
-- Symbol marker icons `custom/flag`, `custom/anchor`, `custom/key`, `custom/campfire`, `custom/potion` (and their
-  `_accent` layers) are new for Parchment Atlas, drawn in the style of the Antique Atlas symbols.
+- Symbol marker icons `custom/flag`, `custom/anchor`, `custom/key`, `custom/campfire`, `custom/potion`, `custom/house`,
+  `custom/tent`, `custom/farm`, `custom/portal`, `custom/ore`, `custom/tree`, `custom/fish`, `custom/well`,
+  `custom/warning`, `custom/cave`, `custom/signpost`, `custom/boat`, `custom/bridge`, `custom/compass`,
+  `custom/lighthouse`, `custom/windmill`, `custom/question` (and their `_accent` layers) are new for Parchment Atlas,
+  drawn in the style of the Antique Atlas symbols.
 - The accent layers of `custom/skull`, `custom/sword`, `custom/stuck_sword` and `custom/pickaxe` were redrawn for
   Parchment Atlas so the marker color shows (skull eyes, sword grips, pickaxe head); the icons themselves are
   unchanged.
