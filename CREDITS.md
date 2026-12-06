@@ -16,8 +16,8 @@ Textures created by Hunternif and lumiscosity, via Antique Atlas 4, unless liste
   `jungle_temple`, `swamp_hut`, `nether_fossil`, `nether_fortress` are cut from Antique Atlas 4 structure tiles
   (Hunternif).
 - `structure/nether_portal` comes from Surveyor (Sisby folk).
-- Structure marker icons `stronghold`, `ancient_city`, `trial_chambers`, `ocean_ruins`, `mineshaft`,
-  `trail_ruins`, `dungeon`, `buried_treasure` are new for Parchment Atlas (MylesGit), drawn in the Antique Atlas
+- Structure marker icons `stronghold`, `ancient_city`, `ocean_ruins`, `mineshaft`,
+  `buried_treasure` are new for Parchment Atlas (MylesGit), drawn in the Antique Atlas
   palette.
 - Symbol marker icons `custom/flag`, `custom/anchor`, `custom/key`, `custom/campfire`, `custom/potion`, `custom/house`,
   `custom/tent`, `custom/farm`, `custom/ore`, `custom/tree`, `custom/fish`, `custom/cave`, `custom/signpost`,
