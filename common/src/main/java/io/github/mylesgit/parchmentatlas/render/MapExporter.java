@@ -60,11 +60,13 @@ public final class MapExporter {
 
 	/**
 	 * Starts an export; {@code done} is called on the main thread when finished. Returns false if there's nothing to
-	 * export or an export is already running.
+	 * export or an export is already running. {@code area} ({minChunkX, minChunkZ, maxChunkX, maxChunkZ}) exports
+	 * just that part, e.g. what's on screen; null exports everything explored.
 	 */
 	public static boolean start(DimensionAtlas atlas, List<Marker> markers, Identifier dimension, Path folder,
-	                            double playerX, double playerZ, float playerYaw, boolean playerHere, Consumer<Result> done) {
-		int[] bounds = atlas.bounds();
+	                            double playerX, double playerZ, float playerYaw, boolean playerHere, int @Nullable [] area,
+	                            Consumer<Result> done) {
+		int[] bounds = area != null ? area : atlas.bounds();
 		if (bounds == null || running) return false;
 		running = true;
 
@@ -100,7 +102,8 @@ public final class MapExporter {
 		BufferedImage playerIcon = readImage(PLAYER);
 		Map<Identifier, MarkerTexture> markerTextures = new HashMap<>();
 		for (Marker m : markerCopy) markerTextures.put(m.icon(), MarkerTextures.get(m.icon()));
-		String fileName = dimension.getPath().replace('/', '_') + "_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")) + ".png";
+		String fileName = dimension.getPath().replace('/', '_') + (area != null ? "_view" : "") + "_"
+			+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")) + ".png";
 		int finalStep = step;
 		boolean dark = Theme.dark();
 		boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, dark);

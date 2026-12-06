@@ -60,6 +60,8 @@ public final class AtlasConfig {
 	public int markerLabels = 1;
 	/** Icon and style combinations used most recently, newest first (see RecentMarkers). Not a setting. */
 	public java.util.List<String> recentMarkers = new java.util.ArrayList<>();
+	/** Set once you've right-clicked the map, so the "right-click to add a marker" hint stops showing. Not a setting. */
+	public boolean seenMapMenu = false;
 
 	private static AtlasConfig instance = new AtlasConfig();
 
@@ -83,8 +85,10 @@ public final class AtlasConfig {
 	/** Every setting back to its default (saved when the settings screen closes). */
 	public static void resetToDefaults() {
 		java.util.List<String> recent = instance.recentMarkers;
+		boolean seenMapMenu = instance.seenMapMenu;
 		instance = new AtlasConfig();
 		instance.recentMarkers = recent;
+		instance.seenMapMenu = seenMapMenu;
 	}
 
 	public static void save() {
@@ -111,13 +115,5 @@ public final class AtlasConfig {
 		bookSize = Math.max(50, Math.min(100, bookSize));
 		autosaveMinutes = Math.max(1, Math.min(60, autosaveMinutes));
 		return this;
-	}
-
-	/** Next value in a list, wrapping around (for the cycle buttons in the settings screen). */
-	public static int next(int[] options, int current) {
-		for (int i = 0; i < options.length; i++) {
-			if (options[i] > current) return options[i];
-		}
-		return options[0];
 	}
 }

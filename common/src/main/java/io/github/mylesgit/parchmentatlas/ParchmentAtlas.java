@@ -51,6 +51,19 @@ public class ParchmentAtlas {
 	private static @Nullable GlobalPos lastDeath;
 	/** Death location already known when joining (an old death): recorded without adding a marker. */
 	private static boolean deathKnown;
+	/** A death marked since the atlas was last opened, for the "you died here" notice. */
+	private static @Nullable DeathNotice pendingDeath;
+
+	/** Where a new death marker went, so the atlas can offer to take you there. */
+	public record DeathNotice(Identifier dimension, Marker marker) {
+	}
+
+	/** The death marked since the atlas was last opened, if any; asking clears it, so it's shown once. */
+	public static @Nullable DeathNotice takeDeathNotice() {
+		DeathNotice notice = pendingDeath;
+		pendingDeath = null;
+		return notice;
+	}
 
 	public static Identifier id(String path) {
 		return Identifier.fromNamespaceAndPath(MOD_ID, path);
@@ -183,8 +196,9 @@ public class ParchmentAtlas {
 		if (setting == AtlasConfig.DeathMarkers.OFF) return;
 		if (setting == AtlasConfig.DeathMarkers.LATEST) storage.removeDeathMarkers();
 		// Blank label: it's shown as "Died here" in whatever language the game is in when you look at it.
-		storage.addMarker(death.dimension().identifier(),
-			new Marker(death.pos().getX(), death.pos().getZ(), id("custom/skull"), "", false, true));
+		Marker marker = new Marker(death.pos().getX(), death.pos().getZ(), id("custom/skull"), "", false, true);
+		storage.addMarker(death.dimension().identifier(), marker);
+		pendingDeath = new DeathNotice(death.dimension().identifier(), marker);
 	}
 
 	/**
@@ -200,6 +214,7 @@ public class ParchmentAtlas {
 		saveAndClose();
 		storage = AtlasStorage.forWorld(client, level);
 		deathKnown = false;
+		pendingDeath = null;
 		LOGGER.info("[Parchment Atlas] Using atlas folder {}", storage.folder());
 	}
 

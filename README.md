@@ -53,33 +53,37 @@ servers. Nothing is installed or sent server-side.
 | Open / close | `M` (rebindable under Controls → Miscellaneous), or `Esc` to close |
 | See every shortcut | `?`, or *? Shortcuts* under the book |
 | Pan | drag with the left mouse button, or arrow keys / WASD |
-| Zoom | scroll wheel (zooms around the cursor), `+` / `-`, or the + and − buttons on the map |
-| Back to your position | `Space`, or the gray bookmark (also switches back to your dimension's map) |
+| Zoom | scroll wheel (zooms around the cursor), `+` / `-`, or the + and − buttons on the map (the zoom level shows next to them) |
+| Back to your position | `Space`, or the gray bookmark (also switches back to your dimension's map); hover your arrow for your coordinates |
 | Switch dimension | the tabs below the book, or `[` and `]` |
 | Go to coordinates | type them in the list's search box (`120 -45` or `120 64 -45`) and press `Enter` |
 | Copy coordinates | middle-click the map (or a marker) |
-| Add a marker | red bookmark, then click the map |
-| Mark where you're standing | `N`, or shift-click the red bookmark |
-| Edit a marker | click it; in the editor, your recent icons are one click away, the colors are a row of swatches, and `↑` `↓` pick the icon and `Shift+↑` `↓` the color |
+| Share a marker | right-click it and pick *Copy to share*: you get `Home (120, -45)` to paste in chat. Pasted into the atlas search, `Enter` goes there and `Shift+Enter` adds it as a marker |
+| Share all your markers | *Export Markers* on the settings' Markers tab saves a file; dropping it onto a friend's open atlas adds the markers they don't have yet |
+| Add a marker | right-click the map and pick *Add marker here*, or double-click the map |
+| Mark where you're standing | `N` |
+| Edit a marker | click it; in the editor, `↑` `↓` pick the icon and `Shift+↑` `↓` toggle *Colored* |
 | Move a marker | drag it |
 | More marker actions | right-click it, on the map or in the list: Go to, Edit, To-do, Copy coordinates, Delete (`↑` `↓` and `Enter` work in the menu too) |
-| Delete markers | orange bookmark, then click markers; right-click or `Esc` to stop |
-| Undo / redo marker changes | the cyan bookmarks (left side), `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z`; after a delete you can also click the message above the book |
+| Delete a marker | right-click it and pick *Delete*, or *Delete* in its editor |
+| Undo / redo marker changes | `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z`; after adding, editing or deleting a marker you can also click the notice at the bottom of the map |
 | Hide / show markers (and trails) | `H`, or the yellow bookmark |
 | Check off a to-do | shift-click it on the map or in the list |
 | Overlapping markers | shown as one icon with a count; hover to see them, click to zoom in |
 | Portal planning overlay | `P`, or the purple bookmark (Overworld and Nether only) |
 | Marker list | `L`, or the blue bookmark (left side); searches also find other dimensions' markers |
 | Search from the keyboard | `Ctrl+F`; then `↑` `↓` pick a row, `Enter` goes there, `Shift+Enter` opens its actions, `Tab` switches list tabs, `Esc` leaves the search |
-| Ruler | `R`, or the brown bookmark (left side), then drag on the map; right-click or `Esc` to stop |
-| Export as PNG | `E`, or the green bookmark (left side); click the message above the book to open the folder |
+| Ruler | `R`, or the brown bookmark (left side), then drag on the map; or right-click the map and pick *Measure from here*; right-click or `Esc` to stop |
+| Export as PNG | `E`, or the green bookmark (left side); `Shift+E`, Shift-click, or *Export this view* in the right-click menu exports just what's on screen; click the notice at the bottom of the map to open the folder |
 | Settings | gray bookmark (left side), or the mod list's *Configure* / *Config* button |
+
+Everything in the atlas can be done from the keyboard. After moving the map with the arrow keys or WASD, a crosshair marks the middle and `Enter` opens the menu for what's under it. Controller mods that map buttons to keys or a virtual mouse, such as Controlify, work with it.
 
 Hovering the map shows the biome and the block coordinates under the cursor.
 
 ## Settings
 
-Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a second click first).
+Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a second click first). Click a setting for its next value, or right-click it for the previous one.
 
 | Tab | Setting | Options |
 |---|---|---|
@@ -96,6 +100,7 @@ Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a
 | Trails | Trails | Off, This Session, Last 3 Sessions |
 | Trails | Trail Color | Ink (follows the theme), Red, Orange, Yellow, Green, Light Blue, Blue, Purple, White, Gray, Brown |
 | Trails | Trail Length | Short (500 blocks), Medium (2,000), Long (8,000), Unlimited |
+| Trails | Clear Trails | erases this world's trails (asks for a second click first) |
 
 Settings are stored in `config/parchment_atlas.json`.
 

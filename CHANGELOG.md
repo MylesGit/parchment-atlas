@@ -10,6 +10,23 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - 16 new symbol icons: Flag, Anchor, Key, Campfire, Potion, House, Tent, Farm, Ore, Tree, Fish, Cave, Signpost, Boat, Question Mark and Heart.
 - Marker colors are replaced by a colored version of the icon. Many icons now come in two styles, the default ink drawing and a colored one in Minecraft's own colors (an oak boat, a diamond, an iron sword, a purpur End city...), and the editor has a Colored checkbox for them. Existing markers show the default style.
 - The Ancient City icon is redrawn as the city's horned portal frame. The Trail Ruins, Trial Chambers and Dungeon icons are gone; markers that used them show the default icon.
+- Right-click an empty spot on the map for *Add marker here*, *Measure from here* and *Copy coordinates*, or double-click the map to add a marker. New worlds show a hint about it until you've used it.
+- Fewer bookmarks: Add, Delete, Undo and Redo are gone, since the right-click menus, the marker editor and `Ctrl+Z` / `Ctrl+Y` do the same. Seven are left: center, hide markers and portals on the right; list, ruler, export and settings on the left.
+- Notices, mode hints and export results show in a parchment strip at the bottom of the map instead of above the book. Notices you can click (undo, open the export folder) highlight on hover.
+- The list's search box is drawn in ink on parchment, like the marker editor's name field.
+- With the list open, going to a marker, a biome, typed coordinates or your own position centers it on the part of the map you can see, not behind the list's edge.
+- Hover your arrow for your coordinates and which way you're facing. When you're off the map, the arrow waits faded at the edge.
+- The zoom level (×1, ×2, ×1/4...) shows next to the zoom buttons.
+- The settings screen is drawn in ink on parchment like the rest of the atlas, with text tabs. Right-click (or Shift-click) a setting to step back through its values, Trail Color shows a swatch of the color, and settings that don't apply right now (Biome Blend on an ink-only map, trail options with Trails off) are grayed out and say why.
+- The list's scrollbar can be dragged, or clicked to jump.
+- The shortcut list (`?`) is grouped into Map, Markers and Marker list.
+- The empty To-do tab and the empty marker list say how to add one.
+- Hovering a marker on the map also shows how far away it is.
+- After you die, the next time you open the atlas a notice says where the skull was placed; click it to go there.
+- New *Clear Trails* button on the Trails tab (asks for a second click first).
+- Share markers: *Copy to share* in a marker's right-click menu copies `Home (120, -45)` for chat, and pasting that into the atlas search goes there (`Enter`) or adds it as a marker (`Shift+Enter`). *Export Markers* on the settings' Markers tab saves all your markers (not death markers) to a file; drop it onto a friend's open atlas to add the ones they don't have.
+- Export just what's on screen: `Shift+E`, Shift-click the export bookmark, or *Export this view* in the right-click menu.
+- Keyboard and controller friendly: moving the map with keys shows a crosshair in the middle, and `Enter` opens the menu for what's under it, so controller mods that map buttons to keys (such as Controlify) can do everything.
 
 ## 1.2.0
 
