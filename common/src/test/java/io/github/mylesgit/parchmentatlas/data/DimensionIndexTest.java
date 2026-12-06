@@ -26,7 +26,7 @@ class DimensionIndexTest {
 		AtlasStorage storage = new AtlasStorage("test", Files.createTempDirectory("aam-dims"));
 		storage.getDimension(ZONE).put(0, 0, plains());
 		storage.getDimension(END).put(0, 0, plains());
-		storage.addMarker(AETHER, new Marker(5, 5, Identifier.withDefaultNamespace("point"), "Home", 0xFFFFFF));
+		storage.addMarker(AETHER, new Marker(5, 5, Identifier.withDefaultNamespace("point"), "Home", false));
 		storage.getDimension(OVERWORLD).put(1, 1, plains());
 		storage.getDimension(NETHER); // loaded but never explored: no tab
 		assertEquals(List.of(OVERWORLD, END, AETHER, ZONE), storage.mappedDimensions());

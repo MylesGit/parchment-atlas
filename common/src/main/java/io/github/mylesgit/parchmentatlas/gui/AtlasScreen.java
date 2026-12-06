@@ -570,6 +570,35 @@ public class AtlasScreen extends Screen {
 		return centerZ + (bookPy - MAP_Y - mapH / 2.0) / pixelsPerBlock();
 	}
 
+	// ---- for the marker editor, which draws its card over this screen -------------------------------------------
+
+	/** Where a block is on screen (the center of the block, as markers are drawn). */
+	int[] screenPosOf(int worldX, int worldZ) {
+		return new int[]{toScreenX(worldToBookX(worldX + 0.5)), toScreenY(worldToBookY(worldZ + 0.5))};
+	}
+
+	/** A notice above the book about a marker the editor just changed, clickable to undo it. */
+	void markerNotice(String key, Marker marker) {
+		notice(Component.translatable(key, displayName(marker)), true, UNDO_NOTICE_MILLIS);
+	}
+
+	/** Whether a screen position is on the visible part of the map. */
+	boolean screenPosInMap(int screenX, int screenY) {
+		return inMap(toBookX(screenX), toBookY(screenY));
+	}
+
+	/** Draws the atlas behind another screen, laid out again first if the window was resized meanwhile. */
+	void extractBehind(GuiGraphicsExtractor g, int screenW, int screenH, float delta) {
+		if (width != screenW || height != screenH) {
+			width = screenW;
+			height = screenH;
+			rebuildWidgets();
+		}
+		// The mouse is "nowhere", so nothing on the atlas shows as hovered under the editor.
+		extractBackground(g, -10000, -10000, delta);
+		extractRenderState(g, -10000, -10000, delta);
+	}
+
 	private boolean inMap(double bx, double by) {
 		return bx >= MAP_X && bx < MAP_X + mapW && by >= MAP_Y && by < MAP_Y + mapH && !inList(bx, by);
 	}
@@ -1241,7 +1270,7 @@ public class AtlasScreen extends Screen {
 			double my = worldToBookY((marker.z() + 0.5) * factor);
 			if (mx < MAP_X - 40 || mx > MAP_X + mapW + 40 || my < MAP_Y - 40 || my > MAP_Y + mapH + 40) continue;
 			float brightness = marker == hovered ? 0.85F : isPortal(marker) ? 0.65F : 0.5F;
-			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.color(), brightness);
+			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), brightness);
 		}
 		return hovered;
 	}
@@ -1368,13 +1397,13 @@ public class AtlasScreen extends Screen {
 			double mx = positions.get(i)[0], my = positions.get(i)[1];
 			float brightness = marker == hovered ? (mode == Mode.DELETING ? 0.6F : 0.85F) : 1.0F;
 			if (marker.task() == Marker.Task.DONE) brightness *= 0.6F;
-			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.color(), brightness);
+			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), brightness);
 			if (marker.isTodo()) drawTaskBadge(g, (int) Math.round(mx + 5 * scale), (int) Math.round(my - 13 * scale), marker.task());
 			if (marker == highlighted) drawRing(g, mx, my, 14 * scale + 3);
 		}
 		for (MarkerGroup group : markerGroups) {
 			Marker first = group.members().getFirst();
-			MarkerTextures.get(first.icon()).draw(g, (float) group.x(), (float) group.y(), scale, first.color(), group == hoveredGroup ? 0.85F : 1.0F);
+			MarkerTextures.get(first.icon()).draw(g, (float) group.x(), (float) group.y(), scale, first.colored(), group == hoveredGroup ? 0.85F : 1.0F);
 			drawCountBadge(g, (int) Math.round(group.x() + 5 * scale), (int) Math.round(group.y() - 14 * scale), group.members().size());
 		}
 		// Names last, so no icon covers them.
@@ -1942,7 +1971,7 @@ public class AtlasScreen extends Screen {
 			// Icons are drawn small within their 32px canvas, so show the canvas at 24px to keep the drawing legible.
 			float s = 24.0F / Math.max(t.width(), t.height());
 			t.draw(g, x + 12 - (t.offsetX() + t.width() / 2.0F) * s + 0.0F, ry + LIST_ROW_H / 2.0F - (t.offsetY() + t.height() / 2.0F) * s, s,
-				m.color(), m.task() == Marker.Task.DONE ? 0.55F : 1.0F);
+				m.colored(), m.task() == Marker.Task.DONE ? 0.55F : 1.0F);
 			if (m.isTodo()) drawTaskBadge(g, x + 15, ry + 2, m.task());
 			Identifier rowDim = listScroll + r < listEntryDims.size() ? listEntryDims.get(listScroll + r) : viewedDimension();
 			String distance = rowDim == null || rowDim.equals(viewedDimension())
@@ -2231,7 +2260,7 @@ public class AtlasScreen extends Screen {
 				minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, pressed.x(), pressed.z(), pressed));
 			} else if (moveX != pressed.x() || moveZ != pressed.z()) {
 				storage.history().edit(storage, dimension, pressed,
-					pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.color(), pressed.task()));
+					pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.colored(), pressed.task()));
 				notice(Component.translatable("gui.parchment_atlas.moved", displayName(pressed)), false, 4000);
 			}
 			movingMarker = false;

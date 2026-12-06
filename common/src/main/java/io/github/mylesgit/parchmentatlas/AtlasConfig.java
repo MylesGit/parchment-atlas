@@ -58,6 +58,8 @@ public final class AtlasConfig {
 	public int trailLength = 1;
 	/** Marker names on the map: 0 off, 1 when zoomed in, 2 always. */
 	public int markerLabels = 1;
+	/** Icon and style combinations used most recently, newest first (see RecentMarkers). Not a setting. */
+	public java.util.List<String> recentMarkers = new java.util.ArrayList<>();
 
 	private static AtlasConfig instance = new AtlasConfig();
 
@@ -80,7 +82,9 @@ public final class AtlasConfig {
 
 	/** Every setting back to its default (saved when the settings screen closes). */
 	public static void resetToDefaults() {
+		java.util.List<String> recent = instance.recentMarkers;
 		instance = new AtlasConfig();
+		instance.recentMarkers = recent;
 	}
 
 	public static void save() {
@@ -97,6 +101,7 @@ public final class AtlasConfig {
 	/** Repairs values a hand-edited file might have broken. */
 	private AtlasConfig sanitized() {
 		if (markerSize == null) markerSize = MarkerSize.NORMAL;
+		if (recentMarkers == null) recentMarkers = new java.util.ArrayList<>();
 		biomeBlend = Math.max(0, Math.min(3, biomeBlend));
 		trails = Math.max(0, Math.min(2, trails));
 		trailLength = Math.max(0, Math.min(3, trailLength));

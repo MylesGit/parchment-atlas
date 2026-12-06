@@ -16,9 +16,9 @@ class MarkerTaskTest {
 	void toDosAreSavedAndReadBack() throws Exception {
 		Path folder = Files.createTempDirectory("aam-tasks");
 		AtlasStorage storage = new AtlasStorage("test", folder);
-		Marker chest = new Marker(10, 20, Identifier.withDefaultNamespace("point"), "Unlooted chest", 0xFFFFFF).withTask(Marker.Task.OPEN);
-		Marker bridge = new Marker(30, 40, Identifier.withDefaultNamespace("point"), "Bridge", 0xFFFFFF).withTask(Marker.Task.DONE);
-		Marker home = new Marker(0, 0, Identifier.withDefaultNamespace("point"), "Home", 0xFFFFFF);
+		Marker chest = new Marker(10, 20, Identifier.withDefaultNamespace("point"), "Unlooted chest", true).withTask(Marker.Task.OPEN);
+		Marker bridge = new Marker(30, 40, Identifier.withDefaultNamespace("point"), "Bridge", false).withTask(Marker.Task.DONE);
+		Marker home = new Marker(0, 0, Identifier.withDefaultNamespace("point"), "Home", false);
 		storage.addMarker(OVERWORLD, chest);
 		storage.addMarker(OVERWORLD, bridge);
 		storage.addMarker(OVERWORLD, home);
@@ -27,6 +27,7 @@ class MarkerTaskTest {
 		List<Marker> back = new AtlasStorage("test", folder).getMarkers(OVERWORLD);
 		assertEquals(List.of(Marker.Task.OPEN, Marker.Task.DONE, Marker.Task.NONE), back.stream().map(Marker::task).toList());
 		assertEquals(chest.id(), back.getFirst().id());
+		assertEquals(List.of(true, false, false), back.stream().map(Marker::colored).toList());
 	}
 
 	@Test
@@ -39,8 +40,8 @@ class MarkerTaskTest {
 
 	@Test
 	void editingKeepsIdentityAndChangesTheTask() {
-		Marker m = new Marker(1, 2, Identifier.withDefaultNamespace("point"), "", 0);
-		Marker edited = m.edited(1, 2, m.icon(), "Spawner", 0, Marker.Task.OPEN);
+		Marker m = new Marker(1, 2, Identifier.withDefaultNamespace("point"), "", false);
+		Marker edited = m.edited(1, 2, m.icon(), "Spawner", false, Marker.Task.OPEN);
 		assertEquals(m.id(), edited.id());
 		assertEquals(Marker.Task.OPEN, edited.task());
 	}
