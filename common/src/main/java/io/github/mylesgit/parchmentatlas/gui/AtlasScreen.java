@@ -2,6 +2,7 @@ package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.data.BiomeFinder;
 import io.github.mylesgit.parchmentatlas.data.MarkerHistory;
+import io.github.mylesgit.parchmentatlas.data.MarkerShare;
 import io.github.mylesgit.parchmentatlas.data.Trails;
 import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -181,6 +182,11 @@ public class AtlasScreen extends Screen {
 	/** Where the last left press on the map was, so a double-click only counts on the same spot. */
 	private double lastPressX = Double.NaN, lastPressY = Double.NaN;
 	private int moveX, moveZ;
+	/**
+	 * Moving the map with keys (or a controller mapped to them) shows a crosshair in the middle of the visible map;
+	 * Enter opens the menu for what's under it.
+	 */
+	private boolean keyboardAim;
 	/** The "?" overlay listing every shortcut. */
 	private static boolean helpOpen;
 	/** The "? Shortcuts" link below the book, in screen space (0 width when not shown). */
@@ -298,7 +304,35 @@ public class AtlasScreen extends Screen {
 
 	/** Coordinates typed in the search box ("120 -45"), or null. */
 	private int @Nullable [] typedCoordinates() {
-		return searchBox == null || !listOpen ? null : CoordinateQuery.parse(searchBox.getValue());
+		if (searchBox == null || !listOpen) return null;
+		MarkerShare.Shared shared = MarkerShare.parseShared(searchBox.getValue());
+		return shared != null ? new int[]{shared.x(), shared.z()} : CoordinateQuery.parse(searchBox.getValue());
+	}
+
+	/** A shared marker pasted into the search box ("Home (120, -45)"), or null. */
+	private MarkerShare.@Nullable Shared typedShared() {
+		return searchBox == null || !listOpen ? null : MarkerShare.parseShared(searchBox.getValue());
+	}
+
+	/** What Enter does with the coordinates in the search box (and Shift+Enter, for a shared marker). */
+	private Component typedHint(int[] typed) {
+		MarkerShare.Shared shared = typedShared();
+		return shared != null
+			? Component.translatable("gui.parchment_atlas.shared_hint", shared.name(), typed[0], typed[1])
+			: Component.translatable("gui.parchment_atlas.go_to_hint", typed[0], typed[1]);
+	}
+
+	/** Shift+Enter on a shared marker in the search box: adds it to this map (undoable), with the point icon. */
+	private void addShared(MarkerShare.Shared shared) {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		Identifier dimension = viewedDimension();
+		if (storage == null || dimension == null) return;
+		Marker marker = new Marker(shared.x(), shared.z(), ParchmentAtlas.id("custom/point"), shared.name(), false);
+		storage.history().add(storage, dimension, marker);
+		if (searchBox != null) searchBox.setValue("");
+		setFocused(null);
+		centerOn(shared.x() + 0.5, shared.z() + 0.5);
+		markerNotice("gui.parchment_atlas.marker.added_notice", marker);
 	}
 
 	/** "deleting "Home village"", for tooltips and notices. */
@@ -308,14 +342,14 @@ public class AtlasScreen extends Screen {
 
 	// ---- right-click menu (a list row, a marker, or an empty spot on the map) -----------------------------------------
 
-	private enum MenuAction { GO_TO, EDIT, TODO, COPY, DELETE, ADD_HERE, MEASURE }
+	private enum MenuAction { GO_TO, EDIT, TODO, COPY, SHARE, DELETE, ADD_HERE, MEASURE, EXPORT_VIEW }
 
 	/** Marker actions for a marker, or spot actions (add, measure, copy) for the empty map at wx, wz. */
 	private record RowMenu(@Nullable Marker marker, Identifier dimension, int x, int y, int wx, int wz, List<MenuAction> actions) {
 	}
 
-	private static final List<MenuAction> MARKER_ACTIONS = List.of(MenuAction.GO_TO, MenuAction.EDIT, MenuAction.TODO, MenuAction.COPY, MenuAction.DELETE);
-	private static final List<MenuAction> SPOT_ACTIONS = List.of(MenuAction.ADD_HERE, MenuAction.MEASURE, MenuAction.COPY);
+	private static final List<MenuAction> MARKER_ACTIONS = List.of(MenuAction.GO_TO, MenuAction.EDIT, MenuAction.TODO, MenuAction.COPY, MenuAction.SHARE, MenuAction.DELETE);
+	private static final List<MenuAction> SPOT_ACTIONS = List.of(MenuAction.ADD_HERE, MenuAction.MEASURE, MenuAction.COPY, MenuAction.EXPORT_VIEW);
 
 	private @Nullable RowMenu rowMenu;
 	/** The menu item picked with the keyboard (-1: none; the mouse highlights by hovering). */
@@ -351,9 +385,11 @@ public class AtlasScreen extends Screen {
 				case DONE -> "gui.parchment_atlas.menu.reopen";
 			};
 			case COPY -> "gui.parchment_atlas.menu.copy";
+			case SHARE -> "gui.parchment_atlas.menu.share";
 			case DELETE -> "gui.parchment_atlas.menu.delete";
 			case ADD_HERE -> "gui.parchment_atlas.menu.add_here";
 			case MEASURE -> "gui.parchment_atlas.menu.measure";
+			case EXPORT_VIEW -> "gui.parchment_atlas.menu.export_view";
 		});
 	}
 
@@ -408,6 +444,7 @@ public class AtlasScreen extends Screen {
 				rulerFollowing = true;
 			}
 			case COPY -> copyCoordinates(menu.wx(), menu.wz());
+			case EXPORT_VIEW -> startExport(true);
 			default -> {
 				if (m == null) return;
 				switch (action) {
@@ -416,6 +453,11 @@ public class AtlasScreen extends Screen {
 					case TODO -> {
 						if (m.isTodo()) toggleTask(storage, menu.dimension(), m);
 						else storage.history().edit(storage, menu.dimension(), m, m.withTask(Marker.Task.OPEN));
+					}
+					case SHARE -> {
+						String text = MarkerShare.shareText(displayName(m), m.x(), m.z());
+						minecraft.keyboardHandler.setClipboard(text);
+						notice(Component.translatable("gui.parchment_atlas.shared", text), false, 6000);
 					}
 					case DELETE -> {
 						storage.history().delete(storage, menu.dimension(), m);
@@ -506,11 +548,12 @@ public class AtlasScreen extends Screen {
 	/** Every shortcut, as {keys, action} translation keys, in sections: {section key, shortcuts...}. */
 	private static final String[][][] SHORTCUTS = {
 		{{"map"}, {"pan", "pan"}, {"zoom", "zoom"}, {"space", "center"}, {"brackets", "dimensions"}, {"p", "portals"},
-			{"h", "hide"}, {"r", "ruler"}, {"e", "export"}, {"esc", "cancel"}, {"question", "help"}},
+			{"h", "hide"}, {"r", "ruler"}, {"e", "export"}, {"shift_e", "export_view"}, {"enter", "aim_menu"}, {"esc", "cancel"},
+			{"question", "help"}},
 		{{"markers"}, {"right_click_map", "spot_menu"}, {"double_click", "add_here"}, {"n", "mark_here"},
 			{"click_marker", "edit_move"}, {"shift_click", "check"}, {"right_click_row", "row_menu"}, {"middle_click", "copy"},
 			{"undo", "undo"}},
-		{{"list"}, {"l", "list"}, {"ctrl_f", "search"}, {"type_coords", "go_to"}, {"list_keys", "list_keys"},
+		{{"list"}, {"l", "list"}, {"ctrl_f", "search"}, {"type_coords", "go_to"}, {"paste_shared", "add_shared"}, {"list_keys", "list_keys"},
 			{"shift_enter", "row_menu"}, {"tab", "list_tabs"}},
 	};
 
@@ -1000,6 +1043,7 @@ public class AtlasScreen extends Screen {
 			}
 			if (viewingOwnDimension()) drawPlayer(g);
 			if (rulerVisible) drawRuler(g);
+			if (keyboardAim && rowMenu == null) drawCrosshair(g, (int) Math.round(aimX()), (int) Math.round(aimY()));
 		} catch (Exception e) {
 			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Error drawing the map", e);
 		}
@@ -1107,7 +1151,7 @@ public class AtlasScreen extends Screen {
 		if (MapExporter.isRunning()) return Component.translatable("gui.parchment_atlas.export.running");
 		if (exportMessage != null && now < exportMessageUntil) return exportMessage;
 		// What you're typing now wins over notices about earlier actions.
-		if (typed != null && searchBox != null && searchBox.isFocused()) return Component.translatable("gui.parchment_atlas.go_to_hint", typed[0], typed[1]);
+		if (typed != null && searchBox != null && searchBox.isFocused()) return typedHint(typed);
 		if (undoMessage != null && now < undoNoticeUntil) return undoMessage;
 		if (movingMarker && pressedMarker != null) return Component.translatable("gui.parchment_atlas.moving_hint", moveX, moveZ);
 		if (mode == Mode.RULER) {
@@ -1597,6 +1641,35 @@ public class AtlasScreen extends Screen {
 			g.fill(a0, b0, a0 + 1, b1, c);
 			g.fill(a1 - 1, b0, a1, b1, c);
 		}
+	}
+
+	/** The middle of the visible map, in book pixels: where the keyboard crosshair is. */
+	private double aimX() {
+		return (visibleMapLeft() + MAP_X + mapW) / 2.0;
+	}
+
+	private double aimY() {
+		return MAP_Y + mapH / 2.0;
+	}
+
+	/** Enter with the keyboard crosshair: the menu for the marker under it, or for the spot. */
+	private void openAimMenu() {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		Identifier dimension = viewedDimension();
+		if (storage == null || dimension == null) return;
+		double bx = aimX(), by = aimY();
+		Marker on = markersHidden ? null : markerAt(storage.getMarkers(dimension), bx, by);
+		if (on != null) openRowMenu(on, dimension, bx, by);
+		else openSpotMenu(dimension, bx, by);
+		menuSelected = 0;
+	}
+
+	/** A small crosshair with a halo, so it shows on any map color. */
+	private static void drawCrosshair(GuiGraphicsExtractor g, int x, int y) {
+		g.fill(x - 6, y - 1, x + 7, y + 2, Theme.halo());
+		g.fill(x - 1, y - 6, x + 2, y + 7, Theme.halo());
+		g.fill(x - 5, y, x + 6, y + 1, Theme.ink());
+		g.fill(x, y - 5, x + 1, y + 6, Theme.ink());
 	}
 
 	/** Whether the player is past the map's edge (the arrow then waits at the edge, faded). */
@@ -2115,7 +2188,7 @@ public class AtlasScreen extends Screen {
 			};
 			int ty = y + LIST_HEADER_H + 4;
 			int[] typed = typedCoordinates();
-			Component emptyText = typed != null ? Component.translatable(key, typed[0], typed[1]) : Component.translatable(key);
+			Component emptyText = typed != null ? typedHint(typed) : Component.translatable(key);
 			for (FormattedCharSequence line : font.split(emptyText, w - 12)) {
 				g.text(font, line, x + 6, ty, Theme.inkSoft(), false);
 				ty += 10;
@@ -2255,7 +2328,8 @@ public class AtlasScreen extends Screen {
 
 		Bookmark bookmark = bookmarkAt(bx, by);
 		if (bookmark != null && left) {
-			clickBookmark(bookmark);
+			if (bookmark == Bookmark.EXPORT && event.hasShiftDown()) startExport(true);
+			else clickBookmark(bookmark);
 			return true;
 		}
 		int tab = bookmark == null ? tabAt(bx, by) : -1;
@@ -2406,12 +2480,20 @@ public class AtlasScreen extends Screen {
 				}
 			}
 			case PORTALS -> togglePortalOverlay();
-			case EXPORT -> startExport();
+			case EXPORT -> startExport(false);
 			case SETTINGS -> minecraft.gui.setScreen(new ConfigScreen(this));
 		}
 	}
 
-	private void startExport() {
+	/** The chunks on screen ({minX, minZ, maxX, maxZ}): the part of the map not hidden by the list. */
+	private int[] visibleChunks() {
+		return new int[]{
+			Mth.floor(bookToWorldX(visibleMapLeft())) >> 4, Mth.floor(bookToWorldZ(MAP_Y)) >> 4,
+			Mth.floor(bookToWorldX(MAP_X + mapW - 1)) >> 4, Mth.floor(bookToWorldZ(MAP_Y + mapH - 1)) >> 4};
+	}
+
+	/** Exports the whole explored map, or with {@code visibleOnly} just what's on screen. */
+	private void startExport(boolean visibleOnly) {
 		ClientLevel level = minecraft.level;
 		AtlasStorage storage = ParchmentAtlas.storage();
 		Identifier dimension = viewedDimension();
@@ -2422,7 +2504,7 @@ public class AtlasScreen extends Screen {
 		Path folder = Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID).resolve("exports");
 		boolean started = MapExporter.start(atlas, storage.getMarkers(dimension), dimension, folder,
 			player != null ? player.getX() : 0, player != null ? player.getZ() : 0, player != null ? player.getYRot() : 0, player != null,
-			result -> {
+			visibleOnly ? visibleChunks() : null, result -> {
 				if (result.file() != null) {
 					exportFolder = result.file().getParent();
 					exportMessage = Component.translatable("gui.parchment_atlas.export.done", result.file().getFileName().toString(), result.width(), result.height());
@@ -2562,8 +2644,13 @@ public class AtlasScreen extends Screen {
 			return true;
 		}
 		if (searchBox != null && searchBox.isFocused()) {
-			// Enter on typed coordinates ("120 -45") jumps there.
+			// Enter on typed coordinates ("120 -45") jumps there; Shift+Enter on a shared marker adds it.
 			int[] typed = typedCoordinates();
+			MarkerShare.Shared shared = typedShared();
+			if (shared != null && enter && event.hasShiftDown()) {
+				addShared(shared);
+				return true;
+			}
 			if (typed != null && enter) {
 				centerOn(typed[0] + 0.5, typed[1] + 0.5);
 				setFocused(null);
@@ -2627,10 +2714,15 @@ public class AtlasScreen extends Screen {
 		double step = PAN_STEP / pixelsPerBlock();
 		// if/else rather than switch: key codes come from InputConstants, which differ by version (GLFW on 26.2, SDL
 		// on 26.3), so they aren't guaranteed to be compile-time constants.
+		boolean pan = key == InputConstants.KEY_LEFT || key == InputConstants.KEY_A || key == InputConstants.KEY_RIGHT
+			|| key == InputConstants.KEY_D || key == InputConstants.KEY_UP || key == InputConstants.KEY_W
+			|| key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S;
+		if (pan || enter) keyboardAim = true;
 		if (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_A) centerX -= step;
 		else if (key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_D) centerX += step;
 		else if (key == InputConstants.KEY_UP || key == InputConstants.KEY_W) centerZ -= step;
 		else if (key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S) centerZ += step;
+		else if (enter) openAimMenu();
 		else if (key == InputConstants.KEY_SPACE) returnToPlayer();
 		else if (key == Platform.get().boundKey(ParchmentAtlas.openKey).getValue()) onClose();
 		else if (key == InputConstants.KEY_P && portalPartner() != null) togglePortalOverlay();
@@ -2639,7 +2731,7 @@ public class AtlasScreen extends Screen {
 		else if (key == InputConstants.KEY_L) clickBookmark(Bookmark.LIST);
 		else if (key == InputConstants.KEY_R) clickBookmark(Bookmark.RULER);
 		else if (key == InputConstants.KEY_H) clickBookmark(Bookmark.VISIBILITY);
-		else if (key == InputConstants.KEY_E) clickBookmark(Bookmark.EXPORT);
+		else if (key == InputConstants.KEY_E) startExport(event.hasShiftDown());
 		else return super.keyPressed(event);
 		return true;
 	}
@@ -2659,6 +2751,35 @@ public class AtlasScreen extends Screen {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Marker files dropped onto the window are imported: markers that aren't on this map yet are added (see
+	 * {@link MarkerShare#newOnes}). A world's markers.json works too.
+	 */
+	@Override
+	public void onFilesDrop(List<Path> paths) {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		if (storage == null) return;
+		int files = 0, added = 0;
+		for (Path path : paths) {
+			if (!path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json")) continue;
+			try (java.io.Reader reader = java.nio.file.Files.newBufferedReader(path, java.nio.charset.StandardCharsets.UTF_8)) {
+				added += storage.importMarkers(MarkerShare.fromJson(com.google.gson.JsonParser.parseReader(reader).getAsJsonObject()));
+				files++;
+			} catch (Exception e) {
+				ParchmentAtlas.LOGGER.warn("[Parchment Atlas] Couldn't import markers from {}", path, e);
+			}
+		}
+		notice(files == 0 ? Component.translatable("gui.parchment_atlas.import.not_markers")
+			: Component.translatable("gui.parchment_atlas.import.done", added), false, 6000);
+	}
+
+	/** The mouse moved: the keyboard crosshair goes away until the map is moved with keys again. */
+	@Override
+	public void mouseMoved(double mouseX, double mouseY) {
+		keyboardAim = false;
+		super.mouseMoved(mouseX, mouseY);
 	}
 
 	@Override

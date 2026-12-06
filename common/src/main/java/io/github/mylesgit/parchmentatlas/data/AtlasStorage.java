@@ -161,6 +161,26 @@ public final class AtlasStorage {
 		markersDirty = true;
 	}
 
+	/** A copy of every dimension's markers, e.g. for a marker file. */
+	public Map<Identifier, List<Marker>> markersSnapshot() {
+		Map<Identifier, List<Marker>> copy = new HashMap<>();
+		markers.forEach((dimension, list) -> copy.put(dimension, List.copyOf(list)));
+		return copy;
+	}
+
+	/** Adds the markers from a marker file that aren't here yet (see {@link MarkerShare#newOnes}); returns how many. */
+	public int importMarkers(Map<Identifier, List<Marker>> incoming) {
+		int added = 0;
+		for (Map.Entry<Identifier, List<Marker>> e : incoming.entrySet()) {
+			List<Marker> list = getMarkers(e.getKey());
+			List<Marker> fresh = MarkerShare.newOnes(list, e.getValue());
+			list.addAll(fresh);
+			added += fresh.size();
+		}
+		if (added > 0) markersDirty = true;
+		return added;
+	}
+
 	/** Removes every automatic death marker, in every dimension. */
 	public void removeDeathMarkers() {
 		for (List<Marker> list : markers.values()) {

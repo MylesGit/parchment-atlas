@@ -24,6 +24,9 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Hovering a marker on the map also shows how far away it is.
 - After you die, the next time you open the atlas a notice says where the skull was placed; click it to go there.
 - New *Clear Trails* button on the Trails tab (asks for a second click first).
+- Share markers: *Copy to share* in a marker's right-click menu copies `Home (120, -45)` for chat, and pasting that into the atlas search goes there (`Enter`) or adds it as a marker (`Shift+Enter`). *Export Markers* on the settings' Markers tab saves all your markers (not death markers) to a file; drop it onto a friend's open atlas to add the ones they don't have.
+- Export just what's on screen: `Shift+E`, Shift-click the export bookmark, or *Export this view* in the right-click menu.
+- Keyboard and controller friendly: moving the map with keys shows a crosshair in the middle, and `Enter` opens the menu for what's under it, so controller mods that map buttons to keys (such as Controlify) can do everything.
 
 ## 1.2.0
 
