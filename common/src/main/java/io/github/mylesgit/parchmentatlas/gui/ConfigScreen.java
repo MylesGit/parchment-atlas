@@ -2,6 +2,8 @@ package io.github.mylesgit.parchmentatlas.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
+import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.Marker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -59,6 +61,8 @@ public class ConfigScreen extends Screen {
 	private boolean titleShown = true;
 	/** Reset asks for a second click before resetting everything. */
 	private boolean resetArmed;
+	/** Clear Trails asks for a second click too. */
+	private boolean clearTrailsArmed;
 	private int panelX, panelY, panelW, panelH;
 
 	public ConfigScreen(@Nullable Screen parent) {
@@ -146,6 +150,7 @@ public class ConfigScreen extends Screen {
 		for (Tab tab : Tab.values()) {
 			int n = 0;
 			for (Setting s : settings) if (s.tab() == tab) n++;
+			if (tab == Tab.TRAILS) n++; // the Clear Trails button
 			max = Math.max(max, n);
 		}
 		return max;
@@ -195,6 +200,7 @@ public class ConfigScreen extends Screen {
 			y += ROW_H;
 		}
 		refreshRows();
+		if (currentTab == Tab.TRAILS) addClearTrails(x0, y);
 
 		int bottomY = panelY + panelH - BookRenderer.PAGE_INSET_BOTTOM - 20;
 		int half = (PAGE_W - TAB_GAP) / 2;
@@ -211,6 +217,30 @@ public class ConfigScreen extends Screen {
 		reset.setTooltip(Tooltip.create(Component.translatable("gui.parchment_atlas.settings.reset.tooltip")));
 		addRenderableWidget(reset);
 		addRenderableWidget(new InkButton(x0 + PAGE_W - half, bottomY, half, 20, CommonComponents.GUI_DONE, b -> onClose(), false));
+	}
+
+	/**
+	 * Clear Trails: erases the trails of the world you're in, after a second click (like Reset). Grayed out with no
+	 * world open, e.g. from the mod list on the title screen.
+	 */
+	private void addClearTrails(int x, int y) {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		boolean inWorld = storage != null && minecraft.level != null;
+		InkButton clear = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.clear_trails"), b -> {
+			if (!clearTrailsArmed) {
+				clearTrailsArmed = true;
+				b.setMessage(Component.translatable("gui.parchment_atlas.settings.clear_trails_confirm"));
+				return;
+			}
+			AtlasStorage s = ParchmentAtlas.storage();
+			if (s != null) s.trails().clear();
+			b.setMessage(Component.translatable("gui.parchment_atlas.settings.clear_trails_done"));
+			b.active = false;
+		}, false);
+		clear.active = inWorld;
+		clear.setTooltip(Tooltip.create(Component.translatable(inWorld
+			? "gui.parchment_atlas.settings.clear_trails.tooltip" : "gui.parchment_atlas.settings.clear_trails.no_world")));
+		addRenderableWidget(clear);
 	}
 
 	/** Steps a setting forward (+1) or back (-1), then updates every row: one setting can switch others on or off. */
