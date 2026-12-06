@@ -150,8 +150,12 @@ public final class Minimap {
 		double reach = v.radius() * v.blocksPerPixel();
 		int minRX = Math.floorDiv(Mth.floor(v.centerX() - reach), regionBlocks), maxRX = Math.floorDiv(Mth.floor(v.centerX() + reach), regionBlocks);
 		int minRZ = Math.floorDiv(Mth.floor(v.centerZ() - reach), regionBlocks), maxRZ = Math.floorDiv(Mth.floor(v.centerZ() + reach), regionBlocks);
-		// Regions start on whole screen pixels, so the art's pixels don't shimmer as it scrolls by fractions.
+		// The first region starts on a whole screen pixel, so the art doesn't shimmer as it scrolls by fractions,
+		// and the rest follow at whole-pixel steps from it, so neighbors meet without a hairline gap between them.
 		double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
+		float originX = (float) (Math.round(v.screenX((double) minRX * regionBlocks) * guiScale) / guiScale);
+		float originY = (float) (Math.round(v.screenY((double) minRZ * regionBlocks) * guiScale) / guiScale);
+		int regionPixels = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
 		List<Identifier> textures = new ArrayList<>();
 		List<float[]> origins = new ArrayList<>();
 		for (int rz = minRZ; rz <= maxRZ; rz++) {
@@ -159,9 +163,7 @@ public final class Minimap {
 				Identifier texture = cache.get(step, rx, rz);
 				if (texture == null) continue;
 				textures.add(texture);
-				origins.add(new float[] {
-					(float) (Math.round(v.screenX((double) rx * regionBlocks) * guiScale) / guiScale),
-					(float) (Math.round(v.screenY((double) rz * regionBlocks) * guiScale) / guiScale)});
+				origins.add(new float[] {originX + (rx - minRX) * regionPixels, originY + (rz - minRZ) * regionPixels});
 			}
 		}
 		if (textures.isEmpty()) return;
