@@ -19,8 +19,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Loads marker icons from {@code assets/<ns>/textures/atlas/marker/<path>.png}. An optional {@code <path>_accent.png}
- * is a tintable layer, and an optional {@code assets/<ns>/atlas/marker/<path>.json} can set
+ * Loads marker icons from {@code assets/<ns>/textures/atlas/marker/<path>.png}. An optional {@code <path>_colored.png}
+ * is the icon's colored version (a marker can use either), and an optional {@code assets/<ns>/atlas/marker/<path>.json} can set
  * textureWidth, textureHeight, offsetX and offsetY (Antique Atlas 4 marker metadata).
  */
 public final class MarkerTextures {
@@ -66,7 +66,7 @@ public final class MarkerTextures {
 		Map<Identifier, MarkerTexture> loaded = new LinkedHashMap<>();
 		for (Map.Entry<Identifier, Resource> e : files.entrySet()) {
 			Identifier id = TEXTURES.fileToId(e.getKey());
-			if (id.getPath().endsWith("_accent")) continue;
+			if (id.getPath().endsWith("_colored") || id.getPath().endsWith("_accent")) continue;
 			int[] size = readPngSize(e.getValue());
 			if (size == null) continue;
 			JsonObject m = meta.getOrDefault(id, new JsonObject());
@@ -74,9 +74,9 @@ public final class MarkerTextures {
 			int height = m.has("textureHeight") ? m.get("textureHeight").getAsInt() : size[1];
 			int offsetX = m.has("offsetX") ? m.get("offsetX").getAsInt() : -width / 2;
 			int offsetY = m.has("offsetY") ? m.get("offsetY").getAsInt() : -height / 2;
-			Identifier accentId = id.withPath(id.getPath() + "_accent");
-			Identifier accent = ids.contains(accentId) ? TEXTURES.idToFile(accentId) : null;
-			loaded.put(id, new MarkerTexture(id, e.getKey(), accent, width, height, size[0], offsetX, offsetY));
+			Identifier coloredId = id.withPath(id.getPath() + "_colored");
+			Identifier colored = ids.contains(coloredId) ? TEXTURES.idToFile(coloredId) : null;
+			loaded.put(id, new MarkerTexture(id, e.getKey(), colored, width, height, size[0], offsetX, offsetY));
 		}
 		textures = Map.copyOf(loaded);
 		List<MarkerTexture> list = new ArrayList<>(loaded.values());

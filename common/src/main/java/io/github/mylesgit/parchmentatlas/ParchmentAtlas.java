@@ -184,7 +184,7 @@ public class ParchmentAtlas {
 		if (setting == AtlasConfig.DeathMarkers.LATEST) storage.removeDeathMarkers();
 		// Blank label: it's shown as "Died here" in whatever language the game is in when you look at it.
 		storage.addMarker(death.dimension().identifier(),
-			new Marker(death.pos().getX(), death.pos().getZ(), id("custom/skull"), "", 0x474F52, true));
+			new Marker(death.pos().getX(), death.pos().getZ(), id("custom/skull"), "", false, true));
 	}
 
 	/**

@@ -16,7 +16,6 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.ARGB;
 import org.jspecify.annotations.Nullable;
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -24,19 +23,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Pick an icon, a label and an accent color for a marker. Opened by clicking the map in "add marker" mode,
+ * Pick an icon, a label and a style for a marker. Opened by clicking the map in "add marker" mode,
  * or by clicking an existing marker to edit it.
  *
  * <p>The editor is a card next to the marker's spot, with the atlas still showing around it. Rows, top to bottom:
- * the name; the current icon, the icon + color combinations used most recently (so most markers take one click) and
- * an "All icons" button; the colors, as a row of swatches, when the icon takes one; the full icon grid, split into
+ * the name; the current icon, the icon + style combinations used most recently (so most markers take one click) and
+ * an "All icons" button; a Default / Colored switch, when the icon has a colored version; the full icon grid, split into
  * Symbols and Structures tabs, when "All icons" is open; then To-do, Delete, Save and Cancel.
  */
 public class MarkerEditScreen extends Screen {
 	private static final int MIN_COLUMNS = 10;
 	private static final int CELL = 20;
-	private static final int SWATCH = 12;
-	private static final int SWATCH_STEP = SWATCH + 4;
+	/** The Default / Colored switch row. */
+	private static final int STYLE_H = 12;
 	/** Gap between the current icon and the recent ones in the top row. */
 	private static final int QUICK_GAP = 7;
 	/** The Symbols / Structures tab row. */
@@ -46,10 +45,6 @@ public class MarkerEditScreen extends Screen {
 	private static final int POINTER = 7;
 	/** Width of the To-do checkbox at the left of the button row. */
 	private static final int TODO_W = 54;
-	/** Names for {@link Marker#COLORS}, in the same order, for tooltips. */
-	private static final String[] COLOR_NAMES = {
-		"red", "orange", "yellow", "green", "light_blue", "blue", "purple", "white", "gray", "brown"
-	};
 	/** Whether the full icon grid was open last time, so the editor opens the way it was left. */
 	private static boolean lastExpanded;
 
@@ -59,10 +54,10 @@ public class MarkerEditScreen extends Screen {
 	private final @Nullable Marker existing;
 
 	private Identifier icon;
-	private int color;
+	private boolean colored;
 	private String label;
 	private Marker.Task task;
-	/** Recently used icon + color combinations whose icon still exists, newest first. */
+	/** Recently used icon + style combinations whose icon still exists, newest first. */
 	private final List<RecentMarkers.Entry> recent = new ArrayList<>();
 	/** Whether the full icon grid is showing. */
 	private boolean expanded;
@@ -79,7 +74,7 @@ public class MarkerEditScreen extends Screen {
 		this.z = z;
 		this.existing = existing;
 		this.icon = existing != null ? existing.icon() : MarkerTextures.DEFAULT;
-		this.color = existing != null ? existing.color() : Marker.COLORS[0];
+		this.colored = existing != null && existing.colored();
 		this.label = existing != null ? existing.label() : "";
 		this.task = existing != null ? existing.task() : Marker.Task.NONE;
 		for (RecentMarkers.Entry e : RecentMarkers.decodeAll(AtlasConfig.get().recentMarkers)) {
@@ -88,17 +83,10 @@ public class MarkerEditScreen extends Screen {
 		// A new marker starts on the most recent combination, so placing several of the same is quick.
 		if (existing == null && !recent.isEmpty()) {
 			this.icon = recent.getFirst().icon();
-			this.color = recent.getFirst().color();
+			this.colored = recent.getFirst().colored();
 		}
 		this.structures = MarkerTextures.get(icon).isStructure();
 		this.expanded = recent.isEmpty() || lastExpanded;
-	}
-
-	private static @Nullable Component colorName(int rgb) {
-		for (int i = 0; i < Marker.COLORS.length; i++) {
-			if (Marker.COLORS[i] == rgb) return Component.translatable("gui.parchment_atlas.marker.color." + COLOR_NAMES[i]);
-		}
-		return null;
 	}
 
 	/**
@@ -107,7 +95,7 @@ public class MarkerEditScreen extends Screen {
 	 * which side: 1 = card to the right, -1 = to the left, 0 = centered on the screen).
 	 */
 	public record Layout(int panelX, int panelY, int panelW, int panelH, int columns, int rows, boolean expanded,
-	                     int titleY, int labelY, int quickY, int colorY, int tabY, int gridY, int buttonY,
+	                     int titleY, int labelY, int quickY, int styleY, int tabY, int gridY, int buttonY,
 	                     int spotX, int spotY, int pointer) {
 		public static Layout compute(int screenW, int screenH, int biggestTab, boolean expanded, int spotX, int spotY, boolean spotShown) {
 			int inset = BookRenderer.PAGE_INSET_X;
@@ -135,11 +123,11 @@ public class MarkerEditScreen extends Screen {
 			int titleY = panelY + BookRenderer.PAGE_INSET_TOP;
 			int labelY = titleY + 13;
 			int quickY = labelY + FIELD_H + 6;
-			int colorY = quickY + CELL + 5;
-			int tabY = colorY + SWATCH + 7;
+			int styleY = quickY + CELL + 5;
+			int tabY = styleY + STYLE_H + 7;
 			int gridY = tabY + TAB_H + 2;
 			int buttonY = expanded ? gridY + rows * CELL + 6 : tabY;
-			return new Layout(panelX, panelY, panelW, panelH, columns, rows, expanded, titleY, labelY, quickY, colorY,
+			return new Layout(panelX, panelY, panelW, panelH, columns, rows, expanded, titleY, labelY, quickY, styleY,
 				tabY, gridY, buttonY, spotX, spotY, pointer);
 		}
 
@@ -149,7 +137,7 @@ public class MarkerEditScreen extends Screen {
 
 		private static int height(int rows, boolean expanded) {
 			int grid = expanded ? TAB_H + 2 + rows * CELL + 6 : 0;
-			return BookRenderer.PAGE_INSET_TOP + 13 + FIELD_H + 6 + CELL + 5 + SWATCH + 7 + grid + 20 + BookRenderer.PAGE_INSET_BOTTOM;
+			return BookRenderer.PAGE_INSET_TOP + 13 + FIELD_H + 6 + CELL + 5 + STYLE_H + 7 + grid + 20 + BookRenderer.PAGE_INSET_BOTTOM;
 		}
 
 		public int contentX() {
@@ -173,10 +161,6 @@ public class MarkerEditScreen extends Screen {
 			return contentX() + CELL + QUICK_GAP + i * CELL;
 		}
 
-		/** Left edge of the i-th color swatch. */
-		public int swatchX(int i) {
-			return contentX() + 1 + i * SWATCH_STEP;
-		}
 	}
 
 	/** The icons on the current tab. */
@@ -263,20 +247,22 @@ public class MarkerEditScreen extends Screen {
 	}
 
 	private void save() {
+		// Only icons that have a colored version keep the choice.
+		boolean style = colored && MarkerTextures.get(icon).hasColored();
 		AtlasStorage storage = ParchmentAtlas.storage();
 		if (storage != null) {
 			Marker saved;
 			if (existing != null) {
-				saved = existing.edited(x, z, icon, label.strip(), color, task);
+				saved = existing.edited(x, z, icon, label.strip(), style, task);
 				storage.history().edit(storage, dimension, existing, saved);
 			} else {
-				saved = new Marker(x, z, icon, label.strip(), color).withTask(task);
+				saved = new Marker(x, z, icon, label.strip(), style).withTask(task);
 				storage.history().add(storage, dimension, saved);
 			}
 			parent.markerNotice(existing != null ? "gui.parchment_atlas.marker.saved_notice" : "gui.parchment_atlas.marker.added_notice", saved);
 		}
 		AtlasConfig config = AtlasConfig.get();
-		config.recentMarkers = RecentMarkers.push(config.recentMarkers, new RecentMarkers.Entry(icon, color));
+		config.recentMarkers = RecentMarkers.push(config.recentMarkers, new RecentMarkers.Entry(icon, style));
 		AtlasConfig.save();
 		minecraft.gui.setScreen(parent);
 	}
@@ -310,12 +296,12 @@ public class MarkerEditScreen extends Screen {
 	}
 
 	/** An icon centered in a CELL-sized cell. */
-	private static void drawInCell(GuiGraphicsExtractor g, MarkerTexture t, int cx, int cy, int rgb) {
+	private static void drawInCell(GuiGraphicsExtractor g, MarkerTexture t, int cx, int cy, boolean colored) {
 		float scale = 16.0F / Math.max(t.width(), t.height());
 		// Center the icon in its cell regardless of the texture's own offset.
 		float ox = cx + CELL / 2.0F - (t.offsetX() + t.width() / 2.0F) * scale;
 		float oy = cy + CELL / 2.0F - (t.offsetY() + t.height() / 2.0F) * scale;
-		t.draw(g, ox, oy, scale, rgb, 1.0F);
+		t.draw(g, ox, oy, scale, colored, 1.0F);
 	}
 
 	private static void drawSelectedCell(GuiGraphicsExtractor g, int cx, int cy) {
@@ -373,7 +359,7 @@ public class MarkerEditScreen extends Screen {
 		MarkerTexture current = MarkerTextures.get(icon);
 		int qy = l.quickY();
 		drawSelectedCell(g, l.contentX(), qy);
-		drawInCell(g, current, l.contentX(), qy, color);
+		drawInCell(g, current, l.contentX(), qy, colored);
 		if (inside(mouseX, mouseY, l.contentX(), qy, CELL, CELL)) tooltip = current.displayName();
 		int dividerX = l.contentX() + CELL + QUICK_GAP / 2;
 		g.fill(dividerX, qy + 3, dividerX + 1, qy + CELL - 3, Theme.panelBorder());
@@ -386,27 +372,26 @@ public class MarkerEditScreen extends Screen {
 			int cx = l.recentX(i);
 			if (inside(mouseX, mouseY, cx, qy, CELL, CELL)) {
 				g.fill(cx, qy, cx + CELL, qy + CELL, Theme.hover());
-				Component name = t.accent() != null ? colorName(e.color()) : null;
-				tooltip = name == null ? t.displayName() : Component.translatable("gui.parchment_atlas.marker.recent_entry", t.displayName(), name);
+				tooltip = e.colored() && t.hasColored()
+					? Component.translatable("gui.parchment_atlas.marker.recent_entry", t.displayName(), Component.translatable("gui.parchment_atlas.marker.style.colored"))
+					: t.displayName();
 			}
-			drawInCell(g, t, cx, qy, e.color());
+			drawInCell(g, t, cx, qy, e.colored());
 		}
 
-		// Colors: a swatch per color when the icon takes one, else a note that its colors are fixed.
-		if (current.accent() != null) {
-			for (int i = 0; i < Marker.COLORS.length; i++) {
-				int sx = l.swatchX(i), sy = l.colorY();
-				boolean selected = Marker.COLORS[i] == color;
-				boolean hover = inside(mouseX, mouseY, sx - 2, sy - 2, SWATCH + 4, SWATCH + 4);
-				if (hover) tooltip = Component.translatable("gui.parchment_atlas.marker.color." + COLOR_NAMES[i]);
-				if (selected) outline(g, sx - 2, sy - 2, sx + SWATCH + 2, sy + SWATCH + 2, ink);
-				g.fill(sx - 1, sy - 1, sx + SWATCH + 1, sy + SWATCH + 1, selected || hover ? ink : Theme.panelBorder());
-				g.fill(sx, sy, sx + SWATCH, sy + SWATCH, ARGB.opaque(Marker.COLORS[i]));
-				// The "selected" dot is black on light swatches and white on dark ones, so it shows on every color.
-				if (selected) g.fill(sx + 4, sy + 4, sx + SWATCH - 4, sy + SWATCH - 4, luminance(Marker.COLORS[i]) > 0.35 ? 0xFF000000 : 0xFFFFFFFF);
+		// Style: a Default / Colored switch when the icon has a colored version, else a note that it has one style.
+		if (current.hasColored()) {
+			for (boolean c : new boolean[]{false, true}) {
+				int sx = styleX(l, c), sw = styleW(c), sy = l.styleY();
+				boolean selected = c == colored;
+				boolean hover = inside(mouseX, mouseY, sx, sy, sw, STYLE_H);
+				if (selected) g.fill(sx, sy, sx + sw, sy + STYLE_H, Theme.selected());
+				else if (hover) g.fill(sx, sy, sx + sw, sy + STYLE_H, Theme.hover());
+				outline(g, sx, sy, sx + sw, sy + STYLE_H, selected || hover ? ink : Theme.panelBorder());
+				g.text(font, styleLabel(c), sx + 6, sy + 2, selected || hover ? ink : Theme.inkSoft(), false);
 			}
 		} else {
-			g.text(font, Component.translatable("gui.parchment_atlas.marker.fixed_colors"), l.contentX(), l.colorY() + 2, Theme.inkSoft(), false);
+			g.text(font, Component.translatable("gui.parchment_atlas.marker.one_style"), l.contentX(), l.styleY() + 2, Theme.inkSoft(), false);
 		}
 
 		if (l.expanded()) {
@@ -429,7 +414,7 @@ public class MarkerEditScreen extends Screen {
 				if (hover) tooltip = t.displayName();
 				if (t.id().equals(icon)) drawSelectedCell(g, cx, cy);
 				else if (hover) g.fill(cx, cy, cx + CELL, cy + CELL, Theme.hover());
-				drawInCell(g, t, cx, cy, color);
+				drawInCell(g, t, cx, cy, colored);
 			}
 		}
 
@@ -443,15 +428,17 @@ public class MarkerEditScreen extends Screen {
 		if (tooltip != null) g.setTooltipForNextFrame(font, tooltip, mouseX, mouseY);
 	}
 
-	/** Relative luminance (WCAG) of an RGB color, 0 = black, 1 = white. */
-	static double luminance(int rgb) {
-		double r = channel((rgb >> 16) & 0xFF), g = channel((rgb >> 8) & 0xFF), b = channel(rgb & 0xFF);
-		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	private static Component styleLabel(boolean colored) {
+		return Component.translatable(colored ? "gui.parchment_atlas.marker.style.colored" : "gui.parchment_atlas.marker.style.default");
 	}
 
-	private static double channel(int c) {
-		double v = c / 255.0;
-		return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+	private int styleW(boolean colored) {
+		return font.width(styleLabel(colored)) + 12;
+	}
+
+	/** Left edge of the Default (false) or Colored (true) half of the style switch; the two sit side by side. */
+	private int styleX(Layout l, boolean colored) {
+		return colored ? l.contentX() + styleW(false) + 3 : l.contentX();
 	}
 
 	@Override
@@ -463,15 +450,13 @@ public class MarkerEditScreen extends Screen {
 				return true;
 			}
 		}
-		// While typing the name, Up/Down pick the icon on the current tab and Shift+Up/Down the color (Tab still
+		// While typing the name, Up/Down pick the icon on the current tab and Shift+Up/Down the style (Tab still
 		// moves to the buttons, where the arrow keys move between them as usual).
 		boolean up = event.key() == InputConstants.KEY_UP, down = event.key() == InputConstants.KEY_DOWN;
 		if ((up || down) && labelBox != null && labelBox.isFocused()) {
 			int step = up ? -1 : 1;
 			if (event.hasShiftDown()) {
-				int i = 0;
-				for (int k = 0; k < Marker.COLORS.length; k++) if (Marker.COLORS[k] == color) i = k;
-				color = Marker.COLORS[Math.floorMod(i + step, Marker.COLORS.length)];
+				if (MarkerTextures.get(icon).hasColored()) colored = !colored;
 			} else {
 				List<MarkerTexture> icons = tabIcons();
 				if (!icons.isEmpty()) {
@@ -495,17 +480,17 @@ public class MarkerEditScreen extends Screen {
 			if (inside(mx, my, l.recentX(i), qy, CELL, CELL)) {
 				RecentMarkers.Entry e = recent.get(i);
 				icon = e.icon();
-				color = e.color();
+				colored = e.colored();
 				structures = MarkerTextures.get(icon).isStructure();
 				if (doubleClick) save();
 				return true;
 			}
 		}
 
-		if (MarkerTextures.get(icon).accent() != null) {
-			for (int i = 0; i < Marker.COLORS.length; i++) {
-				if (inside(mx, my, l.swatchX(i) - 2, l.colorY() - 2, SWATCH + 4, SWATCH + 4)) {
-					color = Marker.COLORS[i];
+		if (MarkerTextures.get(icon).hasColored()) {
+			for (boolean c : new boolean[]{false, true}) {
+				if (inside(mx, my, styleX(l, c), l.styleY(), styleW(c), STYLE_H)) {
+					colored = c;
 					return true;
 				}
 			}

@@ -6,9 +6,9 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
-- A new marker editor. It opens as a card beside the marker's spot, so the map stays in view. Its top row shows the icon and color combinations you used most recently, so most markers take one click, and a new marker starts on the last one you used. "All icons" opens the full grid, split into Symbols and Structures tabs. The colors sit in the card as a row of swatches, named on hover. To-do is now a checkbox, editing a marker has a Delete button, and adding or saving a marker shows a notice you can click to undo. The editor is drawn in ink on parchment to match the atlas.
-- 16 new symbol icons: Flag, Anchor, Key, Campfire, Potion, House, Tent, Farm, Ore, Tree, Fish, Cave, Signpost, Boat, Question Mark and Heart. Most take the marker's color on one detail (a door, a pennant, ore flecks, the crops...); the campfire, cave and heart keep their own colors.
-- The marker color now shows clearly on more icons: the skull's eyes, the grips of both swords and the pickaxe's head take it.
+- A new marker editor. It opens as a card beside the marker's spot, so the map stays in view. Its top row shows the icons you used most recently, so most markers take one click, and a new marker starts on the last one you used. "All icons" opens the full grid, split into Symbols and Structures tabs. To-do is now a checkbox, editing a marker has a Delete button, and adding or saving a marker shows a notice you can click to undo. The editor is drawn in ink on parchment to match the atlas.
+- 16 new symbol icons: Flag, Anchor, Key, Campfire, Potion, House, Tent, Farm, Ore, Tree, Fish, Cave, Signpost, Boat, Question Mark and Heart.
+- Marker colors are replaced by a colored version of the icon. Many icons now come in two styles, the default ink drawing and a colored one in Minecraft's own colors (an oak boat, a diamond, an iron sword, a purpur End city...), and the editor has a Default / Colored switch for them. Existing markers show the default style.
 - The Ancient City icon is redrawn as the city's horned portal frame. The Trail Ruins, Trial Chambers and Dungeon icons are gone; markers that used them show the default icon.
 
 ## 1.2.0

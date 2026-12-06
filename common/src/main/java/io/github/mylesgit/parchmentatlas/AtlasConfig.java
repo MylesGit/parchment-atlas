@@ -58,7 +58,7 @@ public final class AtlasConfig {
 	public int trailLength = 1;
 	/** Marker names on the map: 0 off, 1 when zoomed in, 2 always. */
 	public int markerLabels = 1;
-	/** Icon and color combinations used most recently, newest first (see RecentMarkers). Not a setting. */
+	/** Icon and style combinations used most recently, newest first (see RecentMarkers). Not a setting. */
 	public java.util.List<String> recentMarkers = new java.util.ArrayList<>();
 
 	private static AtlasConfig instance = new AtlasConfig();

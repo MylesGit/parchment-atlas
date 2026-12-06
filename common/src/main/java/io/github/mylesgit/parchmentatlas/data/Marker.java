@@ -11,12 +11,12 @@ import java.util.UUID;
  *
  * @param icon  marker texture id, e.g. {@code parchment_atlas:structure/plains_village}
  * @param label what the player typed; may be blank
- * @param color accent color (RGB) used by icons that have an {@code _accent} layer
+ * @param colored use the icon's colored version, for icons that have one ({@code <path>_colored.png})
  * @param death placed automatically where the player died (replaced or kept per the death marker setting)
  * @param task  whether this marker is a to-do ("come back with silk touch"), and if so whether it's done
  * @param id    permanent identity, so edits and deletes always hit this marker even if another looks identical
  */
-public record Marker(int x, int z, Identifier icon, String label, int color, boolean death, Task task, UUID id) {
+public record Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death, Task task, UUID id) {
 	/** To-do state. Saved by name in markers.json ({@code "task": "open"}); absent means {@link #NONE}. */
 	public enum Task {
 		NONE, OPEN, DONE;
@@ -36,25 +36,26 @@ public record Marker(int x, int z, Identifier icon, String label, int color, boo
 		}
 	}
 
+	/** The trail line colors (see the Trail Color setting). */
 	public static final int[] COLORS = {
 		0xB02E26, 0xF9801D, 0xFED83D, 0x5E7C16, 0x3AB3DA, 0x3C44AA, 0x8932B8, 0xF9FFFE, 0x474F52, 0x835432
 	};
 
-	public Marker(int x, int z, Identifier icon, String label, int color, boolean death) {
-		this(x, z, icon, label, color, death, Task.NONE, UUID.randomUUID());
+	public Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death) {
+		this(x, z, icon, label, colored, death, Task.NONE, UUID.randomUUID());
 	}
 
-	public Marker(int x, int z, Identifier icon, String label, int color) {
-		this(x, z, icon, label, color, false);
+	public Marker(int x, int z, Identifier icon, String label, boolean colored) {
+		this(x, z, icon, label, colored, false);
 	}
 
 	/** Same marker (same id), new contents. */
-	public Marker edited(int newX, int newZ, Identifier newIcon, String newLabel, int newColor, Task newTask) {
-		return new Marker(newX, newZ, newIcon, newLabel, newColor, death, newTask, id);
+	public Marker edited(int newX, int newZ, Identifier newIcon, String newLabel, boolean newColored, Task newTask) {
+		return new Marker(newX, newZ, newIcon, newLabel, newColored, death, newTask, id);
 	}
 
 	public Marker withTask(Task newTask) {
-		return new Marker(x, z, icon, label, color, death, newTask, id);
+		return new Marker(x, z, icon, label, colored, death, newTask, id);
 	}
 
 	public boolean isTodo() {

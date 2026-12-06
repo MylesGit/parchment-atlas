@@ -18,7 +18,7 @@ class MarkerHistoryTest {
 	}
 
 	private static Marker marker(String label) {
-		return new Marker(10, 20, Identifier.withDefaultNamespace("point"), label, 0xFFFFFF);
+		return new Marker(10, 20, Identifier.withDefaultNamespace("point"), label, false);
 	}
 
 	@Test
@@ -49,7 +49,7 @@ class MarkerHistoryTest {
 		AtlasStorage s = storage();
 		Marker chest = marker("Chest").withTask(Marker.Task.OPEN);
 		s.addMarker(OVERWORLD, chest);
-		Marker renamed = chest.edited(10, 20, chest.icon(), "Unlooted chest", 0xFF0000, Marker.Task.OPEN);
+		Marker renamed = chest.edited(10, 20, chest.icon(), "Unlooted chest", true, Marker.Task.OPEN);
 		s.history().edit(s, OVERWORLD, chest, renamed);
 		Marker done = renamed.withTask(Marker.Task.DONE);
 		s.history().edit(s, OVERWORLD, renamed, done);

@@ -7,30 +7,29 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The icon and color combinations used most recently, newest first, so the marker editor can offer them as
- * one-click choices. Stored in the config as strings like {@code parchment_atlas:custom/flag#B02E26}.
+ * The icon and style combinations used most recently, newest first, so the marker editor can offer them as
+ * one-click choices. Stored in the config as strings like {@code parchment_atlas:custom/flag} or
+ * {@code parchment_atlas:custom/flag#colored}. Older entries carried a color ({@code #B02E26}); they read as the
+ * default style.
  */
 public final class RecentMarkers {
 	/** How many the editor shows. */
 	public static final int MAX = 6;
+	private static final String COLORED = "#colored";
 
-	public record Entry(Identifier icon, int color) {
+	public record Entry(Identifier icon, boolean colored) {
 		public String encode() {
-			return icon + "#" + String.format("%06X", color & 0xFFFFFF);
+			return colored ? icon + COLORED : icon.toString();
 		}
 
 		/** The entry a config string describes, or null if it's malformed. */
 		public static @Nullable Entry decode(@Nullable String text) {
 			if (text == null) return null;
 			int hash = text.lastIndexOf('#');
-			if (hash <= 0 || hash == text.length() - 1) return null;
-			Identifier icon = Identifier.tryParse(text.substring(0, hash));
-			if (icon == null) return null;
-			try {
-				return new Entry(icon, Integer.parseInt(text.substring(hash + 1), 16) & 0xFFFFFF);
-			} catch (NumberFormatException e) {
-				return null;
-			}
+			boolean colored = hash >= 0 && text.substring(hash).equals(COLORED);
+			Identifier icon = Identifier.tryParse(hash >= 0 ? text.substring(0, hash) : text);
+			if (icon == null || icon.getPath().isEmpty()) return null;
+			return new Entry(icon, colored);
 		}
 	}
 

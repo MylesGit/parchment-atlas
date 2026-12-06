@@ -10,51 +10,57 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class RecentMarkersTest {
-	private static RecentMarkers.Entry entry(String path, int color) {
-		return new RecentMarkers.Entry(Identifier.fromNamespaceAndPath("parchment_atlas", path), color);
+	private static RecentMarkers.Entry entry(String path, boolean colored) {
+		return new RecentMarkers.Entry(Identifier.fromNamespaceAndPath("parchment_atlas", path), colored);
 	}
 
 	@Test
 	void encodesAndDecodes() {
-		RecentMarkers.Entry e = entry("custom/flag", 0xB02E26);
-		assertEquals("parchment_atlas:custom/flag#B02E26", e.encode());
-		assertEquals(e, RecentMarkers.Entry.decode(e.encode()));
+		RecentMarkers.Entry plain = entry("custom/flag", false);
+		RecentMarkers.Entry colored = entry("custom/flag", true);
+		assertEquals("parchment_atlas:custom/flag", plain.encode());
+		assertEquals("parchment_atlas:custom/flag#colored", colored.encode());
+		assertEquals(plain, RecentMarkers.Entry.decode(plain.encode()));
+		assertEquals(colored, RecentMarkers.Entry.decode(colored.encode()));
+	}
+
+	@Test
+	void oldColorEntriesReadAsTheDefaultStyle() {
+		assertEquals(entry("custom/flag", false), RecentMarkers.Entry.decode("parchment_atlas:custom/flag#B02E26"));
 	}
 
 	@Test
 	void rejectsMalformedEntries() {
 		assertNull(RecentMarkers.Entry.decode(null));
-		assertNull(RecentMarkers.Entry.decode("no-color"));
-		assertNull(RecentMarkers.Entry.decode("parchment_atlas:custom/flag#"));
-		assertNull(RecentMarkers.Entry.decode("parchment_atlas:custom/flag#zz"));
-		assertNull(RecentMarkers.Entry.decode("Bad Id#B02E26"));
+		assertNull(RecentMarkers.Entry.decode("Bad Id"));
+		assertNull(RecentMarkers.Entry.decode("Bad Id#colored"));
 	}
 
 	@Test
 	void pushMovesToFrontWithoutDuplicates() {
-		List<String> stored = List.of(entry("custom/skull", 0x474F52).encode(), entry("custom/flag", 0xB02E26).encode());
-		List<String> pushed = RecentMarkers.push(stored, entry("custom/flag", 0xB02E26));
-		assertEquals(List.of(entry("custom/flag", 0xB02E26).encode(), entry("custom/skull", 0x474F52).encode()), pushed);
+		List<String> stored = List.of(entry("custom/skull", false).encode(), entry("custom/flag", true).encode());
+		List<String> pushed = RecentMarkers.push(stored, entry("custom/flag", true));
+		assertEquals(List.of(entry("custom/flag", true).encode(), entry("custom/skull", false).encode()), pushed);
 	}
 
 	@Test
-	void sameIconInAnotherColorIsItsOwnEntry() {
-		List<String> pushed = RecentMarkers.push(List.of(entry("custom/flag", 0xB02E26).encode()), entry("custom/flag", 0x3C44AA));
+	void sameIconInTheOtherStyleIsItsOwnEntry() {
+		List<String> pushed = RecentMarkers.push(List.of(entry("custom/flag", false).encode()), entry("custom/flag", true));
 		assertEquals(2, pushed.size());
 	}
 
 	@Test
 	void keepsAtMostMax() {
 		List<String> stored = new ArrayList<>();
-		for (int i = 0; i < 10; i++) stored = RecentMarkers.push(stored, entry("custom/point", i));
+		for (int i = 0; i < 10; i++) stored = RecentMarkers.push(stored, entry("custom/icon_" + i, false));
 		assertEquals(RecentMarkers.MAX, stored.size());
-		assertEquals(entry("custom/point", 9).encode(), stored.getFirst());
+		assertEquals(entry("custom/icon_9", false).encode(), stored.getFirst());
 	}
 
 	@Test
 	void decodeAllSkipsBadAndDuplicateEntries() {
-		List<String> stored = new ArrayList<>(List.of("junk", entry("custom/key", 1).encode(), entry("custom/key", 1).encode()));
+		List<String> stored = new ArrayList<>(List.of("Bad Id", entry("custom/key", true).encode(), entry("custom/key", true).encode()));
 		stored.add(null);
-		assertEquals(List.of(entry("custom/key", 1)), RecentMarkers.decodeAll(stored));
+		assertEquals(List.of(entry("custom/key", true)), RecentMarkers.decodeAll(stored));
 	}
 }

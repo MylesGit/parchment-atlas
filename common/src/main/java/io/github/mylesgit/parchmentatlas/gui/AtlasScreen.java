@@ -1270,7 +1270,7 @@ public class AtlasScreen extends Screen {
 			double my = worldToBookY((marker.z() + 0.5) * factor);
 			if (mx < MAP_X - 40 || mx > MAP_X + mapW + 40 || my < MAP_Y - 40 || my > MAP_Y + mapH + 40) continue;
 			float brightness = marker == hovered ? 0.85F : isPortal(marker) ? 0.65F : 0.5F;
-			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.color(), brightness);
+			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), brightness);
 		}
 		return hovered;
 	}
@@ -1397,13 +1397,13 @@ public class AtlasScreen extends Screen {
 			double mx = positions.get(i)[0], my = positions.get(i)[1];
 			float brightness = marker == hovered ? (mode == Mode.DELETING ? 0.6F : 0.85F) : 1.0F;
 			if (marker.task() == Marker.Task.DONE) brightness *= 0.6F;
-			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.color(), brightness);
+			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), brightness);
 			if (marker.isTodo()) drawTaskBadge(g, (int) Math.round(mx + 5 * scale), (int) Math.round(my - 13 * scale), marker.task());
 			if (marker == highlighted) drawRing(g, mx, my, 14 * scale + 3);
 		}
 		for (MarkerGroup group : markerGroups) {
 			Marker first = group.members().getFirst();
-			MarkerTextures.get(first.icon()).draw(g, (float) group.x(), (float) group.y(), scale, first.color(), group == hoveredGroup ? 0.85F : 1.0F);
+			MarkerTextures.get(first.icon()).draw(g, (float) group.x(), (float) group.y(), scale, first.colored(), group == hoveredGroup ? 0.85F : 1.0F);
 			drawCountBadge(g, (int) Math.round(group.x() + 5 * scale), (int) Math.round(group.y() - 14 * scale), group.members().size());
 		}
 		// Names last, so no icon covers them.
@@ -1971,7 +1971,7 @@ public class AtlasScreen extends Screen {
 			// Icons are drawn small within their 32px canvas, so show the canvas at 24px to keep the drawing legible.
 			float s = 24.0F / Math.max(t.width(), t.height());
 			t.draw(g, x + 12 - (t.offsetX() + t.width() / 2.0F) * s + 0.0F, ry + LIST_ROW_H / 2.0F - (t.offsetY() + t.height() / 2.0F) * s, s,
-				m.color(), m.task() == Marker.Task.DONE ? 0.55F : 1.0F);
+				m.colored(), m.task() == Marker.Task.DONE ? 0.55F : 1.0F);
 			if (m.isTodo()) drawTaskBadge(g, x + 15, ry + 2, m.task());
 			Identifier rowDim = listScroll + r < listEntryDims.size() ? listEntryDims.get(listScroll + r) : viewedDimension();
 			String distance = rowDim == null || rowDim.equals(viewedDimension())
@@ -2260,7 +2260,7 @@ public class AtlasScreen extends Screen {
 				minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, pressed.x(), pressed.z(), pressed));
 			} else if (moveX != pressed.x() || moveZ != pressed.z()) {
 				storage.history().edit(storage, dimension, pressed,
-					pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.color(), pressed.task()));
+					pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.colored(), pressed.task()));
 				notice(Component.translatable("gui.parchment_atlas.moved", displayName(pressed)), false, 4000);
 			}
 			movingMarker = false;
