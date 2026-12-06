@@ -37,7 +37,9 @@ public final class Minimap {
 		if (!config.minimap) return;
 		Minecraft minecraft = Minecraft.getInstance();
 		LocalPlayer player = minecraft.player;
-		if (player == null || minecraft.level == null || minecraft.options.hideGui || minecraft.gui.screen() != null) return;
+		// F1 hides the HUD; the game notes it on the frame's GUI state before the HUD layers draw.
+		if (player == null || minecraft.level == null || minecraft.gui.screen() != null
+			|| minecraft.gameRenderer.gameRenderState().guiRenderState.isHudHidden) return;
 		AtlasStorage storage = ParchmentAtlas.storage();
 		DimensionAtlas atlas = ParchmentAtlas.currentDimension();
 		if (storage == null || atlas == null) return;
