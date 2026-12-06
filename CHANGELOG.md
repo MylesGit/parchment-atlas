@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+## 1.3.0
+
 - A new, compact marker editor. It opens as a small card beside the marker's spot, so the map stays in view: the chosen icon and its name on top, Symbols and Structures tabs, the icon grid, then To-do and Done (and Delete when editing). Esc cancels, double-clicking an icon saves, and a new marker starts on the icon you used last. Adding or saving a marker shows a notice you can click to undo. The editor is drawn in ink on parchment to match the atlas.
 - 16 new symbol icons: Flag, Anchor, Key, Campfire, Potion, House, Tent, Farm, Ore, Tree, Fish, Cave, Signpost, Boat, Question Mark and Heart.
 - Marker colors are replaced by a colored version of the icon. Many icons now come in two styles, the default ink drawing and a colored one in Minecraft's own colors (an oak boat, a diamond, an iron sword, a purpur End city...), and the editor has a Colored checkbox for them. Existing markers show the default style.
