@@ -138,10 +138,9 @@ public final class Minimap {
 	}
 
 	/**
-	 * The map art from the atlas's region cache: one quad per region (a 96-pixel map shows two to four). A square
-	 * map is clipped to its box. A round one is clipped in bands of screen rows where the circle has the same width,
-	 * each band a scissor rectangle with the visible regions drawn through it, so its edge sits on the same pixels
-	 * as the paper and the ring however the map moves.
+	 * The map art from the atlas's region cache. A square map draws one quad per region (a 96-pixel map shows two
+	 * to four) clipped to its box. A round one cuts each region into screen rows that end exactly where the paper
+	 * and ring do, with no scissor, so its edge stays put however the map moves.
 	 */
 	private static void drawTiles(GuiGraphicsExtractor g, View v, DimensionAtlas atlas) {
 		MapTileCache cache = ParchmentAtlas.mapCache(atlas);
@@ -183,20 +182,24 @@ public final class Minimap {
 			g.disableScissor();
 			return;
 		}
-		int bottom = v.y0() + v.size();
-		int y = v.y0();
-		while (y < bottom) {
-			int[] c = v.chord(v.radius(), y);
-			if (c == null) {
-				y++;
-				continue;
+		// Round: each region is cut into one quad per screen row, as wide as the circle is on that row (the same
+		// rounding the paper and ring use). Positions are whole GUI pixels; the image offset goes in the texture
+		// coordinates, which may be fractional, so the art still scrolls smoothly. Passing the texture size times the
+		// zoom makes one GUI pixel cover the right amount of image without scaling the pose.
+		int span = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
+		for (int i = 0; i < textures.size(); i++) {
+			float left = origins.get(i)[0], top = origins.get(i)[1];
+			int rowFrom = Math.max(v.y0(), Math.round(top)), rowTo = Math.min(v.y0() + v.size(), Math.round(top + span));
+			int colFrom = Math.round(left), colTo = Math.round(left + span);
+			for (int y = rowFrom; y < rowTo; y++) {
+				int[] c = v.chord(v.radius(), y);
+				if (c == null) continue;
+				int xa = Math.max(c[0], colFrom), xb = Math.min(c[1], colTo);
+				if (xb <= xa) continue;
+				float u = Mth.clamp(xa - left, 0, span - (xb - xa));
+				float tv = Mth.clamp(y - top, 0, span - 1);
+				g.blit(RenderPipelines.GUI_TEXTURED, textures.get(i), xa, y, u, tv, xb - xa, 1, span, span);
 			}
-			int end = y + 1;
-			while (end < bottom && java.util.Arrays.equals(c, v.chord(v.radius(), end))) end++;
-			g.enableScissor(c[0], y, c[1], end);
-			drawRegions(g, textures, origins, pixelsPerTexel);
-			g.disableScissor();
-			y = end;
 		}
 	}
 
