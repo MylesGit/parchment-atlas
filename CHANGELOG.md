@@ -17,6 +17,10 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - With the list open, going to a marker, a biome, typed coordinates or your own position centers it on the part of the map you can see, not behind the list's edge.
 - Hover your arrow for your coordinates and which way you're facing. When you're off the map, the arrow waits faded at the edge.
 - The zoom level (×1, ×2, ×1/4...) shows next to the zoom buttons.
+- The settings screen is drawn in ink on parchment like the rest of the atlas, with text tabs. Right-click (or Shift-click) a setting to step back through its values, Trail Color shows a swatch of the color, and settings that don't apply right now (Biome Blend on an ink-only map, trail options with Trails off) are grayed out and say why.
+- The list's scrollbar can be dragged, or clicked to jump.
+- The shortcut list (`?`) is grouped into Map, Markers and Marker list.
+- The empty To-do tab and the empty marker list say how to add one.
 
 ## 1.2.0
 
