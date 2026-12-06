@@ -21,7 +21,9 @@ Textures created by Hunternif and lumiscosity, via Antique Atlas 4, unless liste
   palette.
 - Symbol marker icons `custom/flag`, `custom/anchor`, `custom/key`, `custom/campfire`, `custom/potion`, `custom/house`,
   `custom/tent`, `custom/farm`, `custom/ore`, `custom/tree`, `custom/fish`, `custom/cave`, `custom/signpost`,
-  `custom/boat`, `custom/question` (and their `_accent` layers) are new for Parchment Atlas,
+  `custom/boat`, `custom/question`, `custom/spawner`, `custom/minecart`, `custom/beacon`, `custom/enchanting_table`,
+  `custom/anvil`, `custom/amethyst`, `custom/bee`, `custom/mushroom`, `custom/lava_bucket`, `custom/emerald`,
+  `custom/horse` (and their `_accent` layers) are new for Parchment Atlas,
   drawn in the style of the Antique Atlas symbols.
 - The accent layers of `custom/skull`, `custom/sword`, `custom/stuck_sword` and `custom/pickaxe` were redrawn for
   Parchment Atlas so the marker color shows (skull eyes, sword grips, pickaxe head); the icons themselves are
