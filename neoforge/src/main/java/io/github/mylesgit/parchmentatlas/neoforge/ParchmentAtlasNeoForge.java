@@ -2,6 +2,7 @@ package io.github.mylesgit.parchmentatlas.neoforge;
 
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.gui.ConfigScreen;
+import io.github.mylesgit.parchmentatlas.gui.Minimap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.neoforged.api.distmarker.Dist;
@@ -11,21 +12,28 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.event.lifecycle.ClientStoppingEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 
 /**
- * NeoForge entry point: registers the key, the resource reload listener and the settings screen (the "Config" button
+ * NeoForge entry point: registers the keys, the minimap HUD layer, the resource reload listener and the settings screen (the "Config" button
  * in the mod list), and forwards NeoForge's events. Client only: NeoForge never loads this on a server.
  */
 @Mod(value = ParchmentAtlas.MOD_ID, dist = Dist.CLIENT)
 public final class ParchmentAtlasNeoForge {
 	public ParchmentAtlasNeoForge(IEventBus modBus, ModContainer container) {
 		ParchmentAtlas.init();
-		modBus.addListener(RegisterKeyMappingsEvent.class, event -> event.register(ParchmentAtlas.openKey));
+		modBus.addListener(RegisterKeyMappingsEvent.class, event -> {
+			event.register(ParchmentAtlas.openKey);
+			event.register(ParchmentAtlas.minimapKey);
+		});
+		modBus.addListener(RegisterGuiLayersEvent.class,
+			event -> event.registerBelow(VanillaGuiLayers.CHAT, ParchmentAtlas.id("minimap"), Minimap::extract));
 		modBus.addListener(AddClientReloadListenersEvent.class,
 			event -> event.addListener(ParchmentAtlas.id("atlas_textures"), ParchmentAtlas.reloadListener()));
 		container.registerExtensionPoint(IConfigScreenFactory.class, (IConfigScreenFactory) (mod, parent) -> new ConfigScreen(parent));

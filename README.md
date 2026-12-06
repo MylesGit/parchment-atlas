@@ -40,6 +40,7 @@ servers. Nothing is installed or sent server-side.
   back to a cave entrance. It fades out toward its older end; set how far back it reaches, show the last three
   sessions (older ones fainter), pick its color, or turn it off.
 - **Scale bar and ruler** for measuring distances in blocks and chunks.
+- **Minimap.** An optional parchment minimap in a corner of the screen, square or round, with your markers on it.
 - **Export as PNG.** Saves your whole explored dimension, with markers, as an image.
 - **Night theme** with dark pages and light ink.
 - **Fits any screen**, from 4:3 to ultrawide, at any GUI scale.
@@ -51,6 +52,7 @@ servers. Nothing is installed or sent server-side.
 | Action | How |
 |---|---|
 | Open / close | `M` (rebindable under Controls → Miscellaneous), or `Esc` to close |
+| Show / hide the minimap | no key by default; set one under Controls → Miscellaneous |
 | See every shortcut | `?`, or *? Shortcuts* under the book |
 | Pan | drag with the left mouse button, or arrow keys / WASD |
 | Zoom | scroll wheel (zooms around the cursor), `+` / `-`, or the + and − buttons on the map (the zoom level shows next to them) |
@@ -83,7 +85,7 @@ Hovering the map shows the biome and the block coordinates under the cursor.
 
 ## Settings
 
-Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a second click first). Click a setting for its next value, or right-click it for the previous one.
+Settings are on five tabs, with *Reset to Defaults* at the bottom (it asks for a second click first). Click a setting for its next value, or right-click it for the previous one.
 
 | Tab | Setting | Options |
 |---|---|---|
@@ -94,6 +96,7 @@ Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a
 | Map | Map Colors | Ink Only (the classic look), Biomes |
 | Map | Biome Blend | Off, Low, Medium, High (with Map Colors: Biomes) |
 | Map | Portal Overlay | on / off (also toggled with `P` in the atlas) |
+| Map | Torn Edge | on / off: the edge of the explored map drawn as torn paper |
 | Markers | Marker Size | Small, Normal, Large |
 | Markers | Marker Labels | Off, Zoomed In, Always: marker names under their icons |
 | Markers | Death Markers | Off, Latest, Every Death |
@@ -101,6 +104,12 @@ Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a
 | Trails | Trail Color | Ink (follows the theme), Red, Orange, Yellow, Green, Light Blue, Blue, Purple, White, Gray, Brown |
 | Trails | Trail Length | Short (500 blocks), Medium (2,000), Long (8,000), Unlimited |
 | Trails | Clear Trails | erases this world's trails (asks for a second click first) |
+| Minimap | Minimap | on / off (or give *Show/Hide Minimap* a key in Controls) |
+| Minimap | Shape | Square, Circle |
+| Minimap | Size | Small, Medium, Large |
+| Minimap | Zoom | ×2, ×1, ×1/2, ×1/4 |
+| Minimap | Corner | Top Left, Top Right, Bottom Left, Bottom Right |
+| Minimap | Coordinates | on / off: your x, y, z under the minimap |
 
 Settings are stored in `config/parchment_atlas.json`.
 
