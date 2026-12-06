@@ -55,6 +55,8 @@
   "marker.parchment_atlas.custom.point": "Point",
   "marker.parchment_atlas.custom.potion": "Potion",
   "marker.parchment_atlas.custom.question": "Question Mark",
+  "marker.parchment_atlas.custom.heart": "Heart",
+  "marker.parchment_atlas.custom.creeper": "Creeper",
   "marker.parchment_atlas.custom.spawner": "Spawner",
   "marker.parchment_atlas.custom.lava_bucket": "Lava Bucket",
   "marker.parchment_atlas.custom.red_x_large": "Large X",
