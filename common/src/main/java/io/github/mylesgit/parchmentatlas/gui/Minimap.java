@@ -154,8 +154,11 @@ public final class Minimap {
 		// The first region starts on a whole screen pixel, so the art doesn't shimmer as it scrolls by fractions,
 		// and the rest follow at whole-pixel steps from it, so neighbors meet without a hairline gap between them.
 		double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
-		float originX = (float) (Math.round(v.screenX((double) minRX * regionBlocks) * guiScale) / guiScale);
-		float originY = (float) (Math.round(v.screenY((double) minRZ * regionBlocks) * guiScale) / guiScale);
+		// A round map cuts the art into whole GUI-pixel rows and columns, so there the regions start on whole GUI
+		// pixels: a region border that fell inside a row would make that row show part of the wrong image.
+		double snap = v.round() ? 1 : guiScale;
+		float originX = (float) (Math.round(v.screenX((double) minRX * regionBlocks) * snap) / snap);
+		float originY = (float) (Math.round(v.screenY((double) minRZ * regionBlocks) * snap) / snap);
 		int regionPixels = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
 		// Regions just outside the view are asked for too, so they are painted before you walk them into view.
 		// Otherwise a region coming in where the circle touches its edge shows as bare paper for a frame or two.
@@ -183,9 +186,9 @@ public final class Minimap {
 			return;
 		}
 		// Round: each region is cut into one quad per screen row, as wide as the circle is on that row (the same
-		// rounding the paper and ring use). Positions are whole GUI pixels; the image offset goes in the texture
-		// coordinates, which may be fractional, so the art still scrolls smoothly. Passing the texture size times the
-		// zoom makes one GUI pixel cover the right amount of image without scaling the pose.
+		// rounding the paper and ring use). Everything is in whole GUI pixels, so each row shows exactly one row of
+		// the image. Passing the texture size times the zoom makes one GUI pixel cover the right amount of image
+		// without scaling the pose.
 		int span = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
 		for (int i = 0; i < textures.size(); i++) {
 			float left = origins.get(i)[0], top = origins.get(i)[1];
