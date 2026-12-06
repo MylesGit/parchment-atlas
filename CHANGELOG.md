@@ -6,9 +6,9 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
-- A new marker editor. It opens as a card beside the marker's spot, so the map stays in view. Its top row shows the icons you used most recently, so most markers take one click, and a new marker starts on the last one you used. "All icons" opens the full grid, split into Symbols and Structures tabs. To-do is now a checkbox, editing a marker has a Delete button, and adding or saving a marker shows a notice you can click to undo. The editor is drawn in ink on parchment to match the atlas.
+- A new, compact marker editor. It opens as a small card beside the marker's spot, so the map stays in view: the chosen icon and its name on top, Symbols and Structures tabs, the icon grid, then To-do and Done (and Delete when editing). Esc cancels, double-clicking an icon saves, and a new marker starts on the icon you used last. Adding or saving a marker shows a notice you can click to undo. The editor is drawn in ink on parchment to match the atlas.
 - 16 new symbol icons: Flag, Anchor, Key, Campfire, Potion, House, Tent, Farm, Ore, Tree, Fish, Cave, Signpost, Boat, Question Mark and Heart.
-- Marker colors are replaced by a colored version of the icon. Many icons now come in two styles, the default ink drawing and a colored one in Minecraft's own colors (an oak boat, a diamond, an iron sword, a purpur End city...), and the editor has a Default / Colored switch for them. Existing markers show the default style.
+- Marker colors are replaced by a colored version of the icon. Many icons now come in two styles, the default ink drawing and a colored one in Minecraft's own colors (an oak boat, a diamond, an iron sword, a purpur End city...), and the editor has a Colored checkbox for them. Existing markers show the default style.
 - The Ancient City icon is redrawn as the city's horned portal frame. The Trail Ruins, Trial Chambers and Dungeon icons are gone; markers that used them show the default icon.
 
 ## 1.2.0
