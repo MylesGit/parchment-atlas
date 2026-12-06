@@ -16,6 +16,10 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A small parchment map in a corner of the screen, drawn from the same region textures as the atlas (so it costs a
@@ -105,11 +109,17 @@ public final class Minimap {
 			return sx >= x0 + inset && sx <= x0 + size - inset && sy >= y0 + inset && sy <= y0 + size - inset;
 		}
 
-		/** Half the width of a round map at a height (screen y), or -1 above or below it. */
-		double halfWidth(double sy) {
-			double dy = sy - cy();
-			double r = radius();
-			return Math.abs(dy) >= r ? -1 : Math.sqrt(r * r - dy * dy);
+		/**
+		 * The left and right edge (whole GUI pixels, right exclusive) of a circle of this radius round the map's
+		 * middle on one screen row, or null if the row misses it. The paper, the map art and the ring all cut the
+		 * circle from this, on fixed screen rows, so the edge stays put while the map scrolls under it.
+		 */
+		int @Nullable [] chord(double r, int screenRow) {
+			double dy = screenRow + 0.5 - cy();
+			if (Math.abs(dy) >= r) return null;
+			double hw = Math.sqrt(r * r - dy * dy);
+			int left = (int) Math.round(cx() - hw), right = (int) Math.round(cx() + hw);
+			return right > left ? new int[] {left, right} : null;
 		}
 	}
 
@@ -119,17 +129,17 @@ public final class Minimap {
 			g.fill(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size(), paper);
 			return;
 		}
-		for (int y = 0; y < v.size(); y++) {
-			double hw = v.halfWidth(v.y0() + y + 0.5);
-			if (hw <= 0) continue;
-			g.fill((int) Math.round(v.cx() - hw), v.y0() + y, (int) Math.round(v.cx() + hw), v.y0() + y + 1, paper);
+		for (int y = v.y0(); y < v.y0() + v.size(); y++) {
+			int[] c = v.chord(v.radius(), y);
+			if (c != null) g.fill(c[0], y, c[1], y + 1, paper);
 		}
 	}
 
 	/**
-	 * The map art from the atlas's region cache. Zoom levels are picked so one image pixel is one or two GUI pixels,
-	 * which lets a round map be cut into whole image rows: each row of each region is one quad as wide as the circle
-	 * is at that height, all of a region's rows drawn together so they batch into one draw.
+	 * The map art from the atlas's region cache: one quad per region (a 96-pixel map shows two to four). A square
+	 * map is clipped to its box. A round one is clipped in bands of screen rows where the circle has the same width,
+	 * each band a scissor rectangle with the visible regions drawn through it, so its edge sits on the same pixels
+	 * as the paper and the ring however the map moves.
 	 */
 	private static void drawTiles(GuiGraphicsExtractor g, View v, DimensionAtlas atlas) {
 		MapTileCache cache = ParchmentAtlas.mapCache(atlas);
@@ -137,36 +147,56 @@ public final class Minimap {
 		int step = Math.max(1, (int) v.blocksPerPixel());
 		float pixelsPerTexel = (float) (step / v.blocksPerPixel());
 		int regionBlocks = RegionPainter.REGION_TILES * step * 16;
-		int size = RegionPainter.REGION_PX;
 		double reach = v.radius() * v.blocksPerPixel();
 		int minRX = Math.floorDiv(Mth.floor(v.centerX() - reach), regionBlocks), maxRX = Math.floorDiv(Mth.floor(v.centerX() + reach), regionBlocks);
 		int minRZ = Math.floorDiv(Mth.floor(v.centerZ() - reach), regionBlocks), maxRZ = Math.floorDiv(Mth.floor(v.centerZ() + reach), regionBlocks);
-		if (!v.round()) g.enableScissor(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size());
+		// Regions start on whole screen pixels, so the art's pixels don't shimmer as it scrolls by fractions.
+		double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
+		List<Identifier> textures = new ArrayList<>();
+		List<float[]> origins = new ArrayList<>();
 		for (int rz = minRZ; rz <= maxRZ; rz++) {
 			for (int rx = minRX; rx <= maxRX; rx++) {
 				Identifier texture = cache.get(step, rx, rz);
 				if (texture == null) continue;
-				float left = (float) v.screenX((double) rx * regionBlocks);
-				float top = (float) v.screenY((double) rz * regionBlocks);
-				g.pose().pushMatrix();
-				g.pose().translate(left, top);
-				g.pose().scale(pixelsPerTexel, pixelsPerTexel);
-				if (!v.round()) {
-					g.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, 0.0F, 0.0F, size, size, size, size);
-				} else {
-					for (int row = 0; row < size; row++) {
-						double hw = v.halfWidth(top + (row + 0.5) * pixelsPerTexel);
-						if (hw <= 0) continue;
-						int u0 = Math.max(0, (int) Math.ceil((v.cx() - hw - left) / pixelsPerTexel));
-						int u1 = Math.min(size, (int) Math.floor((v.cx() + hw - left) / pixelsPerTexel));
-						if (u1 <= u0) continue;
-						g.blit(RenderPipelines.GUI_TEXTURED, texture, u0, row, u0, row, u1 - u0, 1, size, size);
-					}
-				}
-				g.pose().popMatrix();
+				textures.add(texture);
+				origins.add(new float[] {
+					(float) (Math.round(v.screenX((double) rx * regionBlocks) * guiScale) / guiScale),
+					(float) (Math.round(v.screenY((double) rz * regionBlocks) * guiScale) / guiScale)});
 			}
 		}
-		if (!v.round()) g.disableScissor();
+		if (textures.isEmpty()) return;
+		if (!v.round()) {
+			g.enableScissor(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size());
+			drawRegions(g, textures, origins, pixelsPerTexel);
+			g.disableScissor();
+			return;
+		}
+		int bottom = v.y0() + v.size();
+		int y = v.y0();
+		while (y < bottom) {
+			int[] c = v.chord(v.radius(), y);
+			if (c == null) {
+				y++;
+				continue;
+			}
+			int end = y + 1;
+			while (end < bottom && java.util.Arrays.equals(c, v.chord(v.radius(), end))) end++;
+			g.enableScissor(c[0], y, c[1], end);
+			drawRegions(g, textures, origins, pixelsPerTexel);
+			g.disableScissor();
+			y = end;
+		}
+	}
+
+	private static void drawRegions(GuiGraphicsExtractor g, List<Identifier> textures, List<float[]> origins, float pixelsPerTexel) {
+		int size = RegionPainter.REGION_PX;
+		for (int i = 0; i < textures.size(); i++) {
+			g.pose().pushMatrix();
+			g.pose().translate(origins.get(i)[0], origins.get(i)[1]);
+			g.pose().scale(pixelsPerTexel, pixelsPerTexel);
+			g.blit(RenderPipelines.GUI_TEXTURED, textures.get(i), 0, 0, 0.0F, 0.0F, size, size, size, size);
+			g.pose().popMatrix();
+		}
 	}
 
 	private static void drawMarkers(GuiGraphicsExtractor g, View v, AtlasStorage storage, Identifier dimension) {
@@ -196,21 +226,17 @@ public final class Minimap {
 			g.fill(x0 - 1, y0, x0, y1, border);
 			g.fill(x1, y0, x1 + 1, y1, border);
 		} else {
-			double outer = v.radius() + 1, inner = v.radius() - 0.5;
-			for (int y = -1; y <= v.size(); y++) {
-				double dy = v.y0() + y + 0.5 - v.cy();
-				if (Math.abs(dy) >= outer) continue;
-				double ho = Math.sqrt(outer * outer - dy * dy);
-				double hi = Math.abs(dy) < inner ? Math.sqrt(inner * inner - dy * dy) : 0;
-				int lo = (int) Math.round(v.cx() - ho), li = (int) Math.round(v.cx() - hi);
-				int ri = (int) Math.round(v.cx() + hi), ro = (int) Math.round(v.cx() + ho);
-				int yy = v.y0() + y;
-				if (hi == 0) {
-					g.fill(lo, yy, ro, yy + 1, border);
+			// The ring is the circle one pixel bigger than the map, minus the map's own rows (same rounding).
+			for (int y = v.y0() - 1; y <= v.y0() + v.size(); y++) {
+				int[] outer = v.chord(v.radius() + 1, y);
+				if (outer == null) continue;
+				int[] inner = y >= v.y0() && y < v.y0() + v.size() ? v.chord(v.radius(), y) : null;
+				if (inner == null) {
+					g.fill(outer[0], y, outer[1], y + 1, border);
 					continue;
 				}
-				g.fill(lo, yy, Math.max(li, lo + 1), yy + 1, border);
-				g.fill(Math.min(ri, ro - 1), yy, ro, yy + 1, border);
+				g.fill(Math.min(outer[0], inner[0] - 1), y, inner[0], y + 1, border);
+				g.fill(inner[1], y, Math.max(outer[1], inner[1] + 1), y + 1, border);
 			}
 		}
 		Minecraft minecraft = Minecraft.getInstance();
