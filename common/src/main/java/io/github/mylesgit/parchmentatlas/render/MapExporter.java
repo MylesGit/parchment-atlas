@@ -131,8 +131,10 @@ public final class MapExporter {
 					int rx = minRX + i % columns, rz = minRZ + i / columns;
 					byte[] outline = grids.get(i).hasColors() ? new byte[RegionPainter.REGION_PX * RegionPainter.REGION_PX] : null;
 					int[] pixels = RegionPainter.paint(grids.get(i), rx, rz, finalStep, sheets::get, outline, torn);
+					// Colored land may reach a few pixels into a neighboring region that has nothing explored (see TornEdge).
+					if (pixels == null && torn && grids.get(i).hasColors()) pixels = new int[RegionPainter.REGION_PX * RegionPainter.REGION_PX];
 					if (pixels != null) {
-						if (grids.get(i).hasColors()) BiomeColors.apply(pixels, outline, grids.get(i), rx, rz, finalStep, dark, blend);
+						if (grids.get(i).hasColors()) BiomeColors.apply(pixels, outline, grids.get(i), rx, rz, finalStep, dark, blend, torn);
 						else if (dark) for (int p = 0; p < pixels.length; p++) pixels[p] = Theme.ink(pixels[p]);
 					}
 					if (torn) pixels = TornEdge.apply(pixels, grids.get(i), rx, rz, finalStep, dark);

@@ -152,8 +152,10 @@ public final class MapTileCache implements AutoCloseable {
 			try {
 				byte[] outline = grid.hasColors() ? new byte[RegionPainter.REGION_PX * RegionPainter.REGION_PX] : null;
 				int[] pixels = RegionPainter.paint(grid, key.regionX(), key.regionZ(), key.step(), sheets::get, outline, torn);
+				// Colored land may reach a few pixels into a neighboring region that has nothing explored (see TornEdge).
+				if (pixels == null && torn && grid.hasColors()) pixels = new int[RegionPainter.REGION_PX * RegionPainter.REGION_PX];
 				if (pixels != null) {
-					if (grid.hasColors()) BiomeColors.apply(pixels, outline, grid, key.regionX(), key.regionZ(), key.step(), dark, blend);
+					if (grid.hasColors()) BiomeColors.apply(pixels, outline, grid, key.regionX(), key.regionZ(), key.step(), dark, blend, torn);
 					else if (dark) for (int i = 0; i < pixels.length; i++) pixels[i] = Theme.ink(pixels[i]);
 				}
 				if (torn) pixels = TornEdge.apply(pixels, grid, key.regionX(), key.regionZ(), key.step(), dark);

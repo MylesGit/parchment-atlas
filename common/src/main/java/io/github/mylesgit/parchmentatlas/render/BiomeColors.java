@@ -56,6 +56,16 @@ public final class BiomeColors {
 	 *              setting. Water and land never blend into each other, so coastlines stay crisp.
 	 */
 	public static void apply(int[] pixels, byte @Nullable [] outlineMask, TileGrid grid, int regionX, int regionZ, int step, boolean dark, int blend) {
+		apply(pixels, outlineMask, grid, regionX, regionZ, step, dark, blend, false);
+	}
+
+	/**
+	 * @param tornEdge the torn edge ({@link TornEdge}) is drawn afterwards. Its tear wanders a few pixels either side
+	 *                 of the explored tiles' border, so unexplored ground right next to colored land takes that
+	 *                 land's paper color too; the tear then cuts it off. Without this, where the tear bulges out
+	 *                 a strip of bare page shows between the colors and the tear.
+	 */
+	public static void apply(int[] pixels, byte @Nullable [] outlineMask, TileGrid grid, int regionX, int regionZ, int step, boolean dark, int blend, boolean tornEdge) {
 		int radius = Math.max(0, Math.min(3, blend));
 		// Raw colors for the region's tiles plus a ring wide enough for the blur, plus one for interpolation.
 		int ring = radius + 1, rawSide = TILES + 2 * ring;
@@ -114,7 +124,10 @@ public final class BiomeColors {
 				int pixel = pixels[i];
 				int ownIndex = ownZ * side + x / PX + 1;
 				if (colors[ownIndex] == 0) { // no color (the void, unexplored): drawn as in the plain style
-					if (dark && pixel >>> 24 != 0) pixels[i] = Theme.ink(pixel);
+					boolean unexplored = !grid.isExplored((regionX * TILES + x / PX) * step, (regionZ * TILES + y / PX) * step);
+					int bleed = tornEdge && unexplored ? edgePaper(colors, water, paperOf, near[x], near[y], weight[x], weight[y], side) : 0;
+					if (bleed != 0) pixels[i] = 0xFF000000 | bleed;
+					else if (dark && pixel >>> 24 != 0) pixels[i] = Theme.ink(pixel);
 					continue;
 				}
 				int alpha = pixel >>> 24;
@@ -174,6 +187,26 @@ public final class BiomeColors {
 			}
 		}
 		castShadows(pixels, owners, grid, regionX, regionZ, step, colors);
+	}
+
+	/**
+	 * For unexplored ground beside colored tiles: the paper color of the colored tiles among the four round this
+	 * pixel, weighted by nearness (land preferred, then water), or 0 if none of them is colored.
+	 */
+	private static int edgePaper(int[] colors, boolean[] water, int[] paperOf, int x0, int z0, float wx, float wz, int side) {
+		int[] corner = {z0 * side + x0, z0 * side + x0 + 1, (z0 + 1) * side + x0, (z0 + 1) * side + x0 + 1};
+		float[] base = {(1 - wx) * (1 - wz), wx * (1 - wz), (1 - wx) * wz, wx * wz};
+		for (boolean wantWater : new boolean[] {false, true}) {
+			float[] w = new float[4];
+			float total = 0;
+			for (int k = 0; k < 4; k++) {
+				if (colors[corner[k]] == 0 || water[corner[k]] != wantWater) continue;
+				w[k] = Math.max(base[k], 0.001F);
+				total += w[k];
+			}
+			if (total > 0) return weighted(paperOf, corner, w, total);
+		}
+		return 0;
 	}
 
 	/** How dark an island's shadow on the void is, one and two pixels below its coast (alpha of black, 0-255). */
