@@ -29,6 +29,14 @@ public final class AtlasConfig {
 		}
 	}
 
+	public enum MinimapShape { SQUARE, CIRCLE }
+
+	public enum MinimapCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
+
+	/** Minimap sizes in GUI pixels, and how many blocks one GUI pixel shows at each zoom. */
+	public static final int[] MINIMAP_SIZES = {64, 96, 128};
+	public static final double[] MINIMAP_ZOOMS = {0.5, 1, 2, 4};
+
 	public static final int[] BOOK_SIZES = {70, 80, 90, 95, 100};
 	public static final int[] AUTOSAVE_MINUTES = {1, 2, 5, 10};
 
@@ -62,6 +70,16 @@ public final class AtlasConfig {
 	public java.util.List<String> recentMarkers = new java.util.ArrayList<>();
 	/** Set once you've right-clicked the map, so the "right-click to add a marker" hint stops showing. Not a setting. */
 	public boolean seenMapMenu = false;
+	/** The edge of the explored map drawn as torn paper. */
+	public boolean tornEdge = true;
+	public boolean minimap = false;
+	public MinimapShape minimapShape = MinimapShape.SQUARE;
+	/** Index into {@link #MINIMAP_SIZES}. */
+	public int minimapSize = 1;
+	/** Index into {@link #MINIMAP_ZOOMS}. */
+	public int minimapZoom = 1;
+	public MinimapCorner minimapCorner = MinimapCorner.TOP_LEFT;
+	public boolean minimapCoordinates = true;
 
 	private static AtlasConfig instance = new AtlasConfig();
 
@@ -112,6 +130,10 @@ public final class AtlasConfig {
 		markerLabels = Math.max(0, Math.min(2, markerLabels));
 		trailColor = Math.max(0, Math.min(io.github.mylesgit.parchmentatlas.data.Marker.COLORS.length, trailColor));
 		if (deathMarkers == null) deathMarkers = DeathMarkers.LATEST;
+		if (minimapShape == null) minimapShape = MinimapShape.SQUARE;
+		if (minimapCorner == null) minimapCorner = MinimapCorner.TOP_LEFT;
+		minimapSize = Math.max(0, Math.min(MINIMAP_SIZES.length - 1, minimapSize));
+		minimapZoom = Math.max(0, Math.min(MINIMAP_ZOOMS.length - 1, minimapZoom));
 		bookSize = Math.max(50, Math.min(100, bookSize));
 		autosaveMinutes = Math.max(1, Math.min(60, autosaveMinutes));
 		return this;

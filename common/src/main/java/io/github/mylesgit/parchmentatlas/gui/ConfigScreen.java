@@ -35,7 +35,7 @@ import java.util.function.Supplier;
 public class ConfigScreen extends Screen {
 	private static final int ROW_H = 22, TITLE_H = 12, TAB_ROW_H = 20, TAB_H = 14, PAGE_W = 220, TAB_GAP = 4;
 
-	enum Tab { GENERAL, MAP, MARKERS, TRAILS }
+	enum Tab { GENERAL, MAP, MARKERS, TRAILS, MINIMAP }
 
 	/**
 	 * One setting: its label, how to step it (by +1 or -1), its tooltip, its tab, and when it applies (with the
@@ -116,6 +116,28 @@ public class ConfigScreen extends Screen {
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.portal_overlay",
 				c.portalOverlay ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF),
 			d -> c.portalOverlay = !c.portalOverlay, "gui.parchment_atlas.settings.portal_overlay.tooltip", Tab.MAP));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.torn_edge", onOff(c.tornEdge)),
+			d -> c.tornEdge = !c.tornEdge, "gui.parchment_atlas.settings.torn_edge.tooltip", Tab.MAP));
+		BooleanSupplier minimapOn = () -> c.minimap;
+		String needsMinimap = "gui.parchment_atlas.settings.minimap.needs_minimap";
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap", onOff(c.minimap)),
+			d -> c.minimap = !c.minimap, "gui.parchment_atlas.settings.minimap.tooltip", Tab.MINIMAP));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_shape", value("gui.parchment_atlas.settings.minimap_shape", c.minimapShape)),
+			d -> c.minimapShape = AtlasConfig.MinimapShape.values()[cycle(c.minimapShape.ordinal(), d, AtlasConfig.MinimapShape.values().length)],
+			"gui.parchment_atlas.settings.minimap_shape.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_size",
+				Component.translatable("gui.parchment_atlas.settings.minimap_size." + c.minimapSize)),
+			d -> c.minimapSize = cycle(c.minimapSize, d, AtlasConfig.MINIMAP_SIZES.length),
+			"gui.parchment_atlas.settings.minimap_size.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_zoom",
+				Component.translatable("gui.parchment_atlas.settings.minimap_zoom." + c.minimapZoom)),
+			d -> c.minimapZoom = cycle(c.minimapZoom, d, AtlasConfig.MINIMAP_ZOOMS.length),
+			"gui.parchment_atlas.settings.minimap_zoom.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_corner", value("gui.parchment_atlas.settings.minimap_corner", c.minimapCorner)),
+			d -> c.minimapCorner = AtlasConfig.MinimapCorner.values()[cycle(c.minimapCorner.ordinal(), d, AtlasConfig.MinimapCorner.values().length)],
+			"gui.parchment_atlas.settings.minimap_corner.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_coordinates", onOff(c.minimapCoordinates)),
+			d -> c.minimapCoordinates = !c.minimapCoordinates, "gui.parchment_atlas.settings.minimap_coordinates.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.trails",
 				Component.translatable("gui.parchment_atlas.settings.trails." + c.trails)),
 			d -> c.trails = cycle(c.trails, d, 3), "gui.parchment_atlas.settings.trails.tooltip", Tab.TRAILS));

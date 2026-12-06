@@ -33,6 +33,15 @@ public final class RegionPainter {
 	 */
 	public static int @Nullable [] paint(TileRenderIterator.TileSource source, int regionX, int regionZ, int step,
 	                                     Function<TileTexture, int @Nullable []> sheets, byte @Nullable [] outlineMask) {
+		return paint(source, regionX, regionZ, step, sheets, outlineMask, false);
+	}
+
+	/**
+	 * @param tornEdge tiles at the edge of the explored area are drawn whole, without their edge outline, because
+	 *                 {@link TornEdge} draws the edge instead
+	 */
+	public static int @Nullable [] paint(TileRenderIterator.TileSource source, int regionX, int regionZ, int step,
+	                                     Function<TileTexture, int @Nullable []> sheets, byte @Nullable [] outlineMask, boolean tornEdge) {
 		int minChunkX = regionX * REGION_TILES * step;
 		int minChunkZ = regionZ * REGION_TILES * step;
 		int maxChunkX = minChunkX + (REGION_TILES - 1) * step;
@@ -52,10 +61,14 @@ public final class RegionPainter {
 				int sx = sub.x - offset, sy = sub.y - offset;
 				if (sub.texture == null || sx < 0 || sy < 0 || sx >= subtilesPerSide || sy >= subtilesPerSide) continue;
 				SubTile s = sub;
-				if (outlineMask != null && s.shape != SubTile.Shape.FULL && source instanceof TileGrid grid
-					&& amongLandOnly(grid, minChunkX - marginBefore * step + sub.x / 2 * step, minChunkZ - marginBefore * step + sub.y / 2 * step, step, s.texture)) {
+				int tileChunkX = minChunkX - marginBefore * step + sub.x / 2 * step;
+				int tileChunkZ = minChunkZ - marginBefore * step + sub.y / 2 * step;
+				if (s.shape != SubTile.Shape.FULL && source instanceof TileGrid grid
+					&& ((outlineMask != null && amongLandOnly(grid, tileChunkX, tileChunkZ, step, s.texture))
+						|| (tornEdge && nextToUnexplored(grid, tileChunkX, tileChunkZ, step)))) {
 					// A soft-edged tile among colored land: the colors show the border, so its edge line (a
-					// snowfield's box) would only read as a fence. Drawn whole instead.
+					// snowfield's box) would only read as a fence. At the map's edge with the torn edge on, the
+					// tear is the outline. Either way the tile is drawn whole.
 					s = new SubTile(sub.part);
 					s.texture = sub.texture;
 					s.shape = SubTile.Shape.FULL;
@@ -84,6 +97,16 @@ public final class RegionPainter {
 			}
 		}
 		return pixels;
+	}
+
+	/** Whether any of the 8 tiles round this one is unexplored. */
+	private static boolean nextToUnexplored(TileGrid grid, int chunkX, int chunkZ, int step) {
+		for (int dz = -1; dz <= 1; dz++) {
+			for (int dx = -1; dx <= 1; dx++) {
+				if (!grid.isExplored(chunkX + dx * step, chunkZ + dz * step)) return true;
+			}
+		}
+		return false;
 	}
 
 	/**

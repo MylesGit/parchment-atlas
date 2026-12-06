@@ -68,6 +68,7 @@ public final class MapTileCache implements AutoCloseable {
 	private boolean darkMode = Theme.dark();
 	private boolean biomeColors = AtlasConfig.get().biomeColors;
 	private int biomeBlend = AtlasConfig.get().biomeBlend;
+	private boolean tornEdge = AtlasConfig.get().tornEdge;
 	private int colorGeneration;
 	/** Bumped by {@link #clear()} so paints started before it are ignored. */
 	private int epoch;
@@ -87,13 +88,14 @@ public final class MapTileCache implements AutoCloseable {
 	/** Call once per frame before {@link #get}: applies changes and uploads finished regions. */
 	public void beginFrame() {
 		if (providerGeneration != BiomeTileProviders.generation() || darkMode != Theme.dark() || biomeColors != AtlasConfig.get().biomeColors
-			|| (biomeColors && biomeBlend != AtlasConfig.get().biomeBlend)) {
+			|| (biomeColors && biomeBlend != AtlasConfig.get().biomeBlend) || tornEdge != AtlasConfig.get().tornEdge) {
 			// Resource packs, the theme or the map style changed: every region looks different now.
 			clear();
 			providerGeneration = BiomeTileProviders.generation();
 			darkMode = Theme.dark();
 			biomeColors = AtlasConfig.get().biomeColors;
 			biomeBlend = AtlasConfig.get().biomeBlend;
+			tornEdge = AtlasConfig.get().tornEdge;
 		}
 		atlas.drainChangedAreas(this::onAreaChanged);
 		int generation = atlas.surfaceColors().generation();
@@ -144,14 +146,18 @@ public final class MapTileCache implements AutoCloseable {
 		int startedEpoch = epoch;
 		boolean dark = darkMode;
 		int blend = biomeBlend;
+		boolean torn = tornEdge;
 		BackgroundWork.PAINTER.execute(() -> {
 			byte[] png = null;
 			try {
 				byte[] outline = grid.hasColors() ? new byte[RegionPainter.REGION_PX * RegionPainter.REGION_PX] : null;
-				int[] pixels = RegionPainter.paint(grid, key.regionX(), key.regionZ(), key.step(), sheets::get, outline);
+				int[] pixels = RegionPainter.paint(grid, key.regionX(), key.regionZ(), key.step(), sheets::get, outline, torn);
 				if (pixels != null) {
 					if (grid.hasColors()) BiomeColors.apply(pixels, outline, grid, key.regionX(), key.regionZ(), key.step(), dark, blend);
 					else if (dark) for (int i = 0; i < pixels.length; i++) pixels[i] = Theme.ink(pixels[i]);
+				}
+				if (torn) pixels = TornEdge.apply(pixels, grid, key.regionX(), key.regionZ(), key.step(), dark);
+				if (pixels != null) {
 					png = PngEncoder.encode(pixels, RegionPainter.REGION_PX, RegionPainter.REGION_PX);
 				}
 			} catch (Throwable t) {
