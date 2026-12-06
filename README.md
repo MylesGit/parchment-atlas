@@ -16,7 +16,7 @@ servers. Nothing is installed or sent server-side.
   forests, mountains, coastlines, deserts, End islands and more.
 - **Your markers, not a structure finder.** The atlas never reveals villages or temples for you. Mark them
   yourself with 27 structure icons (every village type, mansions, monuments, strongholds, ancient cities, trial
-  chambers...) and 34 general symbols, each with a color and a label.
+  chambers...) and 27 general symbols, each with a color and a label.
 - **Biome colors.** Turn on *Map Colors: Biomes* to wash each biome in the color of its real ground, measured
   from the blocks you've seen there: green forests, sandy deserts, blue seas, terracotta badlands. Colors follow
   your resource packs, and *Biome Blend* fades neighboring biomes into each other.

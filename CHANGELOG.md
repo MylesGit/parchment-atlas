@@ -7,7 +7,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 ## Unreleased
 
 - A new marker editor. It opens as a card beside the marker's spot, so the map stays in view. Its top row shows the icon and color combinations you used most recently, so most markers take one click, and a new marker starts on the last one you used. "All icons" opens the full grid, split into Symbols and Structures tabs. The colors sit in the card as a row of swatches, named on hover. To-do is now a checkbox, editing a marker has a Delete button, and adding or saving a marker shows a notice you can click to undo. The editor is drawn in ink on parchment to match the atlas.
-- 22 new symbol icons: Flag, Anchor, Key, Campfire, Potion, House, Tent, Farm, Portal, Ore, Tree, Fish, Well, Warning, Cave, Signpost, Boat, Bridge, Compass, Lighthouse, Windmill and Question Mark. Each takes the marker's color on one detail (a door, a pennant, ore flecks, a lantern...), except the campfire.
+- 15 new symbol icons: Flag, Anchor, Key, Campfire, Potion, House, Tent, Farm, Ore, Tree, Fish, Cave, Signpost, Boat and Question Mark. Each takes the marker's color on one detail (a door, a pennant, ore flecks, the crops, a torch...), except the campfire.
 - The marker color now shows clearly on more icons: the skull's eyes, the grips of both swords and the pickaxe's head take it.
 
 ## 1.2.0
