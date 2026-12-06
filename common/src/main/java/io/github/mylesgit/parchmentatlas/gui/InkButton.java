@@ -33,7 +33,8 @@ public class InkButton extends Button {
 		Font font = Minecraft.getInstance().font;
 		int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();
 		boolean lit = active && (isHovered() || isFocused());
-		int ink = active ? Theme.ink() : Theme.inkSoft();
+		// Grayed out clearly when it can't be pressed, not just a shade lighter.
+		int ink = active ? Theme.ink() : (Theme.inkSoft() & 0xFFFFFF) | 0x80000000;
 		if (checkbox) {
 			int box = 9, bx = x0 + 2, by = y0 + (getHeight() - box) / 2;
 			if (lit) g.fill(x0, y0, x1, y1, Theme.hover());

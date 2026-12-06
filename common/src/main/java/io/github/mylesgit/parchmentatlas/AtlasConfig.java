@@ -116,12 +116,4 @@ public final class AtlasConfig {
 		autosaveMinutes = Math.max(1, Math.min(60, autosaveMinutes));
 		return this;
 	}
-
-	/** Next value in a list, wrapping around (for the cycle buttons in the settings screen). */
-	public static int next(int[] options, int current) {
-		for (int i = 0; i < options.length; i++) {
-			if (options[i] > current) return options[i];
-		}
-		return options[0];
-	}
 }

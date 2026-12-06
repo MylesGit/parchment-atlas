@@ -143,6 +143,8 @@ public class AtlasScreen extends Screen {
 	// Marker list
 	private @Nullable EditBox searchBox;
 	private int listScroll;
+	/** The list's scrollbar thumb is being dragged. */
+	private boolean scrollDragging;
 	private List<Marker> listEntries = List.of();
 	/** The dimension of each list entry: searches and the To-do tab also show other dimensions' markers. */
 	private List<Identifier> listEntryDims = List.of();
@@ -487,33 +489,55 @@ public class AtlasScreen extends Screen {
 		setZoom(zoom + direction);
 	}
 
-	/** Every shortcut, as {keys, action} translation keys. */
-	private static final String[][] SHORTCUTS = {
-		{"pan", "pan"}, {"zoom", "zoom"}, {"space", "center"}, {"right_click_map", "spot_menu"}, {"double_click", "add_here"},
-		{"n", "mark_here"}, {"l", "list"}, {"r", "ruler"},
-		{"h", "hide"}, {"e", "export"}, {"p", "portals"}, {"brackets", "dimensions"}, {"undo", "undo"},
-		{"click_marker", "edit_move"}, {"shift_click", "check"}, {"middle_click", "copy"}, {"type_coords", "go_to"},
-		{"right_click_row", "row_menu"}, {"ctrl_f", "search"}, {"list_keys", "list_keys"}, {"shift_enter", "row_menu"},
-		{"tab", "list_tabs"}, {"esc", "cancel"}, {"question", "help"},
+	/** Every shortcut, as {keys, action} translation keys, in sections: {section key, shortcuts...}. */
+	private static final String[][][] SHORTCUTS = {
+		{{"map"}, {"pan", "pan"}, {"zoom", "zoom"}, {"space", "center"}, {"brackets", "dimensions"}, {"p", "portals"},
+			{"h", "hide"}, {"r", "ruler"}, {"e", "export"}, {"esc", "cancel"}, {"question", "help"}},
+		{{"markers"}, {"right_click_map", "spot_menu"}, {"double_click", "add_here"}, {"n", "mark_here"},
+			{"click_marker", "edit_move"}, {"shift_click", "check"}, {"right_click_row", "row_menu"}, {"middle_click", "copy"},
+			{"undo", "undo"}},
+		{{"list"}, {"l", "list"}, {"ctrl_f", "search"}, {"type_coords", "go_to"}, {"list_keys", "list_keys"},
+			{"shift_enter", "row_menu"}, {"tab", "list_tabs"}},
 	};
 
+	/** Lines a section takes in the shortcut list: its heading, its shortcuts, and a gap before the next one. */
+	private static int sectionLines(String[][] section) {
+		return section.length + 1;
+	}
+
 	/**
-	 * The shortcut list, centered on the screen. One or two columns, whichever needs less shrinking, scaled down
-	 * only if the window is too small for it (GUI-scaled windows have the pixels to keep it readable).
+	 * The shortcut list, centered on the screen, in sections (Map, Markers, Marker list). One column, or two split
+	 * between sections where they come out most even, whichever needs less shrinking; scaled down only if the
+	 * window is too small for it (GUI-scaled windows have the pixels to keep it readable).
 	 */
 	private void drawHelp(GuiGraphicsExtractor g) {
 		Component title = Component.translatable("gui.parchment_atlas.help.title");
-		int keyW = 0, actionW = 0;
-		for (String[] s : SHORTCUTS) {
-			keyW = Math.max(keyW, font.width(Component.translatable("gui.parchment_atlas.help.key." + s[0])));
-			actionW = Math.max(actionW, font.width(Component.translatable("gui.parchment_atlas.help.action." + s[1])));
+		int keyW = 0, actionW = 0, total = 0;
+		for (String[][] section : SHORTCUTS) {
+			total += sectionLines(section);
+			for (int i = 1; i < section.length; i++) {
+				keyW = Math.max(keyW, font.width(Component.translatable("gui.parchment_atlas.help.key." + section[i][0])));
+				actionW = Math.max(actionW, font.width(Component.translatable("gui.parchment_atlas.help.action." + section[i][1])));
+			}
+		}
+		total--; // no gap after the last section
+		// The two-column split: after the section that makes the taller column shortest.
+		int split = 1, splitRows = Integer.MAX_VALUE;
+		for (int k = 1; k < SHORTCUTS.length; k++) {
+			int first = 0;
+			for (int i = 0; i < k; i++) first += sectionLines(SHORTCUTS[i]);
+			int rows = Math.max(first - 1, total - first);
+			if (rows < splitRows) {
+				split = k;
+				splitRows = rows;
+			}
 		}
 		int lineH = 10, pad = 8, colGap = 14, colW = keyW + 8 + actionW;
 		int availW = width - 16, availH = height - 16;
 		int bestColumns = 1, w = 0, h = 0;
 		float bestScale = 0;
 		for (int columns = 1; columns <= 2; columns++) {
-			int rows = (SHORTCUTS.length + columns - 1) / columns;
+			int rows = columns == 1 ? total : splitRows;
 			int cw = columns * colW + (columns - 1) * colGap + 2 * pad, ch = rows * lineH + 2 * pad + 14;
 			float scale = Math.min(1.0F, Math.min(availW / (float) cw, availH / (float) ch));
 			if (scale > bestScale + 0.001F) {
@@ -523,18 +547,32 @@ public class AtlasScreen extends Screen {
 				h = ch;
 			}
 		}
-		int rows = (SHORTCUTS.length + bestColumns - 1) / bestColumns;
 		g.pose().pushMatrix();
 		g.pose().translate((width - w * bestScale) / 2.0F, (height - h * bestScale) / 2.0F);
 		g.pose().scale(bestScale, bestScale);
 		g.fill(-1, -1, w + 1, h + 1, Theme.panelBorder());
 		g.fill(0, 0, w, h, Theme.panel());
 		g.text(font, title, (w - font.width(title)) / 2, pad - 2, Theme.ink(), false);
-		for (int i = 0; i < SHORTCUTS.length; i++) {
-			int col = i / rows, row = i % rows;
-			int cx = pad + col * (colW + colGap), cy = pad + 14 + row * lineH;
-			g.text(font, Component.translatable("gui.parchment_atlas.help.key." + SHORTCUTS[i][0]), cx, cy, Theme.ink(), false);
-			g.text(font, Component.translatable("gui.parchment_atlas.help.action." + SHORTCUTS[i][1]), cx + keyW + 8, cy, Theme.inkSoft(), false);
+		int row = 0, col = 0;
+		for (int si = 0; si < SHORTCUTS.length; si++) {
+			if (bestColumns == 2 && si == split) {
+				col = 1;
+				row = 0;
+			} else if (si > 0) {
+				row++; // the gap between sections
+			}
+			String[][] section = SHORTCUTS[si];
+			int cx = pad + col * (colW + colGap);
+			Component heading = Component.translatable("gui.parchment_atlas.help.section." + section[0][0]);
+			int hy = pad + 14 + row * lineH;
+			g.text(font, heading, cx, hy, Theme.ink(), false);
+			g.fill(cx, hy + 9, cx + font.width(heading), hy + 10, Theme.ink());
+			row++;
+			for (int i = 1; i < section.length; i++, row++) {
+				int cy = pad + 14 + row * lineH;
+				g.text(font, Component.translatable("gui.parchment_atlas.help.key." + section[i][0]), cx, cy, Theme.ink(), false);
+				g.text(font, Component.translatable("gui.parchment_atlas.help.action." + section[i][1]), cx + keyW + 8, cy, Theme.inkSoft(), false);
+			}
 		}
 		g.pose().popMatrix();
 	}
@@ -2094,13 +2132,32 @@ public class AtlasScreen extends Screen {
 				: dimensionName(rowDim).getString();
 			drawRowText(g, displayName(m), distance, x, ry, w, m == hoveredRow, m.task() == Marker.Task.DONE);
 		}
-		// Scroll indicator
+		// Scrollbar: drag the thumb, or click the track to jump there.
 		if (listSize() > rows) {
 			int trackY = y + LIST_HEADER_H, trackH = rows * LIST_ROW_H;
-			int thumbH = Math.max(8, trackH * rows / listSize());
+			int thumbH = scrollThumbH();
 			int thumbY = trackY + (trackH - thumbH) * listScroll / Math.max(1, listSize() - rows);
-			g.fill(x + w - 3, thumbY, x + w - 1, thumbY + thumbH, Theme.panelBorder());
+			g.fill(x + w - 4, thumbY, x + w - 1, thumbY + thumbH, scrollDragging ? Theme.ink() : Theme.panelBorder());
 		}
+	}
+
+	private int scrollThumbH() {
+		int trackH = listVisibleRows() * LIST_ROW_H;
+		return Math.max(8, trackH * listVisibleRows() / Math.max(1, listSize()));
+	}
+
+	/** Whether a point is on the list's scrollbar (a few pixels wider than drawn, so it's easy to grab). */
+	private boolean onScrollbar(double bx, double by) {
+		int trackY = listY() + LIST_HEADER_H;
+		return listSize() > listVisibleRows() && bx >= listX() + listW() - 7 && bx < listX() + listW()
+			&& by >= trackY && by < trackY + listVisibleRows() * LIST_ROW_H;
+	}
+
+	/** Scrolls so the thumb's middle sits at a point of the track. */
+	private void scrollTo(double by) {
+		int rows = listVisibleRows(), trackY = listY() + LIST_HEADER_H, trackH = rows * LIST_ROW_H, thumbH = scrollThumbH();
+		double t = (by - trackY - thumbH / 2.0) / Math.max(1, trackH - thumbH);
+		listScroll = Mth.clamp((int) Math.round(t * (listSize() - rows)), 0, Math.max(0, listSize() - rows));
 	}
 
 	/** The keyboard-picked row: tinted and outlined in ink, like the selected icon in the marker editor. */
@@ -2200,6 +2257,11 @@ public class AtlasScreen extends Screen {
 				return true;
 			}
 			if (!left) return true;
+			if (onScrollbar(bx, by)) {
+				scrollDragging = true;
+				scrollTo(by);
+				return true;
+			}
 			// The search field's whole strip focuses it, not just the text line.
 			if (by >= listY() + LIST_TABS_H + 4 && by < listY() + LIST_TABS_H + 18) {
 				focusSearch();
@@ -2374,6 +2436,7 @@ public class AtlasScreen extends Screen {
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
 		dragging = false;
+		scrollDragging = false;
 		rulerDragging = false;
 		Marker pressed = pressedMarker;
 		pressedMarker = null;
@@ -2397,6 +2460,10 @@ public class AtlasScreen extends Screen {
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
 		if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+			if (scrollDragging) {
+				scrollTo(toBookY(event.y()));
+				return true;
+			}
 			if (pressedMarker != null) {
 				// A few pixels of movement turn a click on a marker into moving it.
 				if (!movingMarker && Math.hypot(event.x() - pressX, event.y() - pressY) > 4) movingMarker = true;

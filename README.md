@@ -79,7 +79,7 @@ Hovering the map shows the biome and the block coordinates under the cursor.
 
 ## Settings
 
-Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a second click first).
+Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a second click first). Click a setting for its next value, or right-click it for the previous one.
 
 | Tab | Setting | Options |
 |---|---|---|
