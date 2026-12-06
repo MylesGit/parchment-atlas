@@ -27,6 +27,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Share markers: *Copy to share* in a marker's right-click menu copies `Home (120, -45)` for chat, and pasting that into the atlas search goes there (`Enter`) or adds it as a marker (`Shift+Enter`). *Export Markers* on the settings' Markers tab saves all your markers (not death markers) to a file; drop it onto a friend's open atlas to add the ones they don't have.
 - Export just what's on screen: `Shift+E`, Shift-click the export bookmark, or *Export this view* in the right-click menu.
 - Keyboard and controller friendly: moving the map with keys shows a crosshair in the middle, and `Enter` opens the menu for what's under it, so controller mods that map buttons to keys (such as Controlify) can do everything.
+- The edge of the explored map looks like torn paper, with a soft shadow on the page beyond, so unexplored gaps stand out. It's painted once into the cached map, so it doesn't cost anything while you look around. New *Torn Edge* setting on the Map tab to turn it off.
+- Optional minimap: a small parchment map in a corner of the screen while you play, drawn like the atlas with your markers on it. Turn it on in the settings' new Minimap tab, where you can make it square or round and pick its size, zoom, corner and whether it shows your coordinates. You can also give *Show/Hide Minimap* a key in Controls.
 
 ## 1.2.0
 

@@ -39,6 +39,8 @@ public class ParchmentAtlas {
 	public static final Logger LOGGER = LoggerFactory.getLogger("Parchment Atlas");
 
 	public static KeyMapping openKey;
+	/** Shows or hides the minimap. Not bound until the player picks a key. */
+	public static KeyMapping minimapKey;
 	private static @Nullable AtlasStorage storage;
 	/** The level object the current storage was chosen for; a different one means the world may have changed. */
 	private static @Nullable ClientLevel storageLevel;
@@ -83,6 +85,7 @@ public class ParchmentAtlas {
 		// Keys are named through InputConstants (GLFW codes on 26.2, SDL on 26.3); the 3-argument constructor means
 		// "a keyboard key" on both.
 		openKey = new KeyMapping("key.parchment_atlas.open", InputConstants.KEY_M, KeyMapping.Category.MISC);
+		minimapKey = new KeyMapping("key.parchment_atlas.minimap", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
 	}
 
 	/** Reloads the atlas's textures and biome tiles when resource packs change. The loader registers it. */
@@ -145,6 +148,10 @@ public class ParchmentAtlas {
 			if (client.level != null && client.player != null && client.gui.screen() == null) {
 				client.gui.setScreen(new AtlasScreen());
 			}
+		}
+		while (minimapKey.consumeClick()) {
+			AtlasConfig.get().minimap = !AtlasConfig.get().minimap;
+			AtlasConfig.save();
 		}
 		if (storage != null && ++ticksSinceSave >= AtlasConfig.get().autosaveMinutes * 60 * 20) {
 			ticksSinceSave = 0;

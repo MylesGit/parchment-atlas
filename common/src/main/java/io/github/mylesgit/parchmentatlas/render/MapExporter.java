@@ -108,6 +108,7 @@ public final class MapExporter {
 		boolean dark = Theme.dark();
 		boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, dark);
 		int blend = AtlasConfig.get().biomeBlend;
+		boolean torn = AtlasConfig.get().tornEdge;
 		int border = Theme.ink();
 
 		BackgroundWork.PAINTER.execute(() -> {
@@ -129,10 +130,15 @@ public final class MapExporter {
 				for (int i = 0; i < grids.size(); i++) {
 					int rx = minRX + i % columns, rz = minRZ + i / columns;
 					byte[] outline = grids.get(i).hasColors() ? new byte[RegionPainter.REGION_PX * RegionPainter.REGION_PX] : null;
-					int[] pixels = RegionPainter.paint(grids.get(i), rx, rz, finalStep, sheets::get, outline);
+					int[] pixels = RegionPainter.paint(grids.get(i), rx, rz, finalStep, sheets::get, outline, torn);
+					// Colored land may reach a few pixels into a neighboring region that has nothing explored (see TornEdge).
+					if (pixels == null && torn && grids.get(i).hasColors()) pixels = new int[RegionPainter.REGION_PX * RegionPainter.REGION_PX];
+					if (pixels != null) {
+						if (grids.get(i).hasColors()) BiomeColors.apply(pixels, outline, grids.get(i), rx, rz, finalStep, dark, blend, torn);
+						else if (dark) for (int p = 0; p < pixels.length; p++) pixels[p] = Theme.ink(pixels[p]);
+					}
+					if (torn) pixels = TornEdge.apply(pixels, grids.get(i), rx, rz, finalStep, dark);
 					if (pixels == null) continue;
-					if (grids.get(i).hasColors()) BiomeColors.apply(pixels, outline, grids.get(i), rx, rz, finalStep, dark, blend);
-					else if (dark) for (int p = 0; p < pixels.length; p++) pixels[p] = Theme.ink(pixels[p]);
 					BufferedImage region = new BufferedImage(RegionPainter.REGION_PX, RegionPainter.REGION_PX, BufferedImage.TYPE_INT_ARGB);
 					region.setRGB(0, 0, RegionPainter.REGION_PX, RegionPainter.REGION_PX, pixels, 0, RegionPainter.REGION_PX);
 					g.drawImage(region, (i % columns) * RegionPainter.REGION_PX - cropX, (i / columns) * RegionPainter.REGION_PX - cropZ, null);
