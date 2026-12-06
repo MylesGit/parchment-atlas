@@ -58,6 +58,8 @@ servers. Nothing is installed or sent server-side.
 | Switch dimension | the tabs below the book, or `[` and `]` |
 | Go to coordinates | type them in the list's search box (`120 -45` or `120 64 -45`) and press `Enter` |
 | Copy coordinates | middle-click the map (or a marker) |
+| Share a marker | right-click it and pick *Copy to share*: you get `Home (120, -45)` to paste in chat. Pasted into the atlas search, `Enter` goes there and `Shift+Enter` adds it as a marker |
+| Share all your markers | *Export Markers* on the settings' Markers tab saves a file; dropping it onto a friend's open atlas adds the markers they don't have yet |
 | Add a marker | right-click the map and pick *Add marker here*, or double-click the map |
 | Mark where you're standing | `N` |
 | Edit a marker | click it; in the editor, `↑` `↓` pick the icon and `Shift+↑` `↓` toggle *Colored* |
@@ -72,8 +74,10 @@ servers. Nothing is installed or sent server-side.
 | Marker list | `L`, or the blue bookmark (left side); searches also find other dimensions' markers |
 | Search from the keyboard | `Ctrl+F`; then `↑` `↓` pick a row, `Enter` goes there, `Shift+Enter` opens its actions, `Tab` switches list tabs, `Esc` leaves the search |
 | Ruler | `R`, or the brown bookmark (left side), then drag on the map; or right-click the map and pick *Measure from here*; right-click or `Esc` to stop |
-| Export as PNG | `E`, or the green bookmark (left side); click the notice at the bottom of the map to open the folder |
+| Export as PNG | `E`, or the green bookmark (left side); `Shift+E`, Shift-click, or *Export this view* in the right-click menu exports just what's on screen; click the notice at the bottom of the map to open the folder |
 | Settings | gray bookmark (left side), or the mod list's *Configure* / *Config* button |
+
+Everything in the atlas can be done from the keyboard. After moving the map with the arrow keys or WASD, a crosshair marks the middle and `Enter` opens the menu for what's under it. Controller mods that map buttons to keys or a virtual mouse, such as Controlify, work with it.
 
 Hovering the map shows the biome and the block coordinates under the cursor.
 

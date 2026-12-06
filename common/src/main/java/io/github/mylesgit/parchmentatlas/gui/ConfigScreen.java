@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
+import io.github.mylesgit.parchmentatlas.data.MarkerShare;
 import io.github.mylesgit.parchmentatlas.data.Marker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -63,6 +64,8 @@ public class ConfigScreen extends Screen {
 	private boolean resetArmed;
 	/** Clear Trails asks for a second click too. */
 	private boolean clearTrailsArmed;
+	/** Where Export Markers wrote its file: clicking it again opens the folder. */
+	private java.nio.file.@Nullable Path exportedFolder;
 	private int panelX, panelY, panelW, panelH;
 
 	public ConfigScreen(@Nullable Screen parent) {
@@ -150,7 +153,7 @@ public class ConfigScreen extends Screen {
 		for (Tab tab : Tab.values()) {
 			int n = 0;
 			for (Setting s : settings) if (s.tab() == tab) n++;
-			if (tab == Tab.TRAILS) n++; // the Clear Trails button
+			if (tab == Tab.TRAILS || tab == Tab.MARKERS) n++; // the Clear Trails and Export Markers buttons
 			max = Math.max(max, n);
 		}
 		return max;
@@ -201,6 +204,7 @@ public class ConfigScreen extends Screen {
 		}
 		refreshRows();
 		if (currentTab == Tab.TRAILS) addClearTrails(x0, y);
+		if (currentTab == Tab.MARKERS) addExportMarkers(x0, y);
 
 		int bottomY = panelY + panelH - BookRenderer.PAGE_INSET_BOTTOM - 20;
 		int half = (PAGE_W - TAB_GAP) / 2;
@@ -241,6 +245,38 @@ public class ConfigScreen extends Screen {
 		clear.setTooltip(Tooltip.create(Component.translatable(inWorld
 			? "gui.parchment_atlas.settings.clear_trails.tooltip" : "gui.parchment_atlas.settings.clear_trails.no_world")));
 		addRenderableWidget(clear);
+	}
+
+	/**
+	 * Export Markers: writes this world's markers (not death markers) to a file in the exports folder, to send to a
+	 * friend, who drops it onto their atlas. A second click opens the folder.
+	 */
+	private void addExportMarkers(int x, int y) {
+		boolean inWorld = ParchmentAtlas.storage() != null && minecraft.level != null;
+		InkButton export = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.export_markers"), b -> {
+			if (exportedFolder != null) {
+				OpenInSystem.open(exportedFolder.toUri());
+				return;
+			}
+			AtlasStorage storage = ParchmentAtlas.storage();
+			if (storage == null) return;
+			java.nio.file.Path folder = io.github.mylesgit.parchmentatlas.Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID).resolve("exports");
+			String name = "markers_" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")) + ".json";
+			try {
+				java.nio.file.Files.createDirectories(folder);
+				java.nio.file.Files.writeString(folder.resolve(name),
+					new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(MarkerShare.toJson(storage.markersSnapshot())));
+				exportedFolder = folder;
+				b.setMessage(Component.translatable("gui.parchment_atlas.settings.export_markers_done", name));
+			} catch (java.io.IOException e) {
+				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't export markers", e);
+				b.setMessage(Component.translatable("gui.parchment_atlas.settings.export_markers_failed"));
+			}
+		}, false);
+		export.active = inWorld;
+		export.setTooltip(Tooltip.create(Component.translatable(inWorld
+			? "gui.parchment_atlas.settings.export_markers.tooltip" : "gui.parchment_atlas.settings.export_markers.no_world")));
+		addRenderableWidget(export);
 	}
 
 	/** Steps a setting forward (+1) or back (-1), then updates every row: one setting can switch others on or off. */
