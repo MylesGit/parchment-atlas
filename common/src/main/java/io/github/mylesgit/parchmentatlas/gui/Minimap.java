@@ -1,0 +1,266 @@
+package io.github.mylesgit.parchmentatlas.gui;
+
+import io.github.mylesgit.parchmentatlas.AtlasConfig;
+import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
+import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
+import io.github.mylesgit.parchmentatlas.data.Marker;
+import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
+import io.github.mylesgit.parchmentatlas.render.MapTileCache;
+import io.github.mylesgit.parchmentatlas.render.RegionPainter;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A small parchment map in a corner of the screen, drawn from the same region textures as the atlas (so it costs a
+ * few quads per frame and shares the atlas's cache). Square or round, north always up, your arrow in the middle.
+ * The loader registers {@link #extract} as a HUD layer.
+ */
+public final class Minimap {
+	private static final Identifier PLAYER = ParchmentAtlas.id("textures/gui/player.png");
+	private static final int EDGE = 4;
+	private static final int LABEL_H = 11;
+	/** Marker icons are drawn at this fraction of their texture size (times the Marker Size setting). */
+	private static final float MARKER_SCALE = 0.4F;
+	/** How far beyond the visible area map regions are painted ahead of time, in blocks. */
+	private static final int PREFETCH_BLOCKS = 48;
+
+	private Minimap() {
+	}
+
+	public static void extract(GuiGraphicsExtractor g, DeltaTracker delta) {
+		AtlasConfig config = AtlasConfig.get();
+		if (!config.minimap) return;
+		Minecraft minecraft = Minecraft.getInstance();
+		LocalPlayer player = minecraft.player;
+		// F1 hides the HUD; the game notes it on the frame's GUI state before the HUD layers draw.
+		if (player == null || minecraft.level == null || minecraft.gui.screen() != null
+			|| minecraft.gameRenderer.gameRenderState().guiRenderState.isHudHidden) return;
+		AtlasStorage storage = ParchmentAtlas.storage();
+		DimensionAtlas atlas = ParchmentAtlas.currentDimension();
+		if (storage == null || atlas == null) return;
+
+		int size = AtlasConfig.MINIMAP_SIZES[config.minimapSize];
+		int screenW = minecraft.getWindow().getGuiScaledWidth(), screenH = minecraft.getWindow().getGuiScaledHeight();
+		boolean left = config.minimapCorner == AtlasConfig.MinimapCorner.TOP_LEFT || config.minimapCorner == AtlasConfig.MinimapCorner.BOTTOM_LEFT;
+		boolean top = config.minimapCorner == AtlasConfig.MinimapCorner.TOP_LEFT || config.minimapCorner == AtlasConfig.MinimapCorner.TOP_RIGHT;
+		int labelH = config.minimapCoordinates ? LABEL_H : 0;
+		int x0 = left ? EDGE : screenW - EDGE - size;
+		int y0 = top ? EDGE : screenH - EDGE - size - labelH;
+		boolean round = config.minimapShape == AtlasConfig.MinimapShape.CIRCLE;
+
+		float partial = delta.getGameTimeDeltaPartialTick(false);
+		double px = Mth.lerp(partial, player.xo, player.getX());
+		double pz = Mth.lerp(partial, player.zo, player.getZ());
+		double blocksPerPixel = AtlasConfig.MINIMAP_ZOOMS[config.minimapZoom];
+		View view = new View(x0, y0, size, round, px, pz, blocksPerPixel);
+
+		drawPaper(g, view);
+		drawTiles(g, view, atlas);
+		drawMarkers(g, view, storage, ParchmentAtlas.dimensionId(minecraft.level));
+		drawPlayer(g, view, player.getYRot());
+		drawFrame(g, view);
+		if (config.minimapCoordinates) {
+			String text = Mth.floor(player.getX()) + ", " + Mth.floor(player.getY()) + ", " + Mth.floor(player.getZ());
+			int w = minecraft.font.width(text);
+			int lx = x0 + (size - w) / 2, ly = y0 + size + 2;
+			g.fill(lx - 3, ly - 1, lx + w + 3, ly + LABEL_H - 2, Theme.labelBacking());
+			g.text(minecraft.font, Component.literal(text), lx, ly, Theme.ink(), false);
+		}
+	}
+
+	/**
+	 * Where the minimap is and what it shows.
+	 *
+	 * @param blocksPerPixel world blocks per GUI pixel
+	 */
+	record View(int x0, int y0, int size, boolean round, double centerX, double centerZ, double blocksPerPixel) {
+		double cx() {
+			return x0 + size / 2.0;
+		}
+
+		double cy() {
+			return y0 + size / 2.0;
+		}
+
+		double radius() {
+			return size / 2.0;
+		}
+
+		double screenX(double worldX) {
+			return cx() + (worldX - centerX) / blocksPerPixel;
+		}
+
+		double screenY(double worldZ) {
+			return cy() + (worldZ - centerZ) / blocksPerPixel;
+		}
+
+		/** Whether a point is inside the map, at least {@code inset} pixels from its edge. */
+		boolean contains(double sx, double sy, double inset) {
+			if (round) return Math.hypot(sx - cx(), sy - cy()) <= radius() - inset;
+			return sx >= x0 + inset && sx <= x0 + size - inset && sy >= y0 + inset && sy <= y0 + size - inset;
+		}
+
+		/**
+		 * The left and right edge (whole GUI pixels, right exclusive) of a circle of this radius round the map's
+		 * middle on one screen row, or null if the row misses it. The paper, the map art and the ring all cut the
+		 * circle from this, on fixed screen rows, so the edge stays put while the map scrolls under it.
+		 */
+		int @Nullable [] chord(double r, int screenRow) {
+			double dy = screenRow + 0.5 - cy();
+			if (Math.abs(dy) >= r) return null;
+			double hw = Math.sqrt(r * r - dy * dy);
+			int left = (int) Math.round(cx() - hw), right = (int) Math.round(cx() + hw);
+			return right > left ? new int[] {left, right} : null;
+		}
+	}
+
+	private static void drawPaper(GuiGraphicsExtractor g, View v) {
+		int paper = Theme.panel() | 0xFF000000;
+		if (!v.round()) {
+			g.fill(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size(), paper);
+			return;
+		}
+		for (int y = v.y0(); y < v.y0() + v.size(); y++) {
+			int[] c = v.chord(v.radius(), y);
+			if (c != null) g.fill(c[0], y, c[1], y + 1, paper);
+		}
+	}
+
+	/**
+	 * The map art from the atlas's region cache. A square map draws one quad per region (a 96-pixel map shows two
+	 * to four) clipped to its box. A round one cuts each region into screen rows that end exactly where the paper
+	 * and ring do, with no scissor, so its edge stays put however the map moves.
+	 */
+	private static void drawTiles(GuiGraphicsExtractor g, View v, DimensionAtlas atlas) {
+		MapTileCache cache = ParchmentAtlas.mapCache(atlas);
+		cache.beginFrame();
+		int step = Math.max(1, (int) v.blocksPerPixel());
+		float pixelsPerTexel = (float) (step / v.blocksPerPixel());
+		int regionBlocks = RegionPainter.REGION_TILES * step * 16;
+		double reach = v.radius() * v.blocksPerPixel();
+		int minRX = Math.floorDiv(Mth.floor(v.centerX() - reach), regionBlocks), maxRX = Math.floorDiv(Mth.floor(v.centerX() + reach), regionBlocks);
+		int minRZ = Math.floorDiv(Mth.floor(v.centerZ() - reach), regionBlocks), maxRZ = Math.floorDiv(Mth.floor(v.centerZ() + reach), regionBlocks);
+		// The first region starts on a whole screen pixel, so the art doesn't shimmer as it scrolls by fractions,
+		// and the rest follow at whole-pixel steps from it, so neighbors meet without a hairline gap between them.
+		double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
+		// A round map cuts the art into whole GUI-pixel rows and columns, so there the regions start on whole GUI
+		// pixels: a region border that fell inside a row would make that row show part of the wrong image.
+		double snap = v.round() ? 1 : guiScale;
+		float originX = (float) (Math.round(v.screenX((double) minRX * regionBlocks) * snap) / snap);
+		float originY = (float) (Math.round(v.screenY((double) minRZ * regionBlocks) * snap) / snap);
+		int regionPixels = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
+		// Regions just outside the view are asked for too, so they are painted before you walk them into view.
+		// Otherwise a region coming in where the circle touches its edge shows as bare paper for a frame or two.
+		double ahead = reach + PREFETCH_BLOCKS;
+		for (int rz = Math.floorDiv(Mth.floor(v.centerZ() - ahead), regionBlocks); rz <= Math.floorDiv(Mth.floor(v.centerZ() + ahead), regionBlocks); rz++) {
+			for (int rx = Math.floorDiv(Mth.floor(v.centerX() - ahead), regionBlocks); rx <= Math.floorDiv(Mth.floor(v.centerX() + ahead), regionBlocks); rx++) {
+				if (rx < minRX || rx > maxRX || rz < minRZ || rz > maxRZ) cache.get(step, rx, rz);
+			}
+		}
+		List<Identifier> textures = new ArrayList<>();
+		List<float[]> origins = new ArrayList<>();
+		for (int rz = minRZ; rz <= maxRZ; rz++) {
+			for (int rx = minRX; rx <= maxRX; rx++) {
+				Identifier texture = cache.get(step, rx, rz);
+				if (texture == null) continue;
+				textures.add(texture);
+				origins.add(new float[] {originX + (rx - minRX) * regionPixels, originY + (rz - minRZ) * regionPixels});
+			}
+		}
+		if (textures.isEmpty()) return;
+		if (!v.round()) {
+			g.enableScissor(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size());
+			drawRegions(g, textures, origins, pixelsPerTexel);
+			g.disableScissor();
+			return;
+		}
+		// Round: each region is cut into one quad per screen row, as wide as the circle is on that row (the same
+		// rounding the paper and ring use). Everything is in whole GUI pixels, so each row shows exactly one row of
+		// the image. Passing the texture size times the zoom makes one GUI pixel cover the right amount of image
+		// without scaling the pose.
+		int span = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
+		for (int i = 0; i < textures.size(); i++) {
+			float left = origins.get(i)[0], top = origins.get(i)[1];
+			int rowFrom = Math.max(v.y0(), Math.round(top)), rowTo = Math.min(v.y0() + v.size(), Math.round(top + span));
+			int colFrom = Math.round(left), colTo = Math.round(left + span);
+			for (int y = rowFrom; y < rowTo; y++) {
+				int[] c = v.chord(v.radius(), y);
+				if (c == null) continue;
+				int xa = Math.max(c[0], colFrom), xb = Math.min(c[1], colTo);
+				if (xb <= xa) continue;
+				float u = Mth.clamp(xa - left, 0, span - (xb - xa));
+				float tv = Mth.clamp(y - top, 0, span - 1);
+				g.blit(RenderPipelines.GUI_TEXTURED, textures.get(i), xa, y, u, tv, xb - xa, 1, span, span);
+			}
+		}
+	}
+
+	private static void drawRegions(GuiGraphicsExtractor g, List<Identifier> textures, List<float[]> origins, float pixelsPerTexel) {
+		int size = RegionPainter.REGION_PX;
+		for (int i = 0; i < textures.size(); i++) {
+			g.pose().pushMatrix();
+			g.pose().translate(origins.get(i)[0], origins.get(i)[1]);
+			g.pose().scale(pixelsPerTexel, pixelsPerTexel);
+			g.blit(RenderPipelines.GUI_TEXTURED, textures.get(i), 0, 0, 0.0F, 0.0F, size, size, size, size);
+			g.pose().popMatrix();
+		}
+	}
+
+	private static void drawMarkers(GuiGraphicsExtractor g, View v, AtlasStorage storage, Identifier dimension) {
+		for (Marker m : storage.getMarkers(dimension)) {
+			double sx = v.screenX(m.x() + 0.5), sy = v.screenY(m.z() + 0.5);
+			if (!v.contains(sx, sy, 4)) continue;
+			MarkerTextures.get(m.icon()).draw(g, (float) sx, (float) sy, MARKER_SCALE * AtlasConfig.get().markerSize.factor, m.colored(), 1.0F);
+		}
+	}
+
+	private static void drawPlayer(GuiGraphicsExtractor g, View v, float yaw) {
+		g.pose().pushMatrix();
+		g.pose().translate((float) v.cx(), (float) v.cy());
+		g.pose().rotate((float) Math.toRadians(180 + yaw));
+		g.pose().translate(-3.5F, -4.0F);
+		g.blit(RenderPipelines.GUI_TEXTURED, PLAYER, 0, 0, 0.0F, 0.0F, 7, 8, 7, 8);
+		g.pose().popMatrix();
+	}
+
+	/** A one-pixel border (a ring on a round map) and a small N at the top. */
+	private static void drawFrame(GuiGraphicsExtractor g, View v) {
+		int border = Theme.panelBorder();
+		if (!v.round()) {
+			int x0 = v.x0(), y0 = v.y0(), x1 = x0 + v.size(), y1 = y0 + v.size();
+			g.fill(x0 - 1, y0 - 1, x1 + 1, y0, border);
+			g.fill(x0 - 1, y1, x1 + 1, y1 + 1, border);
+			g.fill(x0 - 1, y0, x0, y1, border);
+			g.fill(x1, y0, x1 + 1, y1, border);
+		} else {
+			// The ring is the circle one pixel bigger than the map, minus the map's own rows (same rounding).
+			for (int y = v.y0() - 1; y <= v.y0() + v.size(); y++) {
+				int[] outer = v.chord(v.radius() + 1, y);
+				if (outer == null) continue;
+				int[] inner = y >= v.y0() && y < v.y0() + v.size() ? v.chord(v.radius(), y) : null;
+				if (inner == null) {
+					g.fill(outer[0], y, outer[1], y + 1, border);
+					continue;
+				}
+				g.fill(Math.min(outer[0], inner[0] - 1), y, inner[0], y + 1, border);
+				g.fill(inner[1], y, Math.max(outer[1], inner[1] + 1), y + 1, border);
+			}
+		}
+		Minecraft minecraft = Minecraft.getInstance();
+		int nx = (int) Math.round(v.cx()) - minecraft.font.width("N") / 2;
+		int ny = v.y0() + 2;
+		g.fill(nx - 2, ny - 1, nx + minecraft.font.width("N") + 2, ny + 9, Theme.labelBacking());
+		g.text(minecraft.font, Component.literal("N"), nx, ny, Theme.ink(), false);
+	}
+}
