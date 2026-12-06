@@ -253,7 +253,7 @@ public final class AtlasStorage {
 					}
 					Marker.Task task = o.has("task") ? Marker.Task.byId(o.get("task").getAsString()) : Marker.Task.NONE;
 					list.add(new Marker(o.get("x").getAsInt(), o.get("z").getAsInt(), icon, label,
-						o.has("color") ? o.get("color").getAsInt() : Marker.COLORS[0], death, task, id));
+						o.has("colored") && o.get("colored").getAsBoolean(), death, task, id));
 				}
 			}
 		} catch (Exception e) {
@@ -391,7 +391,7 @@ public final class AtlasStorage {
 				o.addProperty("z", m.z());
 				o.addProperty("icon", m.icon().toString());
 				o.addProperty("label", m.label());
-				o.addProperty("color", m.color());
+				if (m.colored()) o.addProperty("colored", true);
 				if (m.death()) o.addProperty("death", true);
 				if (m.isTodo()) o.addProperty("task", m.task().id());
 				o.addProperty("id", m.id().toString());

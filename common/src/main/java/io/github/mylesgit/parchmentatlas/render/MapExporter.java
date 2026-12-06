@@ -94,7 +94,7 @@ public final class MapExporter {
 		for (Marker m : markerCopy) {
 			MarkerTexture t = MarkerTextures.get(m.icon());
 			images.computeIfAbsent(t.texture(), MapExporter::readImage);
-			if (t.accent() != null) images.computeIfAbsent(t.accent(), MapExporter::readImage);
+			if (m.colored() && t.hasColored()) images.computeIfAbsent(t.colored(), MapExporter::readImage);
 		}
 		BufferedImage parchment = readImage(BookRenderer.BOOK_R);
 		BufferedImage playerIcon = readImage(PLAYER);
@@ -138,11 +138,11 @@ public final class MapExporter {
 				// Markers and the player, in world -> image coordinates.
 				for (Marker m : markerCopy) {
 					MarkerTexture t = markerTextures.get(m.icon());
-					BufferedImage img = images.get(t.texture());
+					BufferedImage img = images.get(m.colored() && t.hasColored() ? t.colored() : t.texture());
 					if (img == null) continue;
 					double x = ((m.x() + 0.5) - originChunkX * 16.0) * pixelsPerBlock - cropX;
 					double y = ((m.z() + 0.5) - originChunkZ * 16.0) * pixelsPerBlock - cropZ;
-					drawMarker(g, dark ? convert(img, false) : img, t.accent() == null ? null : images.get(t.accent()), t, m.color(), x, y);
+					drawMarker(g, dark ? convert(img, false) : img, t, x, y);
 				}
 				if (playerHere && playerIcon != null) {
 					double x = (playerX - originChunkX * 16.0) * pixelsPerBlock - cropX;
@@ -190,14 +190,11 @@ public final class MapExporter {
 		g.drawRect(2, 2, width - 5, height - 5);
 	}
 
-	private static void drawMarker(Graphics2D g, BufferedImage img, @Nullable BufferedImage accent, MarkerTexture t, int color, double x, double y) {
+	private static void drawMarker(Graphics2D g, BufferedImage img, MarkerTexture t, double x, double y) {
 		AffineTransform saved = g.getTransform();
 		g.translate(x, y);
 		g.scale(MARKER_SCALE, MARKER_SCALE);
 		g.drawImage(img, t.offsetX(), t.offsetY(), t.offsetX() + t.width(), t.offsetY() + t.height(), 0, 0, t.width(), t.height(), null);
-		if (accent != null) {
-			g.drawImage(tint(accent, color), t.offsetX(), t.offsetY(), t.offsetX() + t.width(), t.offsetY() + t.height(), 0, 0, t.width(), t.height(), null);
-		}
 		g.setTransform(saved);
 	}
 
@@ -208,19 +205,6 @@ public final class MapExporter {
 		for (int i = 0; i < pixels.length; i++) pixels[i] = paper ? Theme.paper(pixels[i]) : Theme.ink(pixels[i]);
 		BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
 		out.setRGB(0, 0, w, h, pixels, 0, w);
-		return out;
-	}
-
-	private static BufferedImage tint(BufferedImage src, int rgb) {
-		BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB);
-		int tr = (rgb >> 16) & 0xFF, tg = (rgb >> 8) & 0xFF, tb = rgb & 0xFF;
-		for (int y = 0; y < src.getHeight(); y++) {
-			for (int x = 0; x < src.getWidth(); x++) {
-				int p = src.getRGB(x, y);
-				int r = ((p >> 16) & 0xFF) * tr / 255, gr = ((p >> 8) & 0xFF) * tg / 255, b = (p & 0xFF) * tb / 255;
-				out.setRGB(x, y, (p & 0xFF000000) | (r << 16) | (gr << 8) | b);
-			}
-		}
 		return out;
 	}
 

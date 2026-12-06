@@ -14,9 +14,10 @@ import org.jspecify.annotations.Nullable;
  *
  * @param id            key, e.g. {@code parchment_atlas:structure/plains_village}
  * @param offsetX       where the image's left edge sits relative to the marker position, in texture pixels
+ * @param colored       the icon's colored version ({@code <path>_colored.png}, same size), if it has one
  * @param fullWidth     width of the whole texture file including mip levels
  */
-public record MarkerTexture(Identifier id, Identifier texture, @Nullable Identifier accent, int width, int height,
+public record MarkerTexture(Identifier id, Identifier texture, @Nullable Identifier colored, int width, int height,
                             int fullWidth, int offsetX, int offsetY) {
 	public Component displayName() {
 		return Component.translatable("marker." + id.getNamespace() + "." + id.getPath().replace('/', '.'));
@@ -26,20 +27,19 @@ public record MarkerTexture(Identifier id, Identifier texture, @Nullable Identif
 		return id.getPath().startsWith("structure/");
 	}
 
-	/** Draws the icon centered-ish on (x, y) at the given scale, with the accent layer tinted. */
-	public void draw(GuiGraphicsExtractor g, float x, float y, float scale, int accentRgb, float brightness) {
+	public boolean hasColored() {
+		return colored != null;
+	}
+
+	/** Draws the icon centered-ish on (x, y) at the given scale: its colored version if asked for and it has one. */
+	public void draw(GuiGraphicsExtractor g, float x, float y, float scale, boolean useColored, float brightness) {
 		g.pose().pushMatrix();
 		g.pose().translate(x, y);
 		g.pose().scale(scale, scale);
 		int shade = (int) (brightness * 255);
 		int main = ARGB.color(255, shade, shade, shade);
-		g.blit(RenderPipelines.GUI_TEXTURED, Theme.texture(texture, Theme.Kind.INK), offsetX, offsetY, 0.0F, 0.0F, width, height, fullWidth, height, main);
-		if (accent != null) {
-			int r = (int) (((accentRgb >> 16) & 0xFF) * brightness);
-			int gr = (int) (((accentRgb >> 8) & 0xFF) * brightness);
-			int b = (int) ((accentRgb & 0xFF) * brightness);
-			g.blit(RenderPipelines.GUI_TEXTURED, accent, offsetX, offsetY, 0.0F, 0.0F, width, height, fullWidth, height, ARGB.color(255, r, gr, b));
-		}
+		Identifier image = useColored && colored != null ? colored : texture;
+		g.blit(RenderPipelines.GUI_TEXTURED, Theme.texture(image, Theme.Kind.INK), offsetX, offsetY, 0.0F, 0.0F, width, height, fullWidth, height, main);
 		g.pose().popMatrix();
 	}
 }

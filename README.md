@@ -15,8 +15,8 @@ servers. Nothing is installed or sent server-side.
 - **A map that draws itself as you explore.** Every chunk you load is added to the atlas as hand-drawn tiles:
   forests, mountains, coastlines, deserts, End islands and more.
 - **Your markers, not a structure finder.** The atlas never reveals villages or temples for you. Mark them
-  yourself with 27 structure icons (every village type, mansions, monuments, strongholds, ancient cities, trial
-  chambers...) and 12 general symbols, each with a color and a label.
+  yourself with 24 structure icons (every village type, mansions, monuments, strongholds, ancient cities,
+  End cities...) and 28 general symbols, each with a label. Many icons also come in a colored version.
 - **Biome colors.** Turn on *Map Colors: Biomes* to wash each biome in the color of its real ground, measured
   from the blocks you've seen there: green forests, sandy deserts, blue seas, terracotta badlands. Colors follow
   your resource packs, and *Biome Blend* fades neighboring biomes into each other.
@@ -60,7 +60,7 @@ servers. Nothing is installed or sent server-side.
 | Copy coordinates | middle-click the map (or a marker) |
 | Add a marker | red bookmark, then click the map |
 | Mark where you're standing | `N`, or shift-click the red bookmark |
-| Edit a marker | click it; in the editor, `↑` `↓` pick the icon and `Shift+↑` `↓` the color |
+| Edit a marker | click it; in the editor, your recent icons are one click away, the colors are a row of swatches, and `↑` `↓` pick the icon and `Shift+↑` `↓` the color |
 | Move a marker | drag it |
 | More marker actions | right-click it, on the map or in the list: Go to, Edit, To-do, Copy coordinates, Delete (`↑` `↓` and `Enter` work in the menu too) |
 | Delete markers | orange bookmark, then click markers; right-click or `Esc` to stop |
