@@ -10,6 +10,13 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - 16 new symbol icons: Flag, Anchor, Key, Campfire, Potion, House, Tent, Farm, Ore, Tree, Fish, Cave, Signpost, Boat, Question Mark and Heart.
 - Marker colors are replaced by a colored version of the icon. Many icons now come in two styles, the default ink drawing and a colored one in Minecraft's own colors (an oak boat, a diamond, an iron sword, a purpur End city...), and the editor has a Colored checkbox for them. Existing markers show the default style.
 - The Ancient City icon is redrawn as the city's horned portal frame. The Trail Ruins, Trial Chambers and Dungeon icons are gone; markers that used them show the default icon.
+- Right-click an empty spot on the map for *Add marker here*, *Measure from here* and *Copy coordinates*, or double-click the map to add a marker. New worlds show a hint about it until you've used it.
+- Fewer bookmarks: Add, Delete, Undo and Redo are gone, since the right-click menus, the marker editor and `Ctrl+Z` / `Ctrl+Y` do the same. Seven are left: center, hide markers and portals on the right; list, ruler, export and settings on the left.
+- Notices, mode hints and export results show in a parchment strip at the bottom of the map instead of above the book. Notices you can click (undo, open the export folder) highlight on hover.
+- The list's search box is drawn in ink on parchment, like the marker editor's name field.
+- With the list open, going to a marker, a biome, typed coordinates or your own position centers it on the part of the map you can see, not behind the list's edge.
+- Hover your arrow for your coordinates and which way you're facing. When you're off the map, the arrow waits faded at the edge.
+- The zoom level (×1, ×2, ×1/4...) shows next to the zoom buttons.
 
 ## 1.2.0
 

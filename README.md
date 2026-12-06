@@ -53,26 +53,26 @@ servers. Nothing is installed or sent server-side.
 | Open / close | `M` (rebindable under Controls → Miscellaneous), or `Esc` to close |
 | See every shortcut | `?`, or *? Shortcuts* under the book |
 | Pan | drag with the left mouse button, or arrow keys / WASD |
-| Zoom | scroll wheel (zooms around the cursor), `+` / `-`, or the + and − buttons on the map |
-| Back to your position | `Space`, or the gray bookmark (also switches back to your dimension's map) |
+| Zoom | scroll wheel (zooms around the cursor), `+` / `-`, or the + and − buttons on the map (the zoom level shows next to them) |
+| Back to your position | `Space`, or the gray bookmark (also switches back to your dimension's map); hover your arrow for your coordinates |
 | Switch dimension | the tabs below the book, or `[` and `]` |
 | Go to coordinates | type them in the list's search box (`120 -45` or `120 64 -45`) and press `Enter` |
 | Copy coordinates | middle-click the map (or a marker) |
-| Add a marker | red bookmark, then click the map |
-| Mark where you're standing | `N`, or shift-click the red bookmark |
-| Edit a marker | click it; in the editor, your recent icons are one click away, the colors are a row of swatches, and `↑` `↓` pick the icon and `Shift+↑` `↓` the color |
+| Add a marker | right-click the map and pick *Add marker here*, or double-click the map |
+| Mark where you're standing | `N` |
+| Edit a marker | click it; in the editor, `↑` `↓` pick the icon and `Shift+↑` `↓` toggle *Colored* |
 | Move a marker | drag it |
 | More marker actions | right-click it, on the map or in the list: Go to, Edit, To-do, Copy coordinates, Delete (`↑` `↓` and `Enter` work in the menu too) |
-| Delete markers | orange bookmark, then click markers; right-click or `Esc` to stop |
-| Undo / redo marker changes | the cyan bookmarks (left side), `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z`; after a delete you can also click the message above the book |
+| Delete a marker | right-click it and pick *Delete*, or *Delete* in its editor |
+| Undo / redo marker changes | `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z`; after adding, editing or deleting a marker you can also click the notice at the bottom of the map |
 | Hide / show markers (and trails) | `H`, or the yellow bookmark |
 | Check off a to-do | shift-click it on the map or in the list |
 | Overlapping markers | shown as one icon with a count; hover to see them, click to zoom in |
 | Portal planning overlay | `P`, or the purple bookmark (Overworld and Nether only) |
 | Marker list | `L`, or the blue bookmark (left side); searches also find other dimensions' markers |
 | Search from the keyboard | `Ctrl+F`; then `↑` `↓` pick a row, `Enter` goes there, `Shift+Enter` opens its actions, `Tab` switches list tabs, `Esc` leaves the search |
-| Ruler | `R`, or the brown bookmark (left side), then drag on the map; right-click or `Esc` to stop |
-| Export as PNG | `E`, or the green bookmark (left side); click the message above the book to open the folder |
+| Ruler | `R`, or the brown bookmark (left side), then drag on the map; or right-click the map and pick *Measure from here*; right-click or `Esc` to stop |
+| Export as PNG | `E`, or the green bookmark (left side); click the notice at the bottom of the map to open the folder |
 | Settings | gray bookmark (left side), or the mod list's *Configure* / *Config* button |
 
 Hovering the map shows the biome and the block coordinates under the cursor.
