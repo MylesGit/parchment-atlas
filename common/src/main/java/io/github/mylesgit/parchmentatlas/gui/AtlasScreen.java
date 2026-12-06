@@ -171,8 +171,9 @@ public class AtlasScreen extends Screen {
 	private int[] noticeBox = new int[4];
 	private @Nullable Component noticeShown;
 	/** A short notice after an add, edit, delete, undo or redo; some can be clicked to undo them. */
-	private static final long UNDO_NOTICE_MILLIS = 8000;
-	private boolean undoNoticeClickable;
+	private static final long UNDO_NOTICE_MILLIS = 8000, DEATH_NOTICE_MILLIS = 15_000;
+	/** What clicking the notice does (undo, or go to a death), or null when it can't be clicked. */
+	private @Nullable Runnable noticeClick;
 	/** A marker pressed in normal mode: a click opens its editor on release, a drag moves it. */
 	private @Nullable Marker pressedMarker;
 	private double pressX, pressY;
@@ -218,6 +219,14 @@ public class AtlasScreen extends Screen {
 		searchBox.setResponder(text -> listScroll = 0);
 		searchBox.visible = listOpen;
 		addRenderableWidget(searchBox);
+
+		// Died since the atlas was last open: say where the skull went, and take you there on a click.
+		ParchmentAtlas.DeathNotice death = ParchmentAtlas.takeDeathNotice();
+		if (death != null) {
+			Marker skull = death.marker();
+			notice(Component.translatable("gui.parchment_atlas.death_notice", skull.x(), skull.z()),
+				() -> goToMarker(skull, death.dimension()), DEATH_NOTICE_MILLIS);
+		}
 	}
 
 	/** Where the book goes on a screen of the given GUI size, and its size in book pixels. */
@@ -259,10 +268,15 @@ public class AtlasScreen extends Screen {
 		notice(Component.translatable(noticeKey, describe(change)), false, 3000);
 	}
 
-	/** A short message above the book; a delete's can be clicked to undo it. */
+	/** A short message in the notice strip; an add, edit or delete notice can be clicked to undo it. */
 	private void notice(Component message, boolean clickToUndo, long millis) {
+		Runnable click = clickToUndo ? this::undo : null;
+		notice(message, click, millis);
+	}
+
+	private void notice(Component message, @Nullable Runnable onClick, long millis) {
 		undoMessage = message;
-		undoNoticeClickable = clickToUndo;
+		noticeClick = onClick;
 		undoNoticeUntil = System.currentTimeMillis() + millis;
 	}
 
@@ -1056,6 +1070,11 @@ public class AtlasScreen extends Screen {
 		if (label != null) lines.add(label.getVisualOrderText());
 		lines.add(icon.displayName().copy().withColor(0xAAAAAA).getVisualOrderText());
 		lines.add(Component.translatable("gui.parchment_atlas.marker.at", marker.x(), marker.z()).withColor(0x999999).getVisualOrderText());
+		LocalPlayer player = minecraft.player;
+		if (player != null && viewingOwnDimension()) {
+			long away = Math.round(Math.hypot(marker.x() + 0.5 - player.getX(), marker.z() + 0.5 - player.getZ()));
+			lines.add(Component.translatable("gui.parchment_atlas.marker.away", formatBlocks(away)).withColor(0x999999).getVisualOrderText());
+		}
 		if (marker.isTodo()) {
 			lines.add(Component.translatable(marker.task() == Marker.Task.OPEN ? "gui.parchment_atlas.marker.task_open_hint" : "gui.parchment_atlas.marker.task_done_hint")
 				.withColor(0x999999).getVisualOrderText());
@@ -1130,7 +1149,7 @@ public class AtlasScreen extends Screen {
 		int y = MAP_Y + mapH - 8 - h;
 		int gapLeft = AtlasConfig.get().showScaleBar ? scaleBarRight() + 4 : left;
 		if (x < gapLeft || x + w > zoomLabelLeft() - 4) y = zoomButtonY() - 6 - h;
-		boolean clickable = message == exportMessage && exportFolder != null || message == undoMessage && undoNoticeClickable;
+		boolean clickable = message == exportMessage && exportFolder != null || message == undoMessage && noticeClick != null;
 		boolean hovered = clickable && bx >= x && bx < x + w && by >= y && by < y + h;
 		g.fill(x - 1, y - 1, x + w + 1, y + h + 1, Theme.panelBorder());
 		g.fill(x, y, x + w, y + h, Theme.panel());
@@ -2226,9 +2245,10 @@ public class AtlasScreen extends Screen {
 				OpenInSystem.open(exportFolder.toUri());
 				return true;
 			}
-			if (noticeShown == undoMessage && undoNoticeClickable) {
-				undo();
+			Runnable click = noticeClick;
+			if (noticeShown == undoMessage && click != null) {
 				undoNoticeUntil = 0;
+				click.run();
 				return true;
 			}
 		}

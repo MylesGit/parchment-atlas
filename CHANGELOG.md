@@ -21,6 +21,9 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The list's scrollbar can be dragged, or clicked to jump.
 - The shortcut list (`?`) is grouped into Map, Markers and Marker list.
 - The empty To-do tab and the empty marker list say how to add one.
+- Hovering a marker on the map also shows how far away it is.
+- After you die, the next time you open the atlas a notice says where the skull was placed; click it to go there.
+- New *Clear Trails* button on the Trails tab (asks for a second click first).
 
 ## 1.2.0
 

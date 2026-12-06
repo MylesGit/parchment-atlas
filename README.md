@@ -96,6 +96,7 @@ Settings are on four tabs, with *Reset to Defaults* at the bottom (it asks for a
 | Trails | Trails | Off, This Session, Last 3 Sessions |
 | Trails | Trail Color | Ink (follows the theme), Red, Orange, Yellow, Green, Light Blue, Blue, Purple, White, Gray, Brown |
 | Trails | Trail Length | Short (500 blocks), Medium (2,000), Long (8,000), Unlimited |
+| Trails | Clear Trails | erases this world's trails (asks for a second click first) |
 
 Settings are stored in `config/parchment_atlas.json`.
 
