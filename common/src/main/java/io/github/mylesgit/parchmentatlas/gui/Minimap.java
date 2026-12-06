@@ -32,6 +32,8 @@ public final class Minimap {
 	private static final int LABEL_H = 11;
 	/** Marker icons are drawn at this fraction of their texture size (times the Marker Size setting). */
 	private static final float MARKER_SCALE = 0.4F;
+	/** How far beyond the visible area map regions are painted ahead of time, in blocks. */
+	private static final int PREFETCH_BLOCKS = 48;
 
 	private Minimap() {
 	}
@@ -156,6 +158,14 @@ public final class Minimap {
 		float originX = (float) (Math.round(v.screenX((double) minRX * regionBlocks) * guiScale) / guiScale);
 		float originY = (float) (Math.round(v.screenY((double) minRZ * regionBlocks) * guiScale) / guiScale);
 		int regionPixels = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
+		// Regions just outside the view are asked for too, so they are painted before you walk them into view.
+		// Otherwise a region coming in where the circle touches its edge shows as bare paper for a frame or two.
+		double ahead = reach + PREFETCH_BLOCKS;
+		for (int rz = Math.floorDiv(Mth.floor(v.centerZ() - ahead), regionBlocks); rz <= Math.floorDiv(Mth.floor(v.centerZ() + ahead), regionBlocks); rz++) {
+			for (int rx = Math.floorDiv(Mth.floor(v.centerX() - ahead), regionBlocks); rx <= Math.floorDiv(Mth.floor(v.centerX() + ahead), regionBlocks); rx++) {
+				if (rx < minRX || rx > maxRX || rz < minRZ || rz > maxRZ) cache.get(step, rx, rz);
+			}
+		}
 		List<Identifier> textures = new ArrayList<>();
 		List<float[]> origins = new ArrayList<>();
 		for (int rz = minRZ; rz <= maxRZ; rz++) {
