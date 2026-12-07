@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+## 1.3.1
+
 - The mod has its own icon in the mod list: a pixel-art atlas open to a hand-drawn map.
 
 ## 1.3.0
