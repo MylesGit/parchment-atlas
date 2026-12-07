@@ -7,9 +7,7 @@ Parchment Atlas is **client-side only**: install it on your own game and it work
 servers. Nothing is installed or sent server-side.
 
 > Parchment Atlas is an independent mod built on Antique Atlas's art and code (both openly licensed). It is not
-> made by the Antique Atlas team. The two can be installed together, but both open with **M** by default, so
-> rebind one of them under Controls.
-
+> made by the Antique Atlas team.
 ## Features
 
 - **A map that draws itself as you explore.** Every chunk you load is added to the atlas as hand-drawn tiles:
