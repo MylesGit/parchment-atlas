@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- The mod has its own icon in the mod list: a pixel-art atlas open to a hand-drawn map.
+
 ## 1.3.0
 
 - A new, compact marker editor. It opens as a small card beside the marker's spot, so the map stays in view: the chosen icon and its name on top, Symbols and Structures tabs, the icon grid, then To-do and Done (and Delete when editing). Esc cancels, double-clicking an icon saves, and a new marker starts on the icon you used last. Adding or saving a marker shows a notice you can click to undo. The editor is drawn in ink on parchment to match the atlas.
