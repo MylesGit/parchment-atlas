@@ -157,8 +157,8 @@ public final class Minimap {
 
 	/**
 	 * The map art from the atlas's region cache. A square map draws one quad per region (a 96-pixel map shows two
-	 * to four) clipped to its box. A round one cuts each region into screen rows that end exactly where the paper
-	 * and ring do, with no scissor, so its edge stays put however the map moves.
+	 * to four) clipped to its box. A round one draws the same, clipped to the circle in bands of rows that end
+	 * exactly where the paper and ring do, so its edge stays put while the art scrolls smoothly.
 	 */
 	private static void drawTiles(GuiGraphicsExtractor g, View v, DimensionAtlas atlas) {
 		MapTileCache cache = ParchmentAtlas.mapCache(atlas);
@@ -172,9 +172,7 @@ public final class Minimap {
 		// The first region starts on a whole screen pixel, so the art doesn't shimmer as it scrolls by fractions,
 		// and the rest follow at whole-pixel steps from it, so neighbors meet without a hairline gap between them.
 		double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
-		// A round map cuts the art into whole GUI-pixel rows and columns, so there the regions start on whole GUI
-		// pixels: a region border that fell inside a row would make that row show part of the wrong image.
-		double snap = v.round() ? 1 : guiScale;
+		double snap = guiScale;
 		float originX = (float) (Math.round(v.screenX((double) minRX * regionBlocks) * snap) / snap);
 		float originY = (float) (Math.round(v.screenY((double) minRZ * regionBlocks) * snap) / snap);
 		int regionPixels = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
@@ -203,24 +201,22 @@ public final class Minimap {
 			g.disableScissor();
 			return;
 		}
-		// Round: each region is cut into one quad per screen row, as wide as the circle is on that row (the same
-		// rounding the paper and ring use). Everything is in whole GUI pixels, so each row shows exactly one row of
-		// the image. Passing the texture size times the zoom makes one GUI pixel cover the right amount of image
-		// without scaling the pose.
-		int span = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
-		for (int i = 0; i < textures.size(); i++) {
-			float left = origins.get(i)[0], top = origins.get(i)[1];
-			int rowFrom = Math.max(v.y0(), Math.round(top)), rowTo = Math.min(v.y0() + v.size(), Math.round(top + span));
-			int colFrom = Math.round(left), colTo = Math.round(left + span);
-			for (int y = rowFrom; y < rowTo; y++) {
-				int[] c = v.chord(v.radius(), y);
-				if (c == null) continue;
-				int xa = Math.max(c[0], colFrom), xb = Math.min(c[1], colTo);
-				if (xb <= xa) continue;
-				float u = Mth.clamp(xa - left, 0, span - (xb - xa));
-				float tv = Mth.clamp(y - top, 0, span - 1);
-				g.blit(RenderPipelines.GUI_TEXTURED, textures.get(i), xa, y, u, tv, xb - xa, 1, span, span);
+		// Round: the same smoothly placed regions, clipped to the circle one band of rows at a time. The circle's
+		// edge is fixed whole GUI pixels (the same chords the paper and ring use), so it stays put while the art
+		// slides under it by fractions of a pixel, as smoothly as the markers on top. Rows with the same chord share
+		// one clip, so a 96-pixel map needs a few dozen bands, not one per row.
+		int bandFrom = v.y0();
+		int @Nullable [] bandChord = v.chord(v.radius(), bandFrom);
+		for (int y = v.y0() + 1; y <= v.y0() + v.size(); y++) {
+			int @Nullable [] c = y < v.y0() + v.size() ? v.chord(v.radius(), y) : null;
+			if (y < v.y0() + v.size() && java.util.Arrays.equals(c, bandChord)) continue;
+			if (bandChord != null) {
+				g.enableScissor(bandChord[0], bandFrom, bandChord[1], y);
+				drawRegions(g, textures, origins, pixelsPerTexel);
+				g.disableScissor();
 			}
+			bandFrom = y;
+			bandChord = c;
 		}
 	}
 
@@ -256,17 +252,14 @@ public final class Minimap {
 			MarkerTextures.get(m.icon()).draw(g, (float) sx, (float) sy, scale, m.colored(), 1.0F);
 		}
 		far.sort(Comparator.comparingDouble(m -> Math.hypot(m.x() + 0.5 - v.centerX(), m.z() + 0.5 - v.centerZ())));
-		int halo = Theme.halo() & 0xFFFFFF | 0xE0 << 24, ink = Theme.ink();
+		int halo = Theme.halo(), ink = Theme.ink();
 		for (int i = 0; i < Math.min(RIM_MARKERS, far.size()); i++) {
 			Marker m = far.get(i);
 			double dx = v.screenX(m.x() + 0.5) - v.cx(), dy = v.screenY(m.z() + 0.5) - v.cy();
 			double[] at = MapText.rimPoint(dx, dy, v.radius() - RIM_INSET, v.round());
 			float ix = (float) (v.cx() + at[0]), iy = (float) (v.cy() + at[1]);
-			int cx = Math.round(ix), cy = Math.round(iy);
-			for (int r = -6; r <= 6; r++) {
-				int half = (int) Math.round(Math.sqrt(36.25 - r * r));
-				g.fill(cx - half, cy + r, cx + half + 1, cy + r + 1, halo);
-			}
+			// The thin paper outline the atlas uses round its icons, so it reads over the map without a big disc.
+			MarkerTextures.get(m.icon()).drawHalo(g, ix, iy, scale * 0.85F, m.colored(), halo);
 			MarkerTextures.get(m.icon()).draw(g, ix, iy, scale * 0.85F, m.colored(), 1.0F);
 			// The pointer: a little ink triangle just outside the icon.
 			g.pose().pushMatrix();
