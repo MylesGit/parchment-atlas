@@ -35,6 +35,8 @@ public final class Minimap {
 	private static final int PLATE_BELOW = 12;
 	private static final int LEATHER_EDGE = 0xFF1C0F00, LEATHER_LIGHT = 0xFF75321E, LEATHER = 0xFF5F2513, LEATHER_DARK = 0xFF4C1A0B,
 		TOOLING = 0xFF6E2F1A, GOLD = 0xFFE9C77B, GOLD_SHADOW = 0xFF2A1206;
+	/** The rim markers' pointers: the red of the player arrow's heart. */
+	private static final int POINTER = 0xFFB02E26;
 	/** Marker icons are drawn at this fraction of their texture size (times the Marker Size setting). */
 	private static final float MARKER_SCALE = 0.4F;
 	/** How far beyond the visible area map regions are painted ahead of time, in blocks. */
@@ -269,7 +271,7 @@ public final class Minimap {
 			MarkerTextures.get(m.icon()).draw(g, (float) sx, (float) sy, scale, m.colored(), 1.0F);
 		}
 		far.sort(Comparator.comparingDouble(m -> Math.hypot(m.x() + 0.5 - v.centerX(), m.z() + 0.5 - v.centerZ())));
-		int halo = Theme.halo(), ink = Theme.ink();
+		int halo = Theme.halo();
 		for (int i = 0; i < Math.min(RIM_MARKERS, far.size()); i++) {
 			Marker m = far.get(i);
 			double dx = v.screenX(m.x() + 0.5) - v.cx(), dy = v.screenY(m.z() + 0.5) - v.cy();
@@ -278,13 +280,12 @@ public final class Minimap {
 			// The thin paper outline the atlas uses round its icons, so it reads over the map without a big disc.
 			MarkerTextures.get(m.icon()).drawHalo(g, ix, iy, scale * 0.85F, m.colored(), halo);
 			MarkerTextures.get(m.icon()).draw(g, ix, iy, scale * 0.85F, m.colored(), 1.0F);
-			// The pointer: a little ink triangle just outside the icon.
+			// The pointer: a red arrowhead just outside the icon, on a paper outline so it shows over any terrain.
 			g.pose().pushMatrix();
 			g.pose().translate(ix, iy);
 			g.pose().rotate((float) Math.atan2(dy, dx));
-			g.fill(7, -2, 8, 3, ink);
-			g.fill(8, -1, 9, 2, ink);
-			g.fill(9, 0, 10, 1, ink);
+			for (int k = 0; k < 6; k++) g.fill(6 + k, -4 + Math.max(0, k - 1), 7 + k, 5 - Math.max(0, k - 1), halo);
+			for (int k = 0; k < 4; k++) g.fill(7 + k, -3 + k, 8 + k, 4 - k, POINTER);
 			g.pose().popMatrix();
 		}
 	}
