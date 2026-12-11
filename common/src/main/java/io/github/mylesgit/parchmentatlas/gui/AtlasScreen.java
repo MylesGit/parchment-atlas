@@ -2516,25 +2516,50 @@ public class AtlasScreen extends Screen {
 		drawRowText(g, name, "", distance, direction, x, ry, w, hovered, done);
 	}
 
-	/** A list row's name, then its note in soft ink in whatever room is left, then distance and direction. */
+	/**
+	 * A list row's name, then distance and direction. A marker with a note gets it on a second, smaller line under the
+	 * name, after a little page mark, so it reads as a note and not as part of the name.
+	 */
 	private void drawRowText(GuiGraphicsExtractor g, String name, String note, String distance, int direction, int x, int ry, int w,
 			boolean hovered, boolean done) {
 		int arrowW = direction >= 0 ? ARROW + 3 : 0;
 		int distanceW = font.width(distance) + arrowW;
 		int maxNameW = w - 26 - distanceW - 8;
+		boolean withNote = !note.isBlank();
+		int nameY = withNote ? ry + 2 : ry + 6;
 		name = fitText(name, maxNameW);
 		int nameColor = done && !hovered ? Theme.inkSoft() : Theme.ink();
 		int nameW = font.width(Component.literal(name));
-		g.text(font, Component.literal(name), x + 24, ry + 6, nameColor, false);
-		if (done) g.fill(x + 24, ry + 10, x + 24 + nameW, ry + 11, nameColor);
+		g.text(font, Component.literal(name), x + 24, nameY, nameColor, false);
+		if (done) g.fill(x + 24, nameY + 4, x + 24 + nameW, nameY + 5, nameColor);
 		// Full-strength ink on the hovered row: the hover tint would make the softer color too faint.
 		int soft = hovered ? Theme.ink() : Theme.inkSoft();
-		int noteRoom = maxNameW - nameW - 8;
-		if (!note.isBlank() && noteRoom >= 24) {
-			g.text(font, Component.literal(fitText(note, noteRoom)).withStyle(ChatFormatting.ITALIC), x + 24 + nameW + 8, ry + 6, soft, false);
+		if (withNote) {
+			int noteX = x + 24 + NOTE_MARK_W + 2, noteY = ry + 12;
+			drawNoteMark(g, x + 24, noteY, soft);
+			int room = (int) ((maxNameW - NOTE_MARK_W - 2) / NOTE_SCALE);
+			g.pose().pushMatrix();
+			g.pose().translate(noteX, noteY);
+			g.pose().scale(NOTE_SCALE, NOTE_SCALE);
+			g.text(font, Component.literal(fitText(note, room)).withStyle(ChatFormatting.ITALIC), 0, 0, soft, false);
+			g.pose().popMatrix();
 		}
 		g.text(font, Component.literal(distance), x + w - 6 - distanceW, ry + 6, soft, false);
 		if (direction >= 0) drawArrow(g, x + w - 6 - ARROW, ry + 6, direction, soft);
+	}
+
+	/** Notes in the list are drawn at three quarters of the font's size. */
+	private static final float NOTE_SCALE = 0.75F;
+	private static final int NOTE_MARK_W = 5;
+	/** A tiny page with a folded corner, 5x6: marks a list row's second line as the marker's note. */
+	private static final String[] NOTE_MARK = {"###. ", "#.##.", "#..##", "#.#.#", "#...#", "#####"};
+
+	private static void drawNoteMark(GuiGraphicsExtractor g, int x, int y, int color) {
+		for (int r = 0; r < NOTE_MARK.length; r++) {
+			for (int c = 0; c < NOTE_MARK[r].length(); c++) {
+				if (NOTE_MARK[r].charAt(c) == '#') g.fill(x + c, y + r, x + c + 1, y + r + 1, color);
+			}
+		}
 	}
 
 	private static final int ARROW = 7;
