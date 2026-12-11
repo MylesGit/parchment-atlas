@@ -49,8 +49,14 @@ public final class MapTileCache implements AutoCloseable {
 	private record Key(int step, int regionX, int regionZ) {
 	}
 
-	private record Result(int epoch, Key key, byte @Nullable [] png) {
+	private record Result(int epoch, Key key, byte @Nullable [] png, int @Nullable [] pixels) {
 	}
+
+	/**
+	 * How many regions keep a copy of their pixels in memory for {@link #pixels} (256 KiB each). The round minimap
+	 * shows at most four regions at once and asks for the ring around them, so this covers it with room to spare.
+	 */
+	private static final int MAX_KEPT_PIXELS = 24;
 
 	private static final class Entry {
 		@Nullable Identifier texture;
@@ -59,11 +65,17 @@ public final class MapTileCache implements AutoCloseable {
 		boolean pending;
 		/** Data changed while a paint was in flight; repaint once it lands. */
 		boolean changedWhilePending;
+		/** Whether {@link #pixels} is kept for this region (someone asked for it through {@link MapTileCache#pixels}). */
+		boolean keepPixels;
+		/** The painted image (ARGB, {@link RegionPainter#REGION_PX} square), when {@link #keepPixels} is set. */
+		int @Nullable [] pixels;
 	}
 
 	private final DimensionAtlas atlas;
 	private final LinkedHashMap<Key, Entry> entries = new LinkedHashMap<>(64, 0.75F, true);
 	private final ConcurrentLinkedQueue<Result> results = new ConcurrentLinkedQueue<>();
+	/** The regions that keep their pixels, least recently asked for first. */
+	private final LinkedHashMap<Key, Boolean> keptPixels = new LinkedHashMap<>(32, 0.75F, true);
 	private int providerGeneration = BiomeTileProviders.generation();
 	private boolean darkMode = Theme.dark();
 	private boolean biomeColors = AtlasConfig.get().biomeColors;
@@ -128,6 +140,36 @@ public final class MapTileCache implements AutoCloseable {
 		return entry.texture;
 	}
 
+	/**
+	 * The painted pixels of a region (ARGB, {@link RegionPainter#REGION_PX} square), or null if it's unexplored or
+	 * not painted yet. Like {@link #get} it queues a paint when needed. The array must not be changed. A region that
+	 * was painted before anyone asked for its pixels is painted again once, in the background, to get them.
+	 */
+	public int @Nullable [] pixels(int step, int regionX, int regionZ) {
+		get(step, regionX, regionZ);
+		Key key = new Key(step, regionX, regionZ);
+		Entry entry = entries.get(key);
+		if (entry == null) return null;
+		keptPixels.put(key, Boolean.TRUE);
+		if (!entry.keepPixels) {
+			entry.keepPixels = true;
+			if (entry.texture != null && entry.pixels == null) {
+				if (entry.pending) entry.changedWhilePending = true;
+				else entry.stale = true;
+			}
+			Iterator<Key> it = keptPixels.keySet().iterator();
+			while (keptPixels.size() > MAX_KEPT_PIXELS && it.hasNext()) {
+				Entry oldest = peek(it.next());
+				it.remove();
+				if (oldest != null) {
+					oldest.keepPixels = false;
+					oldest.pixels = null;
+				}
+			}
+		}
+		return entry.pixels;
+	}
+
 	private void submit(Key key, Entry entry) {
 		submitsThisFrame++;
 		entry.stale = false;
@@ -149,6 +191,7 @@ public final class MapTileCache implements AutoCloseable {
 		boolean torn = tornEdge;
 		BackgroundWork.PAINTER.execute(() -> {
 			byte[] png = null;
+			int[] kept = null;
 			try {
 				byte[] outline = grid.hasColors() ? new byte[RegionPainter.REGION_PX * RegionPainter.REGION_PX] : null;
 				int[] pixels = RegionPainter.paint(grid, key.regionX(), key.regionZ(), key.step(), sheets::get, outline, torn);
@@ -161,11 +204,12 @@ public final class MapTileCache implements AutoCloseable {
 				if (torn) pixels = TornEdge.apply(pixels, grid, key.regionX(), key.regionZ(), key.step(), dark);
 				if (pixels != null) {
 					png = PngEncoder.encode(pixels, RegionPainter.REGION_PX, RegionPainter.REGION_PX);
+					kept = pixels;
 				}
 			} catch (Throwable t) {
 				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't paint map region {}", key, t);
 			}
-			results.add(new Result(startedEpoch, key, png));
+			results.add(new Result(startedEpoch, key, png, png == null ? null : kept));
 		});
 	}
 
@@ -194,6 +238,7 @@ public final class MapTileCache implements AutoCloseable {
 				Identifier id = entry.texture;
 				// Registering under an existing id replaces (and frees) the previous texture.
 				Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, image));
+				entry.pixels = entry.keepPixels ? result.pixels() : null;
 			} catch (Exception e) {
 				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't upload map region {}", result.key(), e);
 				release(entry);
@@ -243,6 +288,7 @@ public final class MapTileCache implements AutoCloseable {
 	}
 
 	private void release(Entry entry) {
+		entry.pixels = null;
 		if (entry.texture != null) {
 			Identifier texture = entry.texture;
 			entry.texture = null;
@@ -256,6 +302,7 @@ public final class MapTileCache implements AutoCloseable {
 	public void clear() {
 		for (Entry e : entries.values()) release(e);
 		entries.clear();
+		keptPixels.clear();
 		results.clear();
 		epoch++;
 		pendingCount = 0;

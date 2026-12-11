@@ -133,31 +133,22 @@ public final class Minimap {
 		}
 
 		/**
-		 * The one circle every layer of a round map is cut from. For a circle of radius {@code r} (GUI pixels) round
-		 * the map's middle, the left and right edge on one row of screen pixels, in screen pixels (right exclusive),
-		 * or null if the row misses it. The rim, the paper and the map art all use this, at screen-pixel precision,
-		 * so their edges meet exactly and stay put while the map scrolls under them.
+		 * The one circle every layer of a round map is cut from: for a circle of radius {@code r} round the map's
+		 * middle, the left and right edge (whole GUI pixels, right exclusive) on one GUI row, or null if the row
+		 * misses it. The leather rings, the paper and the map art all use this, so their edges meet exactly and stay
+		 * put while the map scrolls under them.
 		 */
-		int @Nullable [] chord(double r, int pixelRow) {
-			double rp = r * gs, dy = pixelRow + 0.5 - cy() * gs;
-			if (Math.abs(dy) >= rp) return null;
-			double hw = Math.sqrt(rp * rp - dy * dy);
-			int left = (int) Math.round(cx() * gs - hw), right = (int) Math.round(cx() * gs + hw);
+		int @Nullable [] chord(double r, int row) {
+			double dy = row + 0.5 - cy();
+			if (Math.abs(dy) >= r) return null;
+			double hw = Math.sqrt(r * r - dy * dy);
+			int left = (int) Math.round(cx() - hw), right = (int) Math.round(cx() + hw);
 			return right > left ? new int[] {left, right} : null;
-		}
-
-		/** The first and last-plus-one row of screen pixels a circle of radius {@code r} can touch. */
-		int firstRow(double r) {
-			return (int) Math.floor((cy() - r) * gs);
-		}
-
-		int endRow(double r) {
-			return (int) Math.ceil((cy() + r) * gs);
 		}
 	}
 
 	private static void drawPaper(GuiGraphicsExtractor g, View v) {
-		int paper = Theme.panel() | 0xFF000000;
+		int paper = paper();
 		if (!v.round()) {
 			g.fill(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size(), paper);
 			return;
@@ -165,30 +156,22 @@ public final class Minimap {
 		fillDisc(g, v, v.radius(), paper);
 	}
 
-	/**
-	 * A filled circle of radius {@code r} round the map's middle, cut from {@link View#chord} in screen pixels.
-	 * Rows of the same width are one fill.
-	 */
+	private static int paper() {
+		return Theme.panel() | 0xFF000000;
+	}
+
+	/** A filled circle of radius {@code r} round the map's middle, one fill per GUI row cut from {@link View#chord}. */
 	private static void fillDisc(GuiGraphicsExtractor g, View v, double r, int color) {
-		g.pose().pushMatrix();
-		g.pose().scale(1.0F / v.gs(), 1.0F / v.gs());
-		int end = v.endRow(r), runFrom = -1, runA = 0, runB = 0;
-		for (int y = v.firstRow(r); y <= end; y++) {
-			int[] c = y < end ? v.chord(r, y) : null;
-			int a = c == null ? 0 : c[0], b = c == null ? 0 : c[1];
-			if (runFrom >= 0 && a == runA && b == runB && y < end) continue;
-			if (runFrom >= 0 && runB > runA) g.fill(runA, runFrom, runB, y, color);
-			runFrom = y;
-			runA = a;
-			runB = b;
+		for (int y = (int) Math.floor(v.cy() - r) - 1; y <= (int) Math.ceil(v.cy() + r); y++) {
+			int[] c = v.chord(r, y);
+			if (c != null) g.fill(c[0], y, c[1], y + 1, color);
 		}
-		g.pose().popMatrix();
 	}
 
 	/**
 	 * The map art from the atlas's region cache. A square map draws one quad per region (a 96-pixel map shows two
-	 * to four) clipped to its box. A round one cuts the same regions into screen-pixel strips that end where the
-	 * circle does, so it scrolls as smoothly as the square one and its edge stays put.
+	 * to four) clipped to its box. A round one puts the same regions together into one image with the circle cut
+	 * out ({@link MinimapCanvas}) and draws that as a single quad.
 	 */
 	private static void drawTiles(GuiGraphicsExtractor g, View v, DimensionAtlas atlas) {
 		MapTileCache cache = ParchmentAtlas.mapCache(atlas);
@@ -210,8 +193,25 @@ public final class Minimap {
 		double ahead = reach + PREFETCH_BLOCKS;
 		for (int rz = Math.floorDiv(Mth.floor(v.centerZ() - ahead), regionBlocks); rz <= Math.floorDiv(Mth.floor(v.centerZ() + ahead), regionBlocks); rz++) {
 			for (int rx = Math.floorDiv(Mth.floor(v.centerX() - ahead), regionBlocks); rx <= Math.floorDiv(Mth.floor(v.centerX() + ahead), regionBlocks); rx++) {
-				if (rx < minRX || rx > maxRX || rz < minRZ || rz > maxRZ) cache.get(step, rx, rz);
+				if (rx < minRX || rx > maxRX || rz < minRZ || rz > maxRZ) {
+					// The round map reads the pixels, so it asks for those, and they're kept ready too.
+					if (v.round()) cache.pixels(step, rx, rz);
+					else cache.get(step, rx, rz);
+				}
 			}
+		}
+		if (v.round()) {
+			int gs = v.gs(), columns = maxRX - minRX + 1;
+			int[][] regions = new int[columns * (maxRZ - minRZ + 1)][];
+			for (int rz = minRZ; rz <= maxRZ; rz++) {
+				for (int rx = minRX; rx <= maxRX; rx++) regions[(rz - minRZ) * columns + rx - minRX] = cache.pixels(step, rx, rz);
+			}
+			int scale = Math.round(pixelsPerTexel * gs);
+			// The same whole-screen-pixel origin as the square map, counted from the map's corner.
+			int ox = (int) Math.round(v.screenX((double) minRX * regionBlocks) * gs) - v.x0() * gs;
+			int oy = (int) Math.round(v.screenY((double) minRZ * regionBlocks) * gs) - v.y0() * gs;
+			MinimapCanvas.draw(g, v, regions, columns, ox, oy, scale, paper());
+			return;
 		}
 		List<Identifier> textures = new ArrayList<>();
 		List<float[]> origins = new ArrayList<>();
@@ -224,42 +224,9 @@ public final class Minimap {
 			}
 		}
 		if (textures.isEmpty()) return;
-		if (!v.round()) {
-			g.enableScissor(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size());
-			drawRegions(g, textures, origins, pixelsPerTexel);
-			g.disableScissor();
-			return;
-		}
-		// Round: each region is cut into strips, one per row of screen pixels (not GUI pixels), each as wide as the
-		// circle is on that row. The regions start on whole screen pixels as on the square map, so they scroll just
-		// as smoothly and a region border never falls inside a strip; the circle's edge is worked out on fixed
-		// screen rows, so it stays put. Consecutive rows with the same width are drawn as one quad.
-		int gs = v.gs();
-		// Each region is exactly one stride wide, so neighbors meet with no gap or overlap.
-		int span = regionPixels * gs;
-		g.pose().pushMatrix();
-		g.pose().scale(1.0F / gs, 1.0F / gs);
-		for (int i = 0; i < textures.size(); i++) {
-			int left = Math.round(origins.get(i)[0] * gs), top = Math.round(origins.get(i)[1] * gs);
-			int rowFrom = Math.max(v.firstRow(v.radius()), top), rowTo = Math.min(v.endRow(v.radius()), top + span);
-			int runFrom = -1, runA = 0, runB = 0;
-			for (int y = rowFrom; y <= rowTo; y++) {
-				int a = 0, b = 0;
-				int[] c = y < rowTo ? v.chord(v.radius(), y) : null;
-				if (c != null) {
-					a = Math.max(c[0], left);
-					b = Math.min(c[1], left + span);
-				}
-				if (runFrom >= 0 && a == runA && b == runB && y < rowTo) continue;
-				if (runFrom >= 0 && runB > runA) {
-					g.blit(RenderPipelines.GUI_TEXTURED, textures.get(i), runA, runFrom, runA - left, runFrom - top, runB - runA, y - runFrom, span, span);
-				}
-				runFrom = y;
-				runA = a;
-				runB = b;
-			}
-		}
-		g.pose().popMatrix();
+		g.enableScissor(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size());
+		drawRegions(g, textures, origins, pixelsPerTexel);
+		g.disableScissor();
 	}
 
 	private static void drawRegions(GuiGraphicsExtractor g, List<Identifier> textures, List<float[]> origins, float pixelsPerTexel) {
@@ -319,7 +286,8 @@ public final class Minimap {
 
 	/**
 	 * The leather rim, drawn before the paper (the paper and the map cover its middle). A round map gets concentric
-	 * rings cut from the same {@link View#chord}s as the paper, so they meet it without gaps.
+	 * rings in whole GUI pixels, cut from the same {@link View#chord}s as the paper and the map, so they meet without
+	 * gaps.
 	 */
 	private static void drawRim(GuiGraphicsExtractor g, View v) {
 		int[] colors = {LEATHER_EDGE, LEATHER_LIGHT, LEATHER, TOOLING, LEATHER_EDGE};
