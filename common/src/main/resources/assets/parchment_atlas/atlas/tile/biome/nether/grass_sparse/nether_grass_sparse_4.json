@@ -1,0 +1,8 @@
+{
+  "tags": [
+    "parchment_atlas:nether_grass_sparse"
+  ],
+  "tilesTo": [
+    "#parchment_atlas:nether_grass_sparse"
+  ]
+}

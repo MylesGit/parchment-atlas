@@ -1,0 +1,13 @@
+{
+  "color": "#BFB45E",
+  "textures": {
+    "parchment_atlas:biome/end/springs/end_springs_1": 1,
+    "parchment_atlas:biome/end/springs/end_springs_2": 1,
+    "parchment_atlas:biome/end/springs/end_springs_3": 1,
+    "parchment_atlas:biome/end/springs/end_springs_4": 1,
+    "parchment_atlas:biome/end/springs/end_springs_5": 1,
+    "parchment_atlas:biome/end/springs/end_springs_6": 1,
+    "parchment_atlas:biome/end/springs/end_springs_7": 1,
+    "parchment_atlas:biome/end/springs/end_springs_8": 1
+  }
+}

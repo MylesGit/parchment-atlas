@@ -1,0 +1,13 @@
+{
+  "color": "#B8875C",
+  "textures": {
+    "parchment_atlas:biome/end/shrubland/end_shrubland_1": 1,
+    "parchment_atlas:biome/end/shrubland/end_shrubland_2": 1,
+    "parchment_atlas:biome/end/shrubland/end_shrubland_3": 1,
+    "parchment_atlas:biome/end/shrubland/end_shrubland_4": 1,
+    "parchment_atlas:biome/end/shrubland/end_shrubland_5": 1,
+    "parchment_atlas:biome/end/shrubland/end_shrubland_6": 1,
+    "parchment_atlas:biome/end/shrubland/end_shrubland_7": 1,
+    "parchment_atlas:biome/end/shrubland/end_shrubland_8": 1
+  }
+}

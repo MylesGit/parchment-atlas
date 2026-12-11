@@ -80,7 +80,7 @@ class BiomeLookalikeTest {
 	@Test
 	void moddedNetherAndEndWords() {
 		drawnLike("crimson_forest", "incendium:weeping_valley", List.of("minecraft:is_nether"), ANY);
-		drawnLike("end_highlands", "betterend:megalake", List.of("minecraft:is_end"), ANY);
+		drawnLike("parchment_atlas:end_lake", "betterend:megalake", List.of("minecraft:is_end"), ANY);
 	}
 
 	@Test
@@ -96,18 +96,23 @@ class BiomeLookalikeTest {
 		drawnLike("small_end_islands", "nullscape:void_barrens", end, ANY);
 		drawnLike("parchment_atlas:end_reef", "biomesoplenty:end_reef", end, ANY);
 		drawnLike("parchment_atlas:end_cracked", "biomesoplenty:end_corruption", end, ANY);
-		drawnLike("parchment_atlas:end_wilds", "betterend:glowing_grasslands", end, ANY);
+		drawnLike("parchment_atlas:end_grassland", "betterend:glowing_grasslands", end, ANY);
 		drawnLike("parchment_atlas:end_mushroom", "betterend:foggy_mushroomland", end, ANY);
-		drawnLike("parchment_atlas:end_forest", "betterend:umbrella_jungle", end, ANY);
-		drawnLike("end_highlands", "betterend:chorus_forest", end, ANY);
+		drawnLike("parchment_atlas:end_jungle", "betterend:umbrella_jungle", end, ANY);
+		drawnLike("parchment_atlas:end_chorus_forest", "betterend:chorus_forest", end, ANY);
 		drawnLike("end_barrens", "biomesoplenty:end_flats", end, ANY);
 		drawnLike("parchment_atlas:end_forest", "betterend:shadow_forest", end, ANY);
-		drawnLike("parchment_atlas:end_forest", "betterend:blossoming_spires", end, ANY);
-		drawnLike("parchment_atlas:end_crystal", "betterend:ice_starfield", end, ANY);
-		drawnLike("parchment_atlas:end_cracked", "betterend:sulphur_springs", end, ANY);
-		drawnLike("parchment_atlas:end_cracked", "betterend:dragon_graveyards", end, ANY);
-		drawnLike("parchment_atlas:end_wilds", "betterend:neon_oasis", end, ANY);
+		drawnLike("parchment_atlas:end_spires", "betterend:blossoming_spires", end, ANY);
+		drawnLike("parchment_atlas:end_starfield", "betterend:ice_starfield", end, ANY);
+		drawnLike("parchment_atlas:end_springs", "betterend:sulphur_springs", end, ANY);
+		drawnLike("parchment_atlas:end_graveyard", "betterend:dragon_graveyards", end, ANY);
+		drawnLike("parchment_atlas:end_oasis", "betterend:neon_oasis", end, ANY);
 		drawnLike("parchment_atlas:end_cracked", "phantasm:acidburnt_abysses", end, ANY);
+		drawnLike("parchment_atlas:end_amber", "betterend:amber_land", end, ANY);
+		drawnLike("parchment_atlas:end_dust", "betterend:dust_wastelands", end, ANY);
+		drawnLike("parchment_atlas:end_shrubland", "betterend:dry_shrubland", end, ANY);
+		drawnLike("parchment_atlas:end_mesa", "betterend:painted_mountains", end, ANY);
+		drawnLike("parchment_atlas:end_forest", "betterend:megalake_grove", end, ANY);
 		// Cave biomes lie under the islands; empty caves aren't open void.
 		drawnLike("end_barrens", "betterend:empty_aurora_cave", end, ANY);
 	}
@@ -120,5 +125,26 @@ class BiomeLookalikeTest {
 		drawnLike("dark_forest", "regions_unexplored:ashen_woodland", List.of(), ANY);
 		drawnLike("dripstone_caves", "regions_unexplored:prismachasm", List.of("c:is_cave", "c:is_magical"), ANY);
 		drawnLike("savanna", "wilderwild:arid_forest", List.of(), ANY);
+	}
+
+	@Test
+	void moddedNetherBiomesGetTheirOwnLooks() {
+		List<String> nether = List.of("minecraft:is_nether");
+		drawnLike("parchment_atlas:nether_mushroom", "betternether:nether_mushroom_forest", nether, ANY);
+		drawnLike("parchment_atlas:nether_mushroom", "betternether:old_fungiwoods", nether, ANY);
+		drawnLike("parchment_atlas:nether_mushroom", "regions_unexplored:mycotoxic_undergrowth", nether, ANY);
+		drawnLike("parchment_atlas:nether_swamp", "betternether:nether_swampland", nether, ANY);
+		drawnLike("parchment_atlas:nether_swamp", "betternether:flooded_deltas", nether, ANY);
+		drawnLike("parchment_atlas:nether_grass", "betternether:nether_grasslands", nether, ANY);
+		drawnLike("parchment_atlas:nether_grass", "regions_unexplored:glistering_meadow", nether, ANY);
+		drawnLike("parchment_atlas:nether_grass_sparse", "betternether:nether_poor_grasslands", nether, ANY);
+		drawnLike("parchment_atlas:nether_magma", "betternether:nether_magma_land", nether, ANY);
+		drawnLike("parchment_atlas:nether_quartz", "cinderscapes:quartz_cavern", nether, ANY);
+		drawnLike("parchment_atlas:nether_quartz", "biomesoplenty:crystalline_chasm", nether, ANY);
+		// Colors and vanilla Nether kinds still come first.
+		drawnLike("crimson_forest", "betternether:crimson_glowing_woods", nether, ANY);
+		drawnLike("warped_forest", "betternether:old_warped_woods", nether, ANY);
+		drawnLike("soul_sand_valley", "betternether:nether_soul_plain", nether, ANY);
+		drawnLike("crimson_forest", "betternether:nether_jungle", nether, ANY);
 	}
 }

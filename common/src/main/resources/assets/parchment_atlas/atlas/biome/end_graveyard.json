@@ -1,0 +1,13 @@
+{
+  "color": "#B25C5C",
+  "textures": {
+    "parchment_atlas:biome/end/graveyard/end_graveyard_1": 1,
+    "parchment_atlas:biome/end/graveyard/end_graveyard_2": 1,
+    "parchment_atlas:biome/end/graveyard/end_graveyard_3": 1,
+    "parchment_atlas:biome/end/graveyard/end_graveyard_4": 1,
+    "parchment_atlas:biome/end/graveyard/end_graveyard_5": 1,
+    "parchment_atlas:biome/end/graveyard/end_graveyard_6": 1,
+    "parchment_atlas:biome/end/graveyard/end_graveyard_7": 1,
+    "parchment_atlas:biome/end/graveyard/end_graveyard_8": 1
+  }
+}

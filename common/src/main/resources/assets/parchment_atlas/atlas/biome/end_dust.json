@@ -1,0 +1,13 @@
+{
+  "color": "#D2D3A0",
+  "textures": {
+    "parchment_atlas:biome/end/dust/end_dust_1": 1,
+    "parchment_atlas:biome/end/dust/end_dust_2": 1,
+    "parchment_atlas:biome/end/dust/end_dust_3": 1,
+    "parchment_atlas:biome/end/dust/end_dust_4": 1,
+    "parchment_atlas:biome/end/dust/end_dust_5": 1,
+    "parchment_atlas:biome/end/dust/end_dust_6": 1,
+    "parchment_atlas:biome/end/dust/end_dust_7": 1,
+    "parchment_atlas:biome/end/dust/end_dust_8": 1
+  }
+}

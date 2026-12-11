@@ -1,0 +1,13 @@
+{
+  "color": "#7FA89A",
+  "textures": {
+    "parchment_atlas:biome/end/jungle/end_jungle_1": 1,
+    "parchment_atlas:biome/end/jungle/end_jungle_2": 1,
+    "parchment_atlas:biome/end/jungle/end_jungle_3": 1,
+    "parchment_atlas:biome/end/jungle/end_jungle_4": 1,
+    "parchment_atlas:biome/end/jungle/end_jungle_5": 1,
+    "parchment_atlas:biome/end/jungle/end_jungle_6": 1,
+    "parchment_atlas:biome/end/jungle/end_jungle_7": 1,
+    "parchment_atlas:biome/end/jungle/end_jungle_8": 1
+  }
+}
