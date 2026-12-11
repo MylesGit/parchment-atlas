@@ -72,7 +72,8 @@ public final class Minimap {
 		double px = Mth.lerp(partial, player.xo, player.getX());
 		double pz = Mth.lerp(partial, player.zo, player.getZ());
 		double blocksPerPixel = AtlasConfig.MINIMAP_ZOOMS[config.minimapZoom];
-		View view = new View(x0, y0, size, round, px, pz, blocksPerPixel);
+		int gs = Math.max(1, (int) Math.round(minecraft.getWindow().getGuiScale()));
+		View view = new View(x0, y0, size, round, px, pz, blocksPerPixel, gs);
 
 		drawRim(g, view);
 		drawPaper(g, view);
@@ -104,7 +105,7 @@ public final class Minimap {
 	 *
 	 * @param blocksPerPixel world blocks per GUI pixel
 	 */
-	record View(int x0, int y0, int size, boolean round, double centerX, double centerZ, double blocksPerPixel) {
+	record View(int x0, int y0, int size, boolean round, double centerX, double centerZ, double blocksPerPixel, int gs) {
 		double cx() {
 			return x0 + size / 2.0;
 		}
@@ -132,16 +133,26 @@ public final class Minimap {
 		}
 
 		/**
-		 * The left and right edge (whole GUI pixels, right exclusive) of a circle of this radius round the map's
-		 * middle on one screen row, or null if the row misses it. The paper, the map art and the ring all cut the
-		 * circle from this, on fixed screen rows, so the edge stays put while the map scrolls under it.
+		 * The one circle every layer of a round map is cut from. For a circle of radius {@code r} (GUI pixels) round
+		 * the map's middle, the left and right edge on one row of screen pixels, in screen pixels (right exclusive),
+		 * or null if the row misses it. The rim, the paper and the map art all use this, at screen-pixel precision,
+		 * so their edges meet exactly and stay put while the map scrolls under them.
 		 */
-		int @Nullable [] chord(double r, int screenRow) {
-			double dy = screenRow + 0.5 - cy();
-			if (Math.abs(dy) >= r) return null;
-			double hw = Math.sqrt(r * r - dy * dy);
-			int left = (int) Math.round(cx() - hw), right = (int) Math.round(cx() + hw);
+		int @Nullable [] chord(double r, int pixelRow) {
+			double rp = r * gs, dy = pixelRow + 0.5 - cy() * gs;
+			if (Math.abs(dy) >= rp) return null;
+			double hw = Math.sqrt(rp * rp - dy * dy);
+			int left = (int) Math.round(cx() * gs - hw), right = (int) Math.round(cx() * gs + hw);
 			return right > left ? new int[] {left, right} : null;
+		}
+
+		/** The first and last-plus-one row of screen pixels a circle of radius {@code r} can touch. */
+		int firstRow(double r) {
+			return (int) Math.floor((cy() - r) * gs);
+		}
+
+		int endRow(double r) {
+			return (int) Math.ceil((cy() + r) * gs);
 		}
 	}
 
@@ -151,10 +162,27 @@ public final class Minimap {
 			g.fill(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size(), paper);
 			return;
 		}
-		for (int y = v.y0(); y < v.y0() + v.size(); y++) {
-			int[] c = v.chord(v.radius(), y);
-			if (c != null) g.fill(c[0], y, c[1], y + 1, paper);
+		fillDisc(g, v, v.radius(), paper);
+	}
+
+	/**
+	 * A filled circle of radius {@code r} round the map's middle, cut from {@link View#chord} in screen pixels.
+	 * Rows of the same width are one fill.
+	 */
+	private static void fillDisc(GuiGraphicsExtractor g, View v, double r, int color) {
+		g.pose().pushMatrix();
+		g.pose().scale(1.0F / v.gs(), 1.0F / v.gs());
+		int end = v.endRow(r), runFrom = -1, runA = 0, runB = 0;
+		for (int y = v.firstRow(r); y <= end; y++) {
+			int[] c = y < end ? v.chord(r, y) : null;
+			int a = c == null ? 0 : c[0], b = c == null ? 0 : c[1];
+			if (runFrom >= 0 && a == runA && b == runB && y < end) continue;
+			if (runFrom >= 0 && runB > runA) g.fill(runA, runFrom, runB, y, color);
+			runFrom = y;
+			runA = a;
+			runB = b;
 		}
+		g.pose().popMatrix();
 	}
 
 	/**
@@ -173,8 +201,7 @@ public final class Minimap {
 		int minRZ = Math.floorDiv(Mth.floor(v.centerZ() - reach), regionBlocks), maxRZ = Math.floorDiv(Mth.floor(v.centerZ() + reach), regionBlocks);
 		// The first region starts on a whole screen pixel, so the art doesn't shimmer as it scrolls by fractions,
 		// and the rest follow at whole-pixel steps from it, so neighbors meet without a hairline gap between them.
-		double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
-		double snap = guiScale;
+		double snap = v.gs();
 		float originX = (float) (Math.round(v.screenX((double) minRX * regionBlocks) * snap) / snap);
 		float originY = (float) (Math.round(v.screenY((double) minRZ * regionBlocks) * snap) / snap);
 		int regionPixels = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
@@ -207,25 +234,21 @@ public final class Minimap {
 		// circle is on that row. The regions start on whole screen pixels as on the square map, so they scroll just
 		// as smoothly and a region border never falls inside a strip; the circle's edge is worked out on fixed
 		// screen rows, so it stays put. Consecutive rows with the same width are drawn as one quad.
-		int gs = (int) Math.round(guiScale);
-		int span = Math.round(RegionPainter.REGION_PX * pixelsPerTexel * gs);
-		double cx = v.cx() * gs, cy = v.cy() * gs, r = v.radius() * gs;
-		int top0 = v.y0() * gs, bottom0 = (v.y0() + v.size()) * gs;
+		int gs = v.gs();
+		// Each region is exactly one stride wide, so neighbors meet with no gap or overlap.
+		int span = regionPixels * gs;
 		g.pose().pushMatrix();
 		g.pose().scale(1.0F / gs, 1.0F / gs);
 		for (int i = 0; i < textures.size(); i++) {
 			int left = Math.round(origins.get(i)[0] * gs), top = Math.round(origins.get(i)[1] * gs);
-			int rowFrom = Math.max(top0, top), rowTo = Math.min(bottom0, top + span);
+			int rowFrom = Math.max(v.firstRow(v.radius()), top), rowTo = Math.min(v.endRow(v.radius()), top + span);
 			int runFrom = -1, runA = 0, runB = 0;
 			for (int y = rowFrom; y <= rowTo; y++) {
 				int a = 0, b = 0;
-				if (y < rowTo) {
-					double dy = y + 0.5 - cy;
-					if (Math.abs(dy) < r) {
-						double hw = Math.sqrt(r * r - dy * dy);
-						a = Math.max((int) Math.round(cx - hw), left);
-						b = Math.min((int) Math.round(cx + hw), left + span);
-					}
+				int[] c = y < rowTo ? v.chord(v.radius(), y) : null;
+				if (c != null) {
+					a = Math.max(c[0], left);
+					b = Math.min(c[1], left + span);
 				}
 				if (runFrom >= 0 && a == runA && b == runB && y < rowTo) continue;
 				if (runFrom >= 0 && runB > runA) {
@@ -314,13 +337,7 @@ public final class Minimap {
 			g.fill(x0 - RIM + 1, y1 + RIM - 2, x1 + RIM - 1, y1 + RIM - 1, LEATHER_DARK);
 			return;
 		}
-		for (int i = 0; i < colors.length; i++) {
-			double r = v.radius() + RIM - i;
-			for (int y = (int) Math.floor(v.cy() - r) - 1; y <= (int) Math.ceil(v.cy() + r); y++) {
-				int[] c = v.chord(r, y);
-				if (c != null) g.fill(c[0], y, c[1], y + 1, colors[i]);
-			}
-		}
+		for (int i = 0; i < colors.length; i++) fillDisc(g, v, v.radius() + RIM - i, colors[i]);
 	}
 
 	/** A gold N on a small leather notch set into the top of the rim. */
