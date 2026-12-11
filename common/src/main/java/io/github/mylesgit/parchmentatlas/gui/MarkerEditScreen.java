@@ -281,6 +281,7 @@ public class MarkerEditScreen extends Screen {
 				saved = new Marker(x, z, icon, label.strip(), style).withTask(task);
 				storage.history().add(storage, dimension, saved);
 			}
+			AtlasSounds.mark();
 			parent.markerNotice(existing != null ? "gui.parchment_atlas.marker.saved_notice" : "gui.parchment_atlas.marker.added_notice", saved);
 		}
 		AtlasConfig config = AtlasConfig.get();
@@ -293,6 +294,7 @@ public class MarkerEditScreen extends Screen {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		if (storage != null && existing != null) {
 			storage.history().delete(storage, dimension, existing);
+			AtlasSounds.erase();
 			parent.markerNotice("gui.parchment_atlas.undo.notice", existing);
 		}
 		minecraft.gui.setScreen(parent);

@@ -133,8 +133,12 @@ public class AtlasScreen extends Screen {
 	private double centerX, centerZ;
 	/** The dimension shown, or null for the one you're in. Every opening starts on your own dimension. */
 	private @Nullable Identifier viewing;
-	/** Where each dimension's map was left, so switching tabs back and forth keeps your place. */
-	private final Map<Identifier, double[]> tabCenters = new HashMap<>();
+	/**
+	 * Where each dimension's map was left, so switching tabs back and forth keeps your place, and the atlas
+	 * reopens where you last looked (for the world it was left in: see {@link #tabCentersFor}).
+	 */
+	private static final Map<Identifier, double[]> tabCenters = new HashMap<>();
+	private static @Nullable AtlasStorage tabCentersFor;
 	private Mode mode = Mode.NORMAL;
 	private int bookX, bookY;
 	/** Book size in book pixels; the map page is the book minus its border. */
@@ -214,7 +218,7 @@ public class AtlasScreen extends Screen {
 		mapH = bookH - 2 * MAP_Y;
 		setZoom(zoom);
 		LocalPlayer player = minecraft.player;
-		if (player != null && centerX == 0 && centerZ == 0) centerOnPlayer();
+		if (player != null && centerX == 0 && centerZ == 0) reopen();
 
 		String previousSearch = searchBox == null ? "" : searchBox.getValue();
 		// Ink on parchment like the marker editor's name field: no box, a lighter strip with an underline (drawn in
@@ -259,13 +263,19 @@ public class AtlasScreen extends Screen {
 	private void undo() {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		MarkerHistory.Change change = storage == null ? null : storage.history().undo(storage);
-		if (change != null) afterHistory(change, "gui.parchment_atlas.history.undone");
+		if (change != null) {
+			AtlasSounds.turnBack();
+			afterHistory(change, "gui.parchment_atlas.history.undone");
+		}
 	}
 
 	private void redo() {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		MarkerHistory.Change change = storage == null ? null : storage.history().redo(storage);
-		if (change != null) afterHistory(change, "gui.parchment_atlas.history.redone");
+		if (change != null) {
+			AtlasSounds.turnBack();
+			afterHistory(change, "gui.parchment_atlas.history.redone");
+		}
 	}
 
 	/** Shows what was undone or redone: switches to its dimension and brings the marker into view if needed. */
@@ -335,6 +345,7 @@ public class AtlasScreen extends Screen {
 		if (searchBox != null) searchBox.setValue("");
 		setFocused(null);
 		centerOn(shared.x() + 0.5, shared.z() + 0.5);
+		AtlasSounds.mark();
 		markerNotice("gui.parchment_atlas.marker.added_notice", marker);
 	}
 
@@ -463,6 +474,7 @@ public class AtlasScreen extends Screen {
 					}
 					case DELETE -> {
 						storage.history().delete(storage, menu.dimension(), m);
+						AtlasSounds.erase();
 						notice(Component.translatable("gui.parchment_atlas.undo.notice", displayName(m)), true, UNDO_NOTICE_MILLIS);
 					}
 					default -> {
@@ -668,6 +680,41 @@ public class AtlasScreen extends Screen {
 		centerOnPlayer();
 	}
 
+	/**
+	 * A fresh opening: back where you last looked at your own dimension's map in this world, at the zoom you left
+	 * (zoom is kept anyway), with a notice that Space brings you back to yourself. Centered on you the first time.
+	 */
+	private void reopen() {
+		forgetOtherWorlds();
+		Identifier own = playerDimension();
+		double[] saved = own != null ? tabCenters.get(own) : null;
+		if (saved == null) {
+			centerOnPlayer();
+			return;
+		}
+		centerX = saved[0];
+		centerZ = saved[1];
+		LocalPlayer player = minecraft.player;
+		boolean onScreen = player != null && inMap(worldToBookX(player.getX()), worldToBookY(player.getZ()));
+		if (!onScreen) notice(Component.translatable("gui.parchment_atlas.left_off"), this::returnToPlayer, 5000);
+	}
+
+	/** Drops the remembered places if they were left in another world (another save, server or realm). */
+	private static void forgetOtherWorlds() {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		if (tabCentersFor != storage) {
+			tabCenters.clear();
+			tabCentersFor = storage;
+		}
+	}
+
+	/** Notes where the map was left (see {@link #reopen}). */
+	private void rememberView() {
+		forgetOtherWorlds();
+		Identifier viewed = viewedDimension();
+		if (viewed != null) tabCenters.put(viewed, new double[]{centerX, centerZ});
+	}
+
 	private void centerOnPlayer() {
 		LocalPlayer player = minecraft.player;
 		if (player == null) return;
@@ -817,6 +864,7 @@ public class AtlasScreen extends Screen {
 	private void switchTo(Identifier dimension) {
 		Identifier from = viewedDimension();
 		if (dimension.equals(from)) return;
+		AtlasSounds.turnPage();
 		if (from != null) tabCenters.put(from, new double[]{centerX, centerZ});
 		viewing = dimension.equals(playerDimension()) ? null : dimension;
 		mode = Mode.NORMAL;
@@ -2946,7 +2994,14 @@ public class AtlasScreen extends Screen {
 	}
 
 	@Override
+	public void onClose() {
+		AtlasSounds.close();
+		super.onClose();
+	}
+
+	@Override
 	public void removed() {
+		rememberView();
 		AtlasStorage storage = ParchmentAtlas.storage();
 		if (storage != null) storage.save();
 		super.removed();

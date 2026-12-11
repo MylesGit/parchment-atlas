@@ -62,4 +62,16 @@ class MapTextTest {
 		assertEquals(200, MapText.tickStep(0.5, 64));
 		assertEquals(1000, MapText.tickStep(1 / 8.0, 64));
 	}
+
+	@Test
+	void farMarkersSitOnTheMinimapRim() {
+		double[] east = MapText.rimPoint(500, 0, 40, true);
+		assertEquals(40, east[0], 1e-9);
+		assertEquals(0, east[1], 1e-9);
+		double[] round = MapText.rimPoint(300, -300, 40, true);
+		assertEquals(40, Math.hypot(round[0], round[1]), 1e-9, "on the circle");
+		double[] square = MapText.rimPoint(300, -300, 40, false);
+		assertEquals(40, square[0], 1e-9, "in the square's corner");
+		assertEquals(-40, square[1], 1e-9);
+	}
 }

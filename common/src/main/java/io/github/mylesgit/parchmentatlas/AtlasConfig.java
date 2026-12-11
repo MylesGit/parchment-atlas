@@ -49,6 +49,8 @@ public final class AtlasConfig {
 	public boolean showCursorInfo = true;
 	/** Ticks with block coordinates along the map's top and left edges. */
 	public boolean edgeCoordinates = true;
+	/** Soft book sounds when the atlas opens and closes, turns to another dimension, and when markers are saved or deleted. */
+	public boolean atlasSounds = true;
 	/**
 	 * Letter marker names and the scale bar onto the map in the atlas's own small capitals with a paper halo. Off
 	 * draws them in Minecraft's font on a parchment backing, as before.

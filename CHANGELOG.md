@@ -18,6 +18,10 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Marker icons sit on a thin paper halo, so they stand out over dense forest and water.
 - Your position is an ink arrowhead with a red heart on a paper halo, on the atlas and the minimap, instead of the white arrow.
 - Trails are dashed routes with small arrowheads showing which way you walked, on a paper halo, instead of faint dots.
+- The atlas makes soft book sounds, all Minecraft's own: a page turn when it opens or you change dimension, the book set down when it closes, a cartography scribble when you save a marker. The new *Atlas Sounds* setting (General tab) turns them off.
+- The atlas reopens where you last looked in this world instead of always on you; a notice says so, and `Space` (or clicking the notice) brings you back.
+- The minimap shows your nearest markers past its edge on the rim, with a small pointer showing which way each one lies.
+- The minimap hides while the F3 debug screen is open.
 
 ## 1.3.1
 

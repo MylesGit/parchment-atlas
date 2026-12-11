@@ -38,7 +38,7 @@ servers. Nothing is installed or sent server-side.
   back to a cave entrance. It fades out toward its older end; set how far back it reaches, show the last three
   sessions (older ones fainter), pick its color, or turn it off.
 - **Scale bar and ruler** for measuring distances in blocks and chunks.
-- **Minimap.** An optional parchment minimap in a corner of the screen, square or round, with your markers on it.
+- **Minimap.** An optional parchment minimap in a corner of the screen, square or round, with your markers on it; the nearest ones past its edge wait on the rim, pointing the way. It steps aside while F1 or F3 is on.
 - **Export as PNG.** Saves your whole explored dimension, with markers, as an image.
 - **Night theme** with dark pages and light ink.
 - **Fits any screen**, from 4:3 to ultrawide, at any GUI scale.
@@ -89,7 +89,7 @@ Settings are on five tabs, with *Reset to Defaults* at the bottom (it asks for a
 |---|---|---|
 | General | Book Size | how much of the screen the atlas fills |
 | General | Autosave | how often the map is saved, in minutes (it also saves when you close the atlas or leave) |
-| General | Scale Bar, Edge Coordinates, Cursor Info | on / off |
+| General | Scale Bar, Edge Coordinates, Atlas Sounds, Cursor Info | on / off |
 | Map | Theme | Parchment, Night |
 | Map | Map Colors | Ink Only (the classic look), Biomes |
 | Map | Biome Blend | Off, Low, Medium, High (with Map Colors: Biomes) |

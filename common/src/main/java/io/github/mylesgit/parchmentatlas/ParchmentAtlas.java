@@ -7,6 +7,7 @@ import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.data.TileKey;
 import io.github.mylesgit.parchmentatlas.data.WorldIdentity;
 import io.github.mylesgit.parchmentatlas.gui.AtlasScreen;
+import io.github.mylesgit.parchmentatlas.gui.AtlasSounds;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.render.BlockColorSampler;
@@ -147,6 +148,7 @@ public class ParchmentAtlas {
 		while (openKey.consumeClick()) {
 			if (client.level != null && client.player != null && client.gui.screen() == null) {
 				client.gui.setScreen(new AtlasScreen());
+				AtlasSounds.open();
 			}
 		}
 		while (minimapKey.consumeClick()) {

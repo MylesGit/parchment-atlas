@@ -28,6 +28,16 @@ final class MapText {
 	}
 
 	/**
+	 * Where a marker past the minimap's edge sits on its rim: the point {@code reach} pixels from the middle (round
+	 * minimap) or on the square {@code reach} pixels out (square one), in the marker's direction. dx and dy are its
+	 * offset from the middle in pixels; returns {x, y} relative to the middle.
+	 */
+	static double[] rimPoint(double dx, double dy, double reach, boolean round) {
+		double k = reach / (round ? Math.hypot(dx, dy) : Math.max(Math.abs(dx), Math.abs(dy)));
+		return new double[]{dx * k, dy * k};
+	}
+
+	/**
 	 * Which of eight directions something lies in on the map, as seen from a point: 0 north (up the map), 1
 	 * north-east, 2 east, ... 7 north-west. -1 when it's on the point itself. dx and dz are block offsets (z grows
 	 * southward, as in the world).

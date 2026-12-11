@@ -19,6 +19,7 @@ import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -47,9 +48,11 @@ public final class Minimap {
 		if (!config.minimap) return;
 		Minecraft minecraft = Minecraft.getInstance();
 		LocalPlayer player = minecraft.player;
-		// F1 hides the HUD; the game notes it on the frame's GUI state before the HUD layers draw.
+		// F1 hides the HUD; the game notes it on the frame's GUI state before the HUD layers draw. The F3 screen
+		// fills the corners with text, so the minimap steps aside for it too.
 		if (player == null || minecraft.level == null || minecraft.gui.screen() != null
-			|| minecraft.gameRenderer.gameRenderState().guiRenderState.isHudHidden) return;
+			|| minecraft.gameRenderer.gameRenderState().guiRenderState.isHudHidden
+			|| minecraft.gui.hud.getDebugOverlay().showDebugScreen()) return;
 		AtlasStorage storage = ParchmentAtlas.storage();
 		DimensionAtlas atlas = ParchmentAtlas.currentDimension();
 		if (storage == null || atlas == null) return;
@@ -232,11 +235,47 @@ public final class Minimap {
 		}
 	}
 
+	/** How many markers past the edge get a place on the rim: the nearest ones. */
+	private static final int RIM_MARKERS = 4;
+	/** How far in from the edge their icons sit, in GUI pixels. */
+	private static final int RIM_INSET = 9;
+
+	/**
+	 * Markers on the map, then the nearest few past its edge, each on the rim with a small pointer showing which
+	 * way it lies.
+	 */
 	private static void drawMarkers(GuiGraphicsExtractor g, View v, AtlasStorage storage, Identifier dimension) {
+		float scale = MARKER_SCALE * AtlasConfig.get().markerSize.factor;
+		List<Marker> far = new ArrayList<>();
 		for (Marker m : storage.getMarkers(dimension)) {
 			double sx = v.screenX(m.x() + 0.5), sy = v.screenY(m.z() + 0.5);
-			if (!v.contains(sx, sy, 4)) continue;
-			MarkerTextures.get(m.icon()).draw(g, (float) sx, (float) sy, MARKER_SCALE * AtlasConfig.get().markerSize.factor, m.colored(), 1.0F);
+			if (!v.contains(sx, sy, 4)) {
+				far.add(m);
+				continue;
+			}
+			MarkerTextures.get(m.icon()).draw(g, (float) sx, (float) sy, scale, m.colored(), 1.0F);
+		}
+		far.sort(Comparator.comparingDouble(m -> Math.hypot(m.x() + 0.5 - v.centerX(), m.z() + 0.5 - v.centerZ())));
+		int halo = Theme.halo() & 0xFFFFFF | 0xE0 << 24, ink = Theme.ink();
+		for (int i = 0; i < Math.min(RIM_MARKERS, far.size()); i++) {
+			Marker m = far.get(i);
+			double dx = v.screenX(m.x() + 0.5) - v.cx(), dy = v.screenY(m.z() + 0.5) - v.cy();
+			double[] at = MapText.rimPoint(dx, dy, v.radius() - RIM_INSET, v.round());
+			float ix = (float) (v.cx() + at[0]), iy = (float) (v.cy() + at[1]);
+			int cx = Math.round(ix), cy = Math.round(iy);
+			for (int r = -6; r <= 6; r++) {
+				int half = (int) Math.round(Math.sqrt(36.25 - r * r));
+				g.fill(cx - half, cy + r, cx + half + 1, cy + r + 1, halo);
+			}
+			MarkerTextures.get(m.icon()).draw(g, ix, iy, scale * 0.85F, m.colored(), 1.0F);
+			// The pointer: a little ink triangle just outside the icon.
+			g.pose().pushMatrix();
+			g.pose().translate(ix, iy);
+			g.pose().rotate((float) Math.atan2(dy, dx));
+			g.fill(7, -2, 8, 3, ink);
+			g.fill(8, -1, 9, 2, ink);
+			g.fill(9, 0, 10, 1, ink);
+			g.pose().popMatrix();
 		}
 	}
 

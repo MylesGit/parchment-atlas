@@ -167,6 +167,8 @@ public class ConfigScreen extends Screen {
 			d -> c.showScaleBar = !c.showScaleBar, "gui.parchment_atlas.settings.scale_bar.tooltip", Tab.GENERAL));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.edge_coordinates", onOff(c.edgeCoordinates)),
 			d -> c.edgeCoordinates = !c.edgeCoordinates, "gui.parchment_atlas.settings.edge_coordinates.tooltip", Tab.GENERAL));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.atlas_sounds", onOff(c.atlasSounds)),
+			d -> c.atlasSounds = !c.atlasSounds, "gui.parchment_atlas.settings.atlas_sounds.tooltip", Tab.GENERAL));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.cursor_info", onOff(c.showCursorInfo)),
 			d -> c.showCursorInfo = !c.showCursorInfo, "gui.parchment_atlas.settings.cursor_info.tooltip", Tab.GENERAL));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.marker_labels",
