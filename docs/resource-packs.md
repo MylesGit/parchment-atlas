@@ -37,6 +37,11 @@ climate. The game log lists every guess, with the file a pack would add to repla
 
 so `assets/terralith/atlas/biome/moonlight_grove.json` takes over from the guess.
 
+End biomes can also be drawn like one of the atlas's own End looks, which no vanilla biome has: `parchment_atlas:end_forest`
+(weeping trees), `end_mushroom` (giant mushrooms), `end_crystal` (crystal shards), `end_cracked` (cracked, corrupted
+ground), `end_wilds` (grass tufts) and `end_reef` (coral). A pack can restyle them through those biome files, or copy one
+for a modded biome.
+
 ## Tile sheets: `assets/<namespace>/textures/atlas/tile/<path>.png`
 
 32×48 autotile sheets in the Antique Atlas 4 layout: 4×6 pieces of 8×8 pixels covering outer corners, edges,

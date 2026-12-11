@@ -1,0 +1,13 @@
+{
+  "color": "#C9C2A6",
+  "textures": {
+    "parchment_atlas:biome/end/reef/end_reef_1": 1,
+    "parchment_atlas:biome/end/reef/end_reef_2": 1,
+    "parchment_atlas:biome/end/reef/end_reef_3": 1,
+    "parchment_atlas:biome/end/reef/end_reef_4": 1,
+    "parchment_atlas:biome/end/reef/end_reef_5": 1,
+    "parchment_atlas:biome/end/reef/end_reef_6": 1,
+    "parchment_atlas:biome/end/reef/end_reef_7": 1,
+    "parchment_atlas:biome/end/reef/end_reef_8": 1
+  }
+}

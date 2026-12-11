@@ -38,6 +38,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Hills and mountains keep their height bands in worlds with taller terrain. The bands stretch with a raised build limit, and by half again with Tectonic or Terralith, so ordinary hills no longer all draw as peaks.
 - Better guesses for big worldgen packs: Biomes O' Plenty's fungal jungle draws as jungle, Terralith's ashen savanna as savanna, gravel and cold deserts as gravelly hills, and magical biomes (Oh The Biomes We've Gone's enchanted tangle, skyris vale) as woods instead of mushroom fields. More Nether and End names are recognized too (weeping valleys, End lakes and grasslands).
 - Sky dimensions such as the Aether draw the gaps between their islands as void, like the End, and don't shade islands as mountain peaks.
+- Modded End biomes get their own art instead of all looking like vanilla End islands: weeping trees for End forests, giant mushrooms, crystal shards, cracked and corrupted ground, grass tufts and coral reefs, each with eight variants. They're picked from the biome's name, so they work for any End mod; Enderscape, BetterEnd, Biomes O' Plenty, Nullscape and End's Phantasm were checked biome by biome. End cave biomes no longer draw as open void.
 
 ## 1.3.1
 

@@ -94,6 +94,14 @@ public final class BiomeLookalike {
 	}
 
 	/** Words in biome ids, most specific first. A word matches whole words in the id ("lavender_forest"). */
+	// The mod's own End looks, drawn like no vanilla biome (assets/parchment_atlas/atlas/biome/end_*.json).
+	static final String END_FOREST = "parchment_atlas:end_forest";
+	static final String END_MUSHROOM = "parchment_atlas:end_mushroom";
+	static final String END_CRYSTAL = "parchment_atlas:end_crystal";
+	static final String END_CRACKED = "parchment_atlas:end_cracked";
+	static final String END_WILDS = "parchment_atlas:end_wilds";
+	static final String END_REEF = "parchment_atlas:end_reef";
+
 	private record Word(Kind kind, List<String> words) {
 	}
 
@@ -144,7 +152,8 @@ public final class BiomeLookalike {
 	/**
 	 * @param biomeId the modded biome, e.g. {@code terralith:lavender_forest}
 	 * @param tags    every tag the biome is in, as strings like {@code c:is_snowy}
-	 * @return the vanilla biome path to draw it like, e.g. {@code flower_forest}
+	 * @return the vanilla biome path to draw it like, e.g. {@code flower_forest}, or for End biomes possibly one of the
+	 *         mod's own End looks as a full id, e.g. {@code parchment_atlas:end_forest}
 	 */
 	public static String choose(String biomeId, Collection<String> tags, Climate climate) {
 		Set<String> t = Set.copyOf(tags);
@@ -153,13 +162,7 @@ public final class BiomeLookalike {
 
 		// The dimension comes first: a "forest" in the Nether is a Nether forest.
 		if (any(t, "c:is_void", "c:void", "forge:is_void")) return Kind.VOID.normal;
-		if (any(t, "minecraft:is_end", "c:is_end", "c:in_the_end", "c:end_islands", "c:is_outer_end_island", "forge:is_end")) {
-			boolean lively = any(t, "c:is_dense_vegetation", "c:vegetation_dense", "c:is_sparse_vegetation", "c:vegetation_sparse", "c:is_lush", "forge:is_lush")
-				|| hasWord(words, List.of("highlands", "forest", "garden", "jungle", "grove", "meadow", "lush", "bloom", "wilds", "reef", "overgrown", "thicket", "grassland", "grasslands", "mushroomland", "lake", "megalake", "swamp", "marsh"));
-			if (lively) return Kind.END_HIGHLANDS.normal;
-			// Mostly-empty End biomes draw as scattered islands rather than solid ground.
-			return hasWord(words, List.of("void", "empty", "abyss", "islets", "islands", "shattered", "floating")) ? "small_end_islands" : Kind.END.normal;
-		}
+		if (any(t, "minecraft:is_end", "c:is_end", "c:in_the_end", "c:end_islands", "c:is_outer_end_island", "forge:is_end")) return end(words, t);
 		if (any(t, "minecraft:is_nether", "c:is_nether", "c:in_nether", "forge:is_nether")) return nether(words, t).normal;
 
 		Kind kind = byName(words);
@@ -174,6 +177,28 @@ public final class BiomeLookalike {
 		boolean cold = climate.cold() || (!climate.known && any(t, "c:is_snowy", "c:snowy", "c:is_icy", "c:icy", "c:is_cold", "c:climate_cold",
 			"c:is_cold/overworld", "forge:is_snowy", "forge:is_cold", "forge:is_cold/overworld", "minecraft:spawns_snow_foxes"));
 		return cold ? kind.cold : kind.normal;
+	}
+
+	/** End biomes from other mods: their own End looks (trees, mushrooms, crystals...) where the name tells, else vanilla's. */
+	private static String end(String words, Set<String> t) {
+		// Cave biomes lie under the islands, so the surface is ordinary End stone.
+		if (hasWord(words, List.of("cave", "caves", "cavern", "caverns"))) return Kind.END.normal;
+		// Mostly-empty End biomes draw as scattered islands rather than solid ground.
+		if (hasWord(words, List.of("void", "empty", "abyss", "islets", "islands", "shattered", "floating"))) return "small_end_islands";
+		if (hasWord(words, List.of("chorus"))) return Kind.END_HIGHLANDS.normal;
+		if (hasWord(words, List.of("mushroom", "mushrooms", "mushroomland", "fungal", "fungus", "fungi", "shroom", "shrooms", "mycelium", "celestial"))) return END_MUSHROOM;
+		if (hasWord(words, List.of("crystal", "crystals", "crystalline", "amethyst", "geode", "shards", "starfield", "ice", "icy", "frozen"))) return END_CRYSTAL;
+		if (hasWord(words, List.of("reef", "reefs", "coral"))) return END_REEF;
+		if (hasWord(words, List.of("forest", "forests", "woods", "woodland", "woodlands", "grove", "groves", "jungle", "thicket", "trees", "umbrella",
+			"blossom", "blossoming"))) return END_FOREST;
+		if (hasWord(words, List.of("corrupt", "corrupted", "corruption", "barrens", "shadow", "shadowlands", "shadows", "dust", "dusty", "wastes",
+			"wasteland", "wastelands", "blighted", "scorched", "cracked", "desolate", "graveyard", "graveyards", "sulphur", "sulfur", "brimstone",
+			"umbra", "acid", "acidic", "acidburnt", "ash", "ashen"))) return END_CRACKED;
+		if (hasWord(words, List.of("wilds", "grassland", "grasslands", "meadow", "meadows", "field", "fields", "prairie", "garden", "gardens", "bloom",
+			"blooming", "overgrown", "lush", "shrubland", "shrublands", "oasis"))) return END_WILDS;
+		boolean lively = any(t, "c:is_dense_vegetation", "c:vegetation_dense", "c:is_sparse_vegetation", "c:vegetation_sparse", "c:is_lush", "forge:is_lush")
+			|| hasWord(words, List.of("highlands", "lake", "megalake", "swamp", "marsh"));
+		return lively ? Kind.END_HIGHLANDS.normal : Kind.END.normal;
 	}
 
 	private static Kind nether(String words, Set<String> t) {

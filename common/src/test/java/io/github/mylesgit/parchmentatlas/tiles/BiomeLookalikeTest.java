@@ -58,7 +58,7 @@ class BiomeLookalikeTest {
 	void netherAndEndBiomesStayInTheirDimension() {
 		drawnLike("basalt_deltas", "biomesoplenty:erupting_inferno", List.of("minecraft:is_nether"), ANY);
 		drawnLike("soul_sand_valley", "biomesoplenty:withered_abyss", List.of("minecraft:is_nether"), ANY);
-		drawnLike("end_highlands", "biomesoplenty:end_wilds", List.of("minecraft:is_end"), ANY);
+		drawnLike("parchment_atlas:end_wilds", "biomesoplenty:end_wilds", List.of("minecraft:is_end"), ANY);
 		drawnLike("small_end_islands", "betterend:empty_end_void", List.of("minecraft:is_end"), ANY);
 	}
 
@@ -81,6 +81,34 @@ class BiomeLookalikeTest {
 	void moddedNetherAndEndWords() {
 		drawnLike("crimson_forest", "incendium:weeping_valley", List.of("minecraft:is_nether"), ANY);
 		drawnLike("end_highlands", "betterend:megalake", List.of("minecraft:is_end"), ANY);
-		drawnLike("end_highlands", "betterend:glowing_grasslands", List.of("minecraft:is_end"), ANY);
+	}
+
+	@Test
+	void moddedEndBiomesGetTheirOwnLooks() {
+		List<String> end = List.of("minecraft:is_end");
+		drawnLike("parchment_atlas:end_forest", "enderscape:veiled_woodlands", end, ANY);
+		drawnLike("parchment_atlas:end_mushroom", "enderscape:celestial_grove", end, ANY);
+		drawnLike("parchment_atlas:end_wilds", "enderscape:magnia_fields", end, ANY);
+		drawnLike("parchment_atlas:end_cracked", "enderscape:corrupt_barrens", end, ANY);
+		drawnLike("small_end_islands", "enderscape:void_sky_islands", end, ANY);
+		drawnLike("parchment_atlas:end_crystal", "nullscape:crystal_peaks", end, ANY);
+		drawnLike("parchment_atlas:end_cracked", "nullscape:shadowlands", end, ANY);
+		drawnLike("small_end_islands", "nullscape:void_barrens", end, ANY);
+		drawnLike("parchment_atlas:end_reef", "biomesoplenty:end_reef", end, ANY);
+		drawnLike("parchment_atlas:end_cracked", "biomesoplenty:end_corruption", end, ANY);
+		drawnLike("parchment_atlas:end_wilds", "betterend:glowing_grasslands", end, ANY);
+		drawnLike("parchment_atlas:end_mushroom", "betterend:foggy_mushroomland", end, ANY);
+		drawnLike("parchment_atlas:end_forest", "betterend:umbrella_jungle", end, ANY);
+		drawnLike("end_highlands", "betterend:chorus_forest", end, ANY);
+		drawnLike("end_barrens", "biomesoplenty:end_flats", end, ANY);
+		drawnLike("parchment_atlas:end_forest", "betterend:shadow_forest", end, ANY);
+		drawnLike("parchment_atlas:end_forest", "betterend:blossoming_spires", end, ANY);
+		drawnLike("parchment_atlas:end_crystal", "betterend:ice_starfield", end, ANY);
+		drawnLike("parchment_atlas:end_cracked", "betterend:sulphur_springs", end, ANY);
+		drawnLike("parchment_atlas:end_cracked", "betterend:dragon_graveyards", end, ANY);
+		drawnLike("parchment_atlas:end_wilds", "betterend:neon_oasis", end, ANY);
+		drawnLike("parchment_atlas:end_cracked", "phantasm:acidburnt_abysses", end, ANY);
+		// Cave biomes lie under the islands; empty caves aren't open void.
+		drawnLike("end_barrens", "betterend:empty_aurora_cave", end, ANY);
 	}
 }
