@@ -157,8 +157,8 @@ public final class Minimap {
 
 	/**
 	 * The map art from the atlas's region cache. A square map draws one quad per region (a 96-pixel map shows two
-	 * to four) clipped to its box. A round one draws the same, clipped to the circle in bands of rows that end
-	 * exactly where the paper and ring do, so its edge stays put while the art scrolls smoothly.
+	 * to four) clipped to its box. A round one cuts the same regions into screen-pixel strips that end where the
+	 * circle does, so it scrolls as smoothly as the square one and its edge stays put.
 	 */
 	private static void drawTiles(GuiGraphicsExtractor g, View v, DimensionAtlas atlas) {
 		MapTileCache cache = ParchmentAtlas.mapCache(atlas);
@@ -201,23 +201,40 @@ public final class Minimap {
 			g.disableScissor();
 			return;
 		}
-		// Round: the same smoothly placed regions, clipped to the circle one band of rows at a time. The circle's
-		// edge is fixed whole GUI pixels (the same chords the paper and ring use), so it stays put while the art
-		// slides under it by fractions of a pixel, as smoothly as the markers on top. Rows with the same chord share
-		// one clip, so a 96-pixel map needs a few dozen bands, not one per row.
-		int bandFrom = v.y0();
-		int @Nullable [] bandChord = v.chord(v.radius(), bandFrom);
-		for (int y = v.y0() + 1; y <= v.y0() + v.size(); y++) {
-			int @Nullable [] c = y < v.y0() + v.size() ? v.chord(v.radius(), y) : null;
-			if (y < v.y0() + v.size() && java.util.Arrays.equals(c, bandChord)) continue;
-			if (bandChord != null) {
-				g.enableScissor(bandChord[0], bandFrom, bandChord[1], y);
-				drawRegions(g, textures, origins, pixelsPerTexel);
-				g.disableScissor();
+		// Round: each region is cut into strips, one per row of screen pixels (not GUI pixels), each as wide as the
+		// circle is on that row. The regions start on whole screen pixels as on the square map, so they scroll just
+		// as smoothly and a region border never falls inside a strip; the circle's edge is worked out on fixed
+		// screen rows, so it stays put. Consecutive rows with the same width are drawn as one quad.
+		int gs = (int) Math.round(guiScale);
+		int span = Math.round(RegionPainter.REGION_PX * pixelsPerTexel * gs);
+		double cx = v.cx() * gs, cy = v.cy() * gs, r = v.radius() * gs;
+		int top0 = v.y0() * gs, bottom0 = (v.y0() + v.size()) * gs;
+		g.pose().pushMatrix();
+		g.pose().scale(1.0F / gs, 1.0F / gs);
+		for (int i = 0; i < textures.size(); i++) {
+			int left = Math.round(origins.get(i)[0] * gs), top = Math.round(origins.get(i)[1] * gs);
+			int rowFrom = Math.max(top0, top), rowTo = Math.min(bottom0, top + span);
+			int runFrom = -1, runA = 0, runB = 0;
+			for (int y = rowFrom; y <= rowTo; y++) {
+				int a = 0, b = 0;
+				if (y < rowTo) {
+					double dy = y + 0.5 - cy;
+					if (Math.abs(dy) < r) {
+						double hw = Math.sqrt(r * r - dy * dy);
+						a = Math.max((int) Math.round(cx - hw), left);
+						b = Math.min((int) Math.round(cx + hw), left + span);
+					}
+				}
+				if (runFrom >= 0 && a == runA && b == runB && y < rowTo) continue;
+				if (runFrom >= 0 && runB > runA) {
+					g.blit(RenderPipelines.GUI_TEXTURED, textures.get(i), runA, runFrom, runA - left, runFrom - top, runB - runA, y - runFrom, span, span);
+				}
+				runFrom = y;
+				runA = a;
+				runB = b;
 			}
-			bandFrom = y;
-			bandChord = c;
 		}
+		g.pose().popMatrix();
 	}
 
 	private static void drawRegions(GuiGraphicsExtractor g, List<Identifier> textures, List<float[]> origins, float pixelsPerTexel) {
