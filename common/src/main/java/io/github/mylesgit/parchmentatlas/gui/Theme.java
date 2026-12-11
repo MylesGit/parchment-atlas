@@ -93,6 +93,34 @@ public final class Theme {
 		return dark() ? 0xFFFF7A66 : 0xFFB02E26;
 	}
 
+	/** Tooltip paper: a slip a shade lighter than the page, so it stands off the map. */
+	public static int tooltipPaper() {
+		return dark() ? 0xFF2E2824 : 0xFFEBD3A3;
+	}
+
+	/** The slip's top edge, catching the light. */
+	public static int tooltipEdgeLight() {
+		return dark() ? 0xFF3A332D : 0xFFF4E2BC;
+	}
+
+	/** The slip's bottom edge. */
+	public static int tooltipEdgeDark() {
+		return dark() ? 0xFF231F1C : 0xFFD9BC86;
+	}
+
+	/** The ink line around a tooltip. */
+	public static int tooltipBorder() {
+		return dark() ? 0xFF6B5A44 : 0xFF5A3A1E;
+	}
+
+	/**
+	 * Secondary tooltip lines (coordinates, hints), as an RGB value for {@code Component.withColor}. Same as
+	 * {@link #inkSoft}, which is readable on the tooltip paper in both themes.
+	 */
+	public static int tooltipSoft() {
+		return inkSoft() & 0xFFFFFF;
+	}
+
 	// ---- pixel conversion (pure functions; safe on any thread) ------------------------------------------------------
 
 	/** Map content: light paper becomes dark, dark ink becomes cream, real colors stay colorful. */
@@ -235,6 +263,7 @@ public final class Theme {
 			if (shade != null) Minecraft.getInstance().getTextureManager().release(shade.texture());
 		}
 		shades.clear();
+		MapLabels.clear();
 	}
 
 	/**

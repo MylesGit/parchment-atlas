@@ -8,7 +8,7 @@ import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.marker.RecentMarkers;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -25,16 +25,17 @@ import java.util.List;
  * Pick an icon, a name and a style for a marker. Opened by clicking the map in "add marker" mode, or by clicking an
  * existing marker to edit it.
  *
- * <p>A small card next to the marker's spot, with the atlas still showing around it. Top to bottom: the chosen icon
- * and the name; the Symbols / Structures tabs and the Colored checkbox; the icon grid; then To-do, Delete (when
- * editing) and Done. Esc cancels. A new marker starts on the icon and style used last.
+ * <p>A small card next to the marker's spot, with the atlas still showing around it. Top to bottom: the chosen icon,
+ * the name and the style switch (the icon drawn in its Default and Colored styles; pick one); the Symbols /
+ * Structures tabs; the icon grid; then To-do, Delete (when editing) and Done. Esc cancels. A new marker starts on the
+ * icon and style used last.
  */
 public class MarkerEditScreen extends Screen {
-	/** Nine columns leave room for both tabs and the Colored checkbox on one row. */
+	/** Nine columns leave room for the name field beside the style switch. */
 	private static final int MIN_COLUMNS = 9;
 	private static final int CELL = 18;
 	private static final int FIELD_H = 20;
-	/** The tabs and Colored checkbox row. */
+	/** The tabs row. */
 	private static final int TAB_H = 12;
 	private static final int BUTTON_H = 16;
 	/** How far the card's pointer sticks out toward the marker's spot. */
@@ -52,7 +53,8 @@ public class MarkerEditScreen extends Screen {
 	/** Which tab is showing: true = Structures, false = Symbols. */
 	private boolean structures;
 	private @Nullable EditBox labelBox;
-	private @Nullable InkButton coloredBox;
+	private @Nullable StyleButton defaultStyle, coloredStyle;
+	private @Nullable InkButton todoBox;
 	private @Nullable Layout layout;
 
 	public MarkerEditScreen(AtlasScreen parent, Identifier dimension, int x, int z, @Nullable Marker existing) {
@@ -143,6 +145,16 @@ public class MarkerEditScreen extends Screen {
 		public int fieldX() {
 			return contentX() + FIELD_H + 4;
 		}
+
+		/** Left edge of the style switch (two icon-sized cells) at the right end of the name row. */
+		public int styleX() {
+			return contentX() + contentW() - 2 * FIELD_H;
+		}
+
+		/** Right edge of the name strip, leaving a gap before the style switch. */
+		public int fieldRight() {
+			return styleX() - 4;
+		}
 	}
 
 	/** The icons on the current tab. */
@@ -177,58 +189,83 @@ public class MarkerEditScreen extends Screen {
 		int right = l.contentX() + l.contentW();
 
 		// The name field: no stone border, ink text on a lighter strip with an underline (drawn in extractRenderState).
-		labelBox = new EditBox(font, l.fieldX() + 4, l.fieldY() + 6, right - l.fieldX() - 8, 10, Component.translatable("gui.parchment_atlas.marker.label"));
+		labelBox = new EditBox(font, l.fieldX() + 4, l.fieldY() + 6, l.fieldRight() - l.fieldX() - 8, 10, Component.translatable("gui.parchment_atlas.marker.label"));
 		labelBox.setBordered(false);
 		labelBox.setTextColor(Theme.ink());
 		labelBox.setMaxLength(48);
 		labelBox.setValue(label);
 		labelBox.setResponder(text -> label = text);
-		labelBox.setTooltip(Tooltip.create(Component.translatable("gui.parchment_atlas.marker.keys_hint")));
 		addRenderableWidget(labelBox);
 		setInitialFocus(labelBox);
 
-		// Colored: a checkbox at the right of the tab row, grayed out when the icon has only one style.
-		Component coloredText = Component.translatable("gui.parchment_atlas.marker.style.colored");
-		int coloredW = font.width(coloredText) + 17;
-		coloredBox = new InkButton(right - coloredW, l.tabY(), coloredW, TAB_H, coloredText, b -> {
-			colored = !colored;
-			syncColoredBox();
-		}, true);
-		addRenderableWidget(coloredBox);
-		syncColoredBox();
+		// The style switch: the chosen icon in its Default and Colored styles, the one in use outlined in ink. It
+		// shows what each style looks like, so it needs no words; Colored grays out when the icon has one style.
+		defaultStyle = addRenderableWidget(new StyleButton(l.styleX(), l.fieldY(), false));
+		coloredStyle = addRenderableWidget(new StyleButton(l.styleX() + FIELD_H, l.fieldY(), true));
+		syncStyle();
 
 		// To-do is a checkbox: on makes the marker an open to-do (or keeps it done if it already was), off clears it.
 		Component todoText = Component.translatable("gui.parchment_atlas.marker.todo");
-		InkButton todo = new InkButton(l.contentX(), l.buttonY(), font.width(todoText) + 17, BUTTON_H, todoText, b -> {
+		InkButton todo = todoBox = new InkButton(l.contentX(), l.buttonY(), font.width(todoText) + 17, BUTTON_H, todoText, b -> {
 			InkButton box = (InkButton) b;
 			box.setChecked(!box.checked());
 			task = !box.checked() ? Marker.Task.NONE : task == Marker.Task.DONE ? Marker.Task.DONE : Marker.Task.OPEN;
 		}, true);
 		todo.setChecked(task != Marker.Task.NONE);
-		todo.setTooltip(Tooltip.create(Component.translatable("gui.parchment_atlas.marker.task.tooltip")));
 		addRenderableWidget(todo);
 
 		int doneW = Math.max(44, font.width(CommonComponents.GUI_DONE) + 16);
 		addRenderableWidget(new InkButton(right - doneW, l.buttonY(), doneW, BUTTON_H, CommonComponents.GUI_DONE, b -> save(), false));
 		if (existing != null) {
+			// Delete is plain red ink, like Delete in the map's right-click menu, so it doesn't weigh as much as Done.
 			Component deleteText = Component.translatable("gui.parchment_atlas.marker.delete");
-			int deleteW = font.width(deleteText) + 12;
-			addRenderableWidget(new InkButton(right - doneW - 4 - deleteW, l.buttonY(), deleteW, BUTTON_H, deleteText, b -> delete(), false));
+			int deleteW = font.width(deleteText) + 8;
+			addRenderableWidget(new InkButton(right - doneW - 6 - deleteW, l.buttonY(), deleteW, BUTTON_H, deleteText, b -> delete(), false).danger());
 		}
 	}
 
-	/** Matches the Colored checkbox to the current icon and choice. */
-	private void syncColoredBox() {
-		if (coloredBox == null) return;
-		boolean available = MarkerTextures.get(icon).hasColored();
-		coloredBox.active = available;
-		coloredBox.setChecked(available && colored);
-		coloredBox.setTooltip(available ? null : Tooltip.create(Component.translatable("gui.parchment_atlas.marker.one_style")));
+	/** Matches the style switch to the current icon: Colored can't be picked when the icon has only one style. */
+	private void syncStyle() {
+		if (coloredStyle != null) coloredStyle.active = MarkerTextures.get(icon).hasColored();
+	}
+
+	/** Whether the colored style is in use: chosen, and the icon has one. */
+	private boolean showsColored() {
+		return colored && MarkerTextures.get(icon).hasColored();
 	}
 
 	private void pickIcon(Identifier id) {
 		icon = id;
-		syncColoredBox();
+		syncStyle();
+	}
+
+	/**
+	 * One half of the style switch: the chosen icon drawn in one style, outlined in ink when that style is in use.
+	 * A real button, so Tab reaches it and Enter or Space picks it.
+	 */
+	private final class StyleButton extends Button {
+		private final boolean isColored;
+
+		StyleButton(int x, int y, boolean coloredStyle) {
+			super(x, y, FIELD_H, FIELD_H, Component.translatable(coloredStyle ? "gui.parchment_atlas.marker.style.colored" : "gui.parchment_atlas.marker.style.default"),
+				b -> colored = coloredStyle, DEFAULT_NARRATION);
+			this.isColored = coloredStyle;
+		}
+
+		@Override
+		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+			int x0 = getX(), y0 = getY(), size = getWidth();
+			boolean inUse = showsColored() == isColored;
+			boolean lit = active && (isHovered() || isFocused());
+			if (inUse) drawSelectedCell(g, x0, y0, size);
+			else {
+				if (lit) g.fill(x0, y0, x0 + size, y0 + size, Theme.hover());
+				outline(g, x0, y0, x0 + size, y0 + size, lit ? Theme.ink() : (Theme.panelBorder() & 0xFFFFFF) | 0x80000000);
+			}
+			MarkerTexture t = MarkerTextures.get(icon);
+			if (active) drawInCell(g, t, x0, y0, size, isColored);
+			else drawInCell(g, t, x0, y0, size, false, 0.45F);
+		}
 	}
 
 	private void save() {
@@ -282,11 +319,15 @@ public class MarkerEditScreen extends Screen {
 
 	/** An icon centered in a square cell of the given size. */
 	private static void drawInCell(GuiGraphicsExtractor g, MarkerTexture t, int cx, int cy, int size, boolean colored) {
+		drawInCell(g, t, cx, cy, size, colored, 1.0F);
+	}
+
+	private static void drawInCell(GuiGraphicsExtractor g, MarkerTexture t, int cx, int cy, int size, boolean colored, float brightness) {
 		float scale = 16.0F / Math.max(t.width(), t.height());
 		// Center the icon in its cell regardless of the texture's own offset.
 		float ox = cx + size / 2.0F - (t.offsetX() + t.width() / 2.0F) * scale;
 		float oy = cy + size / 2.0F - (t.offsetY() + t.height() / 2.0F) * scale;
-		t.draw(g, ox, oy, scale, colored, 1.0F);
+		t.draw(g, ox, oy, scale, colored, brightness);
 	}
 
 	private static void drawSelectedCell(GuiGraphicsExtractor g, int cx, int cy, int size) {
@@ -317,7 +358,11 @@ public class MarkerEditScreen extends Screen {
 		}
 	}
 
-	private static boolean inside(double mx, double my, int x0, int y0, int w, int h) {
+	private static boolean over(@Nullable Button b, double mx, double my) {
+		return b != null && inside(mx, my, b.getX(), b.getY(), b.getWidth(), b.getHeight());
+	}
+
+		private static boolean inside(double mx, double my, int x0, int y0, int w, int h) {
 		return mx >= x0 && mx < x0 + w && my >= y0 && my < y0 + h;
 	}
 
@@ -332,15 +377,15 @@ public class MarkerEditScreen extends Screen {
 		int ink = Theme.ink();
 		int right = l.contentX() + l.contentW();
 		MarkerTexture current = MarkerTextures.get(icon);
-		boolean showColored = colored && current.hasColored();
+		boolean showColored = showsColored();
 
 		// The chosen icon, then the name: a lighter strip with an ink underline (darker while typing).
 		drawSelectedCell(g, l.contentX(), l.fieldY(), FIELD_H);
 		drawInCell(g, current, l.contentX(), l.fieldY(), FIELD_H, showColored);
 		if (inside(mouseX, mouseY, l.contentX(), l.fieldY(), FIELD_H, FIELD_H)) tooltip = current.displayName();
 		boolean typing = labelBox != null && labelBox.isFocused();
-		g.fill(l.fieldX(), l.fieldY(), right, l.fieldY() + FIELD_H, Theme.hover());
-		g.fill(l.fieldX(), l.fieldY() + FIELD_H - 1, right, l.fieldY() + FIELD_H, typing ? ink : Theme.panelBorder());
+		g.fill(l.fieldX(), l.fieldY(), l.fieldRight(), l.fieldY() + FIELD_H, Theme.hover());
+		g.fill(l.fieldX(), l.fieldY() + FIELD_H - 1, l.fieldRight(), l.fieldY() + FIELD_H, typing ? ink : Theme.panelBorder());
 
 		// Tabs: the current one in ink and underlined, the other one soft.
 		for (boolean tab : new boolean[]{false, true}) {
@@ -372,7 +417,18 @@ public class MarkerEditScreen extends Screen {
 			g.text(font, current.displayName(), labelBox.getX(), labelBox.getY(), Theme.inkSoft() & 0x99FFFFFF, false);
 		}
 
-		if (tooltip != null) g.setTooltipForNextFrame(font, tooltip, mouseX, mouseY);
+		// The widgets' tooltips, on parchment like the rest of the atlas's.
+		// (Bounds are checked by hand: a grayed-out widget doesn't count as under the mouse, but still explains itself.)
+		if (tooltip == null) {
+			if (over(defaultStyle, mouseX, mouseY)) tooltip = defaultStyle.getMessage();
+			else if (over(coloredStyle, mouseX, mouseY)) {
+				tooltip = current.hasColored() ? coloredStyle.getMessage() : Component.translatable("gui.parchment_atlas.marker.one_style");
+			} else if (over(todoBox, mouseX, mouseY)) tooltip = Component.translatable("gui.parchment_atlas.marker.task.tooltip");
+			else if (labelBox != null && inside(mouseX, mouseY, l.fieldX(), l.fieldY(), l.fieldRight() - l.fieldX(), FIELD_H)) {
+				tooltip = Component.translatable("gui.parchment_atlas.marker.keys_hint");
+			}
+		}
+		if (tooltip != null) ParchmentTooltip.draw(g, font, font.split(tooltip, 200), mouseX, mouseY, width, height);
 	}
 
 	@Override
@@ -389,10 +445,7 @@ public class MarkerEditScreen extends Screen {
 		boolean up = event.key() == InputConstants.KEY_UP, down = event.key() == InputConstants.KEY_DOWN;
 		if ((up || down) && labelBox != null && labelBox.isFocused()) {
 			if (event.hasShiftDown()) {
-				if (MarkerTextures.get(icon).hasColored()) {
-					colored = !colored;
-					syncColoredBox();
-				}
+				if (MarkerTextures.get(icon).hasColored()) colored = !colored;
 			} else {
 				List<MarkerTexture> icons = tabIcons();
 				if (!icons.isEmpty()) {

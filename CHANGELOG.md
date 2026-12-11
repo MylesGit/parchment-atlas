@@ -6,6 +6,13 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- Tooltips on the atlas and in the marker editor are slips of parchment with an ink outline instead of Minecraft's dark purple boxes, and follow the Night theme.
+- Marker names are lettered onto the map in spaced small capitals with a paper halo, the way old maps letter place names over terrain, instead of sitting on paper boxes. Names with letters outside that alphabet (accents, other scripts) keep the game's font.
+- The marker list gives distances in blocks, like tooltips and the scale bar, with a small arrow showing which way each marker lies on the map.
+- The bookmarks are leather: light tan for the view toggles on the right, darker brown for the tools on the left, and purple still for the Nether portal one. Hovering a bookmark nudges it out a little; it only pulls out fully while it's switched on, so the two no longer look alike. Dimension tabs nudge on hover too.
+- The minimap has a leather rim like the book's, with a gold N set into the top and your coordinates on a leather plate underneath.
+- In the marker editor, the Colored checkbox is replaced by a switch beside the name that shows the icon in both its styles; click the one you want. Delete is plain red text, so it doesn't look as important as Done.
+
 ## 1.3.1
 
 - The mod has its own icon in the mod list: a pixel-art atlas open to a hand-drawn map.

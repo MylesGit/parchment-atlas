@@ -29,7 +29,12 @@ import java.util.List;
 public final class Minimap {
 	private static final Identifier PLAYER = ParchmentAtlas.id("textures/gui/player.png");
 	private static final int EDGE = 4;
-	private static final int LABEL_H = 11;
+	/** The leather rim around the map, like the book's cover: dark edge, leather, a tooled line, dark inner edge. */
+	private static final int RIM = 5;
+	/** How far the coordinates plate hangs below the rim. */
+	private static final int PLATE_BELOW = 12;
+	private static final int LEATHER_EDGE = 0xFF1C0F00, LEATHER_LIGHT = 0xFF75321E, LEATHER = 0xFF5F2513, LEATHER_DARK = 0xFF4C1A0B,
+		TOOLING = 0xFF6E2F1A, GOLD = 0xFFE9C77B, GOLD_SHADOW = 0xFF2A1206;
 	/** Marker icons are drawn at this fraction of their texture size (times the Marker Size setting). */
 	private static final float MARKER_SCALE = 0.4F;
 	/** How far beyond the visible area map regions are painted ahead of time, in blocks. */
@@ -54,9 +59,9 @@ public final class Minimap {
 		int screenW = minecraft.getWindow().getGuiScaledWidth(), screenH = minecraft.getWindow().getGuiScaledHeight();
 		boolean left = config.minimapCorner == AtlasConfig.MinimapCorner.TOP_LEFT || config.minimapCorner == AtlasConfig.MinimapCorner.BOTTOM_LEFT;
 		boolean top = config.minimapCorner == AtlasConfig.MinimapCorner.TOP_LEFT || config.minimapCorner == AtlasConfig.MinimapCorner.TOP_RIGHT;
-		int labelH = config.minimapCoordinates ? LABEL_H : 0;
-		int x0 = left ? EDGE : screenW - EDGE - size;
-		int y0 = top ? EDGE : screenH - EDGE - size - labelH;
+		int labelH = config.minimapCoordinates ? PLATE_BELOW : 0;
+		int x0 = left ? EDGE + RIM : screenW - EDGE - RIM - size;
+		int y0 = top ? EDGE + RIM : screenH - EDGE - RIM - size - labelH;
 		boolean round = config.minimapShape == AtlasConfig.MinimapShape.CIRCLE;
 
 		float partial = delta.getGameTimeDeltaPartialTick(false);
@@ -65,18 +70,29 @@ public final class Minimap {
 		double blocksPerPixel = AtlasConfig.MINIMAP_ZOOMS[config.minimapZoom];
 		View view = new View(x0, y0, size, round, px, pz, blocksPerPixel);
 
+		drawRim(g, view);
 		drawPaper(g, view);
 		drawTiles(g, view, atlas);
 		drawMarkers(g, view, storage, ParchmentAtlas.dimensionId(minecraft.level));
 		drawPlayer(g, view, player.getYRot());
-		drawFrame(g, view);
+		drawNorth(g, view);
 		if (config.minimapCoordinates) {
+			// The coordinates on a leather plate hanging under the rim, lettered in gold like the book's spine.
 			String text = Mth.floor(player.getX()) + ", " + Mth.floor(player.getY()) + ", " + Mth.floor(player.getZ());
 			int w = minecraft.font.width(text);
-			int lx = x0 + (size - w) / 2, ly = y0 + size + 2;
-			g.fill(lx - 3, ly - 1, lx + w + 3, ly + LABEL_H - 2, Theme.labelBacking());
-			g.text(minecraft.font, Component.literal(text), lx, ly, Theme.ink(), false);
+			int lx = x0 + (size - w) / 2, top0 = y0 + size + 3, bottom = top0 + 13;
+			g.fill(lx - 7, top0, lx + w + 7, bottom + 1, LEATHER_EDGE);
+			g.fill(lx - 6, top0, lx + w + 6, bottom, LEATHER);
+			g.fill(lx - 6, bottom - 1, lx + w + 6, bottom, LEATHER_DARK);
+			gold(g, minecraft, text, lx, top0 + 3);
 		}
+	}
+
+	/** Gold lettering with a dark shadow, as tooled into leather. */
+	private static void gold(GuiGraphicsExtractor g, Minecraft minecraft, String text, int x, int y) {
+		Component c = Component.literal(text);
+		g.text(minecraft.font, c, x + 1, y + 1, GOLD_SHADOW, false);
+		g.text(minecraft.font, c, x, y, GOLD, false);
 	}
 
 	/**
@@ -234,33 +250,42 @@ public final class Minimap {
 		g.pose().popMatrix();
 	}
 
-	/** A one-pixel border (a ring on a round map) and a small N at the top. */
-	private static void drawFrame(GuiGraphicsExtractor g, View v) {
-		int border = Theme.panelBorder();
+	/**
+	 * The leather rim, drawn before the paper (the paper and the map cover its middle). A round map gets concentric
+	 * rings cut from the same {@link View#chord}s as the paper, so they meet it without gaps.
+	 */
+	private static void drawRim(GuiGraphicsExtractor g, View v) {
+		int[] colors = {LEATHER_EDGE, LEATHER_LIGHT, LEATHER, TOOLING, LEATHER_EDGE};
 		if (!v.round()) {
 			int x0 = v.x0(), y0 = v.y0(), x1 = x0 + v.size(), y1 = y0 + v.size();
-			g.fill(x0 - 1, y0 - 1, x1 + 1, y0, border);
-			g.fill(x0 - 1, y1, x1 + 1, y1 + 1, border);
-			g.fill(x0 - 1, y0, x0, y1, border);
-			g.fill(x1, y0, x1 + 1, y1, border);
-		} else {
-			// The ring is the circle one pixel bigger than the map, minus the map's own rows (same rounding).
-			for (int y = v.y0() - 1; y <= v.y0() + v.size(); y++) {
-				int[] outer = v.chord(v.radius() + 1, y);
-				if (outer == null) continue;
-				int[] inner = y >= v.y0() && y < v.y0() + v.size() ? v.chord(v.radius(), y) : null;
-				if (inner == null) {
-					g.fill(outer[0], y, outer[1], y + 1, border);
-					continue;
-				}
-				g.fill(Math.min(outer[0], inner[0] - 1), y, inner[0], y + 1, border);
-				g.fill(inner[1], y, Math.max(outer[1], inner[1] + 1), y + 1, border);
+			// The outer edge with its corner pixels left off, so the rim's corners look rounded.
+			g.fill(x0 - RIM + 1, y0 - RIM, x1 + RIM - 1, y1 + RIM, LEATHER_EDGE);
+			g.fill(x0 - RIM, y0 - RIM + 1, x1 + RIM, y1 + RIM - 1, LEATHER_EDGE);
+			for (int i = 1; i < colors.length; i++) {
+				int out = RIM - i;
+				g.fill(x0 - out, y0 - out, x1 + out, y1 + out, colors[i]);
+			}
+			// Light catches the top and left of the leather, shadow sits along its bottom.
+			g.fill(x0 - RIM + 1, y0 - RIM + 2, x0 - RIM + 2, y1 + RIM - 1, LEATHER_LIGHT);
+			g.fill(x0 - RIM + 1, y1 + RIM - 2, x1 + RIM - 1, y1 + RIM - 1, LEATHER_DARK);
+			return;
+		}
+		for (int i = 0; i < colors.length; i++) {
+			double r = v.radius() + RIM - i;
+			for (int y = (int) Math.floor(v.cy() - r) - 1; y <= (int) Math.ceil(v.cy() + r); y++) {
+				int[] c = v.chord(r, y);
+				if (c != null) g.fill(c[0], y, c[1], y + 1, colors[i]);
 			}
 		}
+	}
+
+	/** A gold N on a small leather notch set into the top of the rim. */
+	private static void drawNorth(GuiGraphicsExtractor g, View v) {
 		Minecraft minecraft = Minecraft.getInstance();
-		int nx = (int) Math.round(v.cx()) - minecraft.font.width("N") / 2;
-		int ny = v.y0() + 2;
-		g.fill(nx - 2, ny - 1, nx + minecraft.font.width("N") + 2, ny + 9, Theme.labelBacking());
-		g.text(minecraft.font, Component.literal("N"), nx, ny, Theme.ink(), false);
+		int cx = (int) Math.round(v.cx()), top = v.y0() - 7;
+		g.fill(cx - 5, top, cx + 5, top + 12, LEATHER_EDGE);
+		g.fill(cx - 4, top + 1, cx + 4, top + 11, LEATHER);
+		g.fill(cx - 4, top + 1, cx + 4, top + 2, LEATHER_LIGHT);
+		gold(g, minecraft, "N", cx - minecraft.font.width("N") / 2, top + 3);
 	}
 }
