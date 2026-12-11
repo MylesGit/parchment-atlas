@@ -10,7 +10,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
@@ -67,6 +66,8 @@ public class ConfigScreen extends Screen {
 	/** Where Export Markers wrote its file: clicking it again opens the folder. */
 	private java.nio.file.@Nullable Path exportedFolder;
 	private int panelX, panelY, panelW, panelH;
+	/** Each button's tooltip, drawn on parchment (see {@link ParchmentTooltip}) instead of Minecraft's purple box. */
+	private final java.util.Map<Button, Component> tips = new java.util.IdentityHashMap<>();
 
 	public ConfigScreen(@Nullable Screen parent) {
 		super(Component.translatable("gui.parchment_atlas.settings"));
@@ -116,6 +117,9 @@ public class ConfigScreen extends Screen {
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.portal_overlay",
 				c.portalOverlay ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF),
 			d -> c.portalOverlay = !c.portalOverlay, "gui.parchment_atlas.settings.portal_overlay.tooltip", Tab.MAP));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.map_lettering",
+				Component.translatable(c.mapLettering ? "gui.parchment_atlas.settings.map_lettering.atlas" : "gui.parchment_atlas.settings.map_lettering.minecraft")),
+			d -> c.mapLettering = !c.mapLettering, "gui.parchment_atlas.settings.map_lettering.tooltip", Tab.MAP));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.torn_edge", onOff(c.tornEdge)),
 			d -> c.tornEdge = !c.tornEdge, "gui.parchment_atlas.settings.torn_edge.tooltip", Tab.MAP));
 		BooleanSupplier minimapOn = () -> c.minimap;
@@ -189,6 +193,7 @@ public class ConfigScreen extends Screen {
 	@Override
 	protected void init() {
 		super.init();
+		tips.clear();
 		List<Setting> settings = settings();
 		int rowCount = maxRows(settings);
 		// The title goes only if the page wouldn't fit otherwise (the smallest windows).
@@ -240,7 +245,7 @@ public class ConfigScreen extends Screen {
 			Theme.clear();
 			minecraft.gui.setScreen(new ConfigScreen(parent));
 		}, false);
-		reset.setTooltip(Tooltip.create(Component.translatable("gui.parchment_atlas.settings.reset.tooltip")));
+		tips.put(reset, (Component.translatable("gui.parchment_atlas.settings.reset.tooltip")));
 		addRenderableWidget(reset);
 		addRenderableWidget(new InkButton(x0 + PAGE_W - half, bottomY, half, 20, CommonComponents.GUI_DONE, b -> onClose(), false));
 	}
@@ -264,7 +269,7 @@ public class ConfigScreen extends Screen {
 			b.active = false;
 		}, false);
 		clear.active = inWorld;
-		clear.setTooltip(Tooltip.create(Component.translatable(inWorld
+		tips.put(clear, (Component.translatable(inWorld
 			? "gui.parchment_atlas.settings.clear_trails.tooltip" : "gui.parchment_atlas.settings.clear_trails.no_world")));
 		addRenderableWidget(clear);
 	}
@@ -296,7 +301,7 @@ public class ConfigScreen extends Screen {
 			}
 		}, false);
 		export.active = inWorld;
-		export.setTooltip(Tooltip.create(Component.translatable(inWorld
+		tips.put(export, (Component.translatable(inWorld
 			? "gui.parchment_atlas.settings.export_markers.tooltip" : "gui.parchment_atlas.settings.export_markers.no_world")));
 		addRenderableWidget(export);
 	}
@@ -318,7 +323,7 @@ public class ConfigScreen extends Screen {
 			if (!applies && s.notApplicableKey() != null) {
 				tip = Component.translatable(s.notApplicableKey()).append("\n\n").append(tip);
 			}
-			row.button().setTooltip(Tooltip.create(tip));
+			tips.put(row.button(), (tip));
 		}
 	}
 
@@ -388,6 +393,15 @@ public class ConfigScreen extends Screen {
 			int sx = colorButton.getX() + colorButton.getWidth() - 14, sy = colorButton.getY() + 6;
 			g.fill(sx - 1, sy - 1, sx + 9, sy + 9, Theme.panelBorder());
 			g.fill(sx, sy, sx + 8, sy + 8, color);
+		}
+		// The hovered button's tooltip, wrapped like Minecraft's. Bounds are checked by hand so a grayed-out setting
+		// still says why it doesn't apply.
+		for (java.util.Map.Entry<Button, Component> tip : tips.entrySet()) {
+			Button b = tip.getKey();
+			if (b.visible && mouseX >= b.getX() && mouseX < b.getX() + b.getWidth() && mouseY >= b.getY() && mouseY < b.getY() + b.getHeight()) {
+				ParchmentTooltip.draw(g, font, font.split(tip.getValue(), 170), mouseX, mouseY, width, height);
+				break;
+			}
 		}
 	}
 }

@@ -65,7 +65,6 @@ public class AtlasScreen extends Screen {
 	private static final Identifier PLAYER = ParchmentAtlas.id("textures/gui/player.png");
 
 	/** Behind the cursor info above the book, so it reads over any world (snow, sky, lava...). */
-	private static final int STATUS_BACKING = 0xB0000000;
 	/** Page border around the map, in book pixels. */
 	private static final int MAP_X = 17, MAP_Y = 11;
 	private static final int BOOKMARK_W = 24, BOOKMARK_H = 18, BOOKMARK_Y = 18, BOOKMARK_GAP = 2;
@@ -1130,19 +1129,25 @@ public class AtlasScreen extends Screen {
 
 	/** Biome and coordinates under the cursor, above the book's top-left corner (below the book on tiny screens). */
 	private void drawCursorInfo(GuiGraphicsExtractor g, DimensionAtlas atlas, double bx, double by) {
-		statusY = bookY >= 12 ? bookY - 11 : toScreenY(bookH + TAB_OUT) + 2;
+		statusY = bookY >= 15 ? bookY - 12 : toScreenY(bookH + TAB_OUT) + 4;
 		if (!AtlasConfig.get().showCursorInfo || !inMap(bx, by)) return;
 		int left = bookX, right = toScreenX(bookW);
 		int wx = Mth.floor(bookToWorldX(bx));
 		int wz = Mth.floor(bookToWorldZ(by));
 		TileKey key = atlas.get(wx >> 4, wz >> 4);
-		Component where = Component.translatable("gui.parchment_atlas.coords", wx, wz);
+		Component where = Component.translatable("gui.parchment_atlas.coords", wx, wz).withColor(Theme.tooltipSoft());
 		Component line = key == null
 			? Component.translatable("gui.parchment_atlas.unexplored").append("  ").append(where)
 			: biomeName(key.biome()).copy().append(drawnLike(key.biome())).append("  ").append(where);
 		if (left + font.width(line) <= right) {
-			g.fill(left - 2, statusY - 2, left + font.width(line) + 2, statusY + 10, STATUS_BACKING);
-			g.text(font, line, left, statusY, 0xFFFFFFFF, true);
+			// A slip of parchment like the tooltips: ink outline, paper, lighter top edge, darker bottom edge.
+			int x0 = left - 4, y0 = statusY - 3, x1 = left + font.width(line) + 4, y1 = statusY + 11;
+			g.fill(x0 + 1, y0 + 2, x1 + 1, y1 + 1, 0x40000000);
+			g.fill(x0, y0, x1, y1, Theme.tooltipBorder());
+			g.fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, Theme.tooltipPaper());
+			g.fill(x0 + 1, y0 + 1, x1 - 1, y0 + 2, Theme.tooltipEdgeLight());
+			g.fill(x0 + 1, y1 - 2, x1 - 1, y1 - 1, Theme.tooltipEdgeDark());
+			g.text(font, line, left, statusY, Theme.ink(), false);
 		}
 	}
 
@@ -1241,7 +1246,7 @@ public class AtlasScreen extends Screen {
 	private static Component drawnLike(Identifier biome) {
 		Identifier lookalike = BiomeTileProviders.lookalikeFor(biome);
 		if (lookalike == null) return Component.literal("");
-		return Component.literal(" ").append(Component.translatable("gui.parchment_atlas.drawn_like", biomeName(lookalike)).withColor(0xB8B8B8));
+		return Component.literal(" ").append(Component.translatable("gui.parchment_atlas.drawn_like", biomeName(lookalike)).withColor(Theme.tooltipSoft()));
 	}
 
 	private static Component biomeName(Identifier biome) {
@@ -1767,8 +1772,24 @@ public class AtlasScreen extends Screen {
 		int blocks = scaleBarBlocks(pixelsPerBlock());
 		int length = (int) Math.round(blocks * pixelsPerBlock());
 		int x0 = scaleBarX(), y = MAP_Y + mapH - 10;
-		// Parchment backing so the bar stays readable over dark forests and oceans.
 		Component label = scaleBarLabel();
+		String text = label.getString();
+		if (MapLabels.letters(text)) {
+			// Lettered like the marker names: the bar and its ends get the same paper halo as the letters.
+			int halo = Theme.halo();
+			g.fill(x0 - 2, y - 1, x0 + length + 2, y + 2, halo);
+			g.fill(x0 - 1, y - 2, x0 + length + 1, y + 3, halo);
+			g.fill(x0 - 2, y - 4, x0 + 3, y + 2, halo);
+			g.fill(x0 + length - 3, y - 4, x0 + length + 2, y + 2, halo);
+			g.fill(x0 + length / 2 - 1, y - 3, x0 + length / 2 + 2, y + 1, halo);
+			g.fill(x0, y, x0 + length, y + 1, Theme.ink());
+			g.fill(x0, y - 3, x0 + 1, y + 2, Theme.ink());
+			g.fill(x0 + length - 1, y - 3, x0 + length, y + 2, Theme.ink());
+			g.fill(x0 + length / 2, y - 2, x0 + length / 2 + 1, y + 1, Theme.ink());
+			MapLabels.drawAt(g, text, x0, y - 11, Theme.ink());
+			return;
+		}
+		// Parchment backing so the bar stays readable over dark forests and oceans.
 		g.fill(x0 - 3, y - 13, scaleBarRight(), y + 5, Theme.labelBacking());
 		g.fill(x0, y, x0 + length, y + 1, Theme.ink());
 		g.fill(x0, y - 3, x0 + 1, y + 2, Theme.ink());

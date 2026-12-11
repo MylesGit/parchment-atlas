@@ -1,6 +1,7 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.render.PngEncoder;
 import net.minecraft.client.Minecraft;
@@ -43,16 +44,26 @@ public final class MapLabels {
 		return MapLettering.width(text);
 	}
 
+	/** Whether text should be lettered: the Map Lettering setting is on and every character has a glyph. */
+	public static boolean letters(String text) {
+		return AtlasConfig.get().mapLettering && MapLettering.canLetter(text);
+	}
+
 	/**
 	 * Draws a lettered name with the top of its letters at {@code top}, centered on {@code cx}. Returns false (and
-	 * draws nothing) if the name can't be lettered, so the caller can draw it in the game's font instead.
+	 * draws nothing) if it isn't lettered (see {@link #letters}), so the caller can draw it in the game's font.
 	 */
 	public static boolean draw(GuiGraphicsExtractor g, String text, double cx, double top, int ink) {
-		if (!MapLettering.canLetter(text)) return false;
+		return drawAt(g, text, cx - MapLettering.width(text) / 2.0, top, ink);
+	}
+
+	/** Like {@link #draw}, with the text's left edge at {@code left}. */
+	public static boolean drawAt(GuiGraphicsExtractor g, String text, double left, double top, int ink) {
+		if (!letters(text)) return false;
 		int halo = Theme.halo();
 		Label label = get(text, ink, halo);
 		if (label == null) return false;
-		int x = (int) Math.round(cx - MapLettering.width(text) / 2.0) - MapLettering.HALO;
+		int x = (int) Math.round(left) - MapLettering.HALO;
 		int y = (int) Math.round(top) - MapLettering.HALO;
 		g.blit(RenderPipelines.GUI_TEXTURED, label.texture(), x, y, 0.0F, 0.0F, label.width(), label.height(), label.width(), label.height());
 		return true;

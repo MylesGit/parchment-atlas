@@ -47,6 +47,11 @@ public final class AtlasConfig {
 	public int autosaveMinutes = 2;
 	public boolean showScaleBar = true;
 	public boolean showCursorInfo = true;
+	/**
+	 * Letter marker names and the scale bar onto the map in the atlas's own small capitals with a paper halo. Off
+	 * draws them in Minecraft's font on a parchment backing, as before.
+	 */
+	public boolean mapLettering = true;
 	/** "Night parchment": dark pages with light ink. */
 	public boolean darkMode = false;
 	/** Wash each biome in its own color under the ink, instead of plain parchment. */

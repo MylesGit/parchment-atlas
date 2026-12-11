@@ -94,6 +94,7 @@ Settings are on five tabs, with *Reset to Defaults* at the bottom (it asks for a
 | Map | Map Colors | Ink Only (the classic look), Biomes |
 | Map | Biome Blend | Off, Low, Medium, High (with Map Colors: Biomes) |
 | Map | Portal Overlay | on / off (also toggled with `P` in the atlas) |
+| Map | Map Lettering | Atlas (marker names and the scale bar in small capitals with a paper halo), Minecraft (Minecraft's font on a parchment backing) |
 | Map | Torn Edge | on / off: the edge of the explored map drawn as torn paper |
 | Markers | Marker Size | Small, Normal, Large |
 | Markers | Marker Labels | Off, Zoomed In, Always: marker names under their icons |
