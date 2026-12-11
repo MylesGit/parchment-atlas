@@ -31,6 +31,8 @@ public final class ParchmentAtlasNeoForge {
 		modBus.addListener(RegisterKeyMappingsEvent.class, event -> {
 			event.register(ParchmentAtlas.openKey);
 			event.register(ParchmentAtlas.minimapKey);
+			event.register(ParchmentAtlas.minimapZoomInKey);
+			event.register(ParchmentAtlas.minimapZoomOutKey);
 		});
 		modBus.addListener(RegisterGuiLayersEvent.class,
 			event -> event.registerBelow(VanillaGuiLayers.CHAT, ParchmentAtlas.id("minimap"), Minimap::extract));

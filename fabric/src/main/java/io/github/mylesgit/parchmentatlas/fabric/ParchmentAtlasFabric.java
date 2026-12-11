@@ -20,6 +20,8 @@ public class ParchmentAtlasFabric implements ClientModInitializer {
 		ParchmentAtlas.init();
 		KeyMappingHelper.registerKeyMapping(ParchmentAtlas.openKey);
 		KeyMappingHelper.registerKeyMapping(ParchmentAtlas.minimapKey);
+		KeyMappingHelper.registerKeyMapping(ParchmentAtlas.minimapZoomInKey);
+		KeyMappingHelper.registerKeyMapping(ParchmentAtlas.minimapZoomOutKey);
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, ParchmentAtlas.id("minimap"), Minimap::extract);
 		ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(ParchmentAtlas.id("atlas_textures"), ParchmentAtlas.reloadListener());
 

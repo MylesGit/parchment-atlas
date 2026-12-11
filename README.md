@@ -51,6 +51,7 @@ servers. Nothing is installed or sent server-side.
 |---|---|
 | Open / close | `M` (rebindable under Controls → Miscellaneous), or `Esc` to close |
 | Show / hide the minimap | no key by default; set one under Controls → Miscellaneous |
+| Zoom the minimap | no keys by default; set *Zoom Minimap In* / *Out* under Controls → Miscellaneous |
 | See every shortcut | `?`, or *? Shortcuts* under the book |
 | Pan | drag with the left mouse button, or arrow keys / WASD |
 | Zoom | scroll wheel (zooms around the cursor), `+` / `-`, or the + and − buttons on the map (the zoom level shows next to them) |

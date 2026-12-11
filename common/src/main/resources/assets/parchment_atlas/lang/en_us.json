@@ -1,6 +1,8 @@
 {
   "key.parchment_atlas.open": "Open Parchment Atlas",
   "key.parchment_atlas.minimap": "Show/Hide Minimap",
+  "key.parchment_atlas.minimap_zoom_in": "Zoom Minimap In",
+  "key.parchment_atlas.minimap_zoom_out": "Zoom Minimap Out",
   "gui.parchment_atlas.title": "Parchment Atlas",
   "gui.parchment_atlas.hide_markers": "Hide markers",
   "gui.parchment_atlas.show_markers": "Show markers",

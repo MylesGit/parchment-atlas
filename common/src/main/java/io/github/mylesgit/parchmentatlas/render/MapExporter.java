@@ -6,6 +6,7 @@ import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.data.Marker;
 import io.github.mylesgit.parchmentatlas.gui.BookRenderer;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
+import io.github.mylesgit.parchmentatlas.gui.IconOutline;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
@@ -44,7 +45,11 @@ public final class MapExporter {
 	public static final int MAX_SIDE = 4096;
 	private static final int MARGIN = 24;
 	private static final float MARKER_SCALE = 1.0F;
-	private static final Identifier PLAYER = ParchmentAtlas.id("textures/gui/player.png");
+	private static final Identifier PLAYER = ParchmentAtlas.id("textures/gui/player_ink.png");
+	private static final Identifier PLAYER_HALO = ParchmentAtlas.id("textures/gui/player_halo.png");
+	private static final Identifier COMPASS_ROSE = ParchmentAtlas.id("textures/gui/compass_rose.png");
+	/** Image pixels per texture pixel for the player arrow and the compass rose, so they read on a big image. */
+	private static final int ICON_SCALE = 2;
 	private static volatile boolean running;
 
 	/** Where the export ended up, or why it failed. */
@@ -100,6 +105,9 @@ public final class MapExporter {
 		}
 		BufferedImage parchment = readImage(BookRenderer.BOOK_R);
 		BufferedImage playerIcon = readImage(PLAYER);
+		BufferedImage playerHalo = readImage(PLAYER_HALO);
+		BufferedImage rose = readImage(COMPASS_ROSE);
+		int halo = Theme.halo();
 		Map<Identifier, MarkerTexture> markerTextures = new HashMap<>();
 		for (Marker m : markerCopy) markerTextures.put(m.icon(), MarkerTextures.get(m.icon()));
 		String fileName = dimension.getPath().replace('/', '_') + (area != null ? "_view" : "") + "_"
@@ -151,18 +159,21 @@ public final class MapExporter {
 					if (img == null) continue;
 					double x = ((m.x() + 0.5) - originChunkX * 16.0) * pixelsPerBlock - cropX;
 					double y = ((m.z() + 0.5) - originChunkZ * 16.0) * pixelsPerBlock - cropZ;
-					drawMarker(g, dark ? convert(img, false) : img, t, x, y);
+					drawMarker(g, dark ? convert(img, false) : img, t, x, y, halo);
 				}
 				if (playerHere && playerIcon != null) {
 					double x = (playerX - originChunkX * 16.0) * pixelsPerBlock - cropX;
 					double y = (playerZ - originChunkZ * 16.0) * pixelsPerBlock - cropZ;
 					AffineTransform saved = g.getTransform();
 					g.translate(x, y);
-					g.scale(2, 2);
+					g.scale(ICON_SCALE, ICON_SCALE);
 					g.rotate(Math.toRadians(180 + Math.round(playerYaw / 22.5F) * 22.5F));
-					g.drawImage(playerIcon, -4, -4, null);
+					g.translate(-5.5, -5.5);
+					if (playerHalo != null) g.drawImage(tint(playerHalo, halo & 0xFFFFFF | 0xE0 << 24), 0, 0, null);
+					g.drawImage(dark ? convert(playerIcon, false) : playerIcon, 1, 1, null);
 					g.setTransform(saved);
 				}
+				if (rose != null) drawCompass(g, dark ? convert(rose, false) : rose, width, halo);
 				g.dispose();
 
 				Files.createDirectories(folder);
@@ -199,12 +210,41 @@ public final class MapExporter {
 		g.drawRect(2, 2, width - 5, height - 5);
 	}
 
-	private static void drawMarker(Graphics2D g, BufferedImage img, MarkerTexture t, double x, double y) {
+	/** A marker icon on its paper halo, as on the atlas. */
+	private static void drawMarker(Graphics2D g, BufferedImage img, MarkerTexture t, double x, double y, int halo) {
 		AffineTransform saved = g.getTransform();
 		g.translate(x, y);
 		g.scale(MARKER_SCALE, MARKER_SCALE);
+		int w = Math.min(t.width(), img.getWidth()), h = Math.min(t.height(), img.getHeight()), grow = IconOutline.GROW;
+		int[] silhouette = IconOutline.grow(img.getRGB(0, 0, w, h, null, 0, w), w, w, h);
+		BufferedImage outline = new BufferedImage(w + 2 * grow, h + 2 * grow, BufferedImage.TYPE_INT_ARGB);
+		outline.setRGB(0, 0, w + 2 * grow, h + 2 * grow, silhouette, 0, w + 2 * grow);
+		g.drawImage(tint(outline, halo & 0xFFFFFF | 0xD0 << 24), t.offsetX() - grow, t.offsetY() - grow, null);
 		g.drawImage(img, t.offsetX(), t.offsetY(), t.offsetX() + t.width(), t.offsetY() + t.height(), 0, 0, t.width(), t.height(), null);
 		g.setTransform(saved);
+	}
+
+	/** The atlas's compass rose in the image's top-right corner, on a faint paper disc. */
+	private static void drawCompass(Graphics2D g, BufferedImage rose, int width, int halo) {
+		int size = rose.getWidth() * ICON_SCALE, cx = width - MARGIN - size / 2 - 8, cy = MARGIN + size / 2 + 8;
+		int radius = size / 2 + 3 * ICON_SCALE;
+		g.setColor(new java.awt.Color(halo & 0xFFFFFF | 0x90 << 24, true));
+		g.fillOval(cx - radius, cy - radius, 2 * radius, 2 * radius);
+		g.drawImage(rose, cx - size / 2, cy - size / 2, size, size, null);
+	}
+
+	/** A copy of a white silhouette in one color (its alpha times the silhouette's). */
+	private static BufferedImage tint(BufferedImage src, int argb) {
+		int w = src.getWidth(), h = src.getHeight();
+		int[] pixels = src.getRGB(0, 0, w, h, null, 0, w);
+		int alpha = argb >>> 24;
+		for (int i = 0; i < pixels.length; i++) {
+			int a = (pixels[i] >>> 24) * alpha / 255;
+			pixels[i] = a == 0 ? 0 : a << 24 | argb & 0xFFFFFF;
+		}
+		BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+		out.setRGB(0, 0, w, h, pixels, 0, w);
+		return out;
 	}
 
 	/** A dark-theme copy of an image: {@link Theme#paper} for parchment, {@link Theme#ink} for drawings. */

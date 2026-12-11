@@ -78,7 +78,8 @@ public final class TornEdge {
 		int[] toInside = distances(inside, side, false, SHADOW + 1);
 		int[] toOutside = distances(inside, side, true, 2);
 
-		int rim = dark ? 0x30E8DAC0 : 0x70FFF6E0;
+		// Night paper is already dark, so the shadow there is deeper and the rim brighter to keep the tear visible.
+		int rim = dark ? 0x58E8DAC0 : 0x70FFF6E0;
 		int line = dark ? 0xB0CBBBA0 : 0xA05E4127;
 		for (int y = 0; y < PX; y++) {
 			for (int x = 0; x < PX; x++) {
@@ -91,7 +92,7 @@ public final class TornEdge {
 				// Past the tear: the page shows through, with the line and then a fading shadow.
 				int d = toInside[m];
 				if (d == 1) pixels[i] = line;
-				else if (d <= SHADOW) pixels[i] = (int) ((dark ? 0x60 : 0x48) * (1.0F - (d - 2) / (float) SHADOW)) << 24;
+				else if (d <= SHADOW) pixels[i] = (int) ((dark ? 0xB0 : 0x48) * (1.0F - (d - 2) / (float) SHADOW)) << 24;
 				else pixels[i] = 0;
 			}
 		}
