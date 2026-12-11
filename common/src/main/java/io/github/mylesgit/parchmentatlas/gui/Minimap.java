@@ -73,13 +73,16 @@ public final class Minimap {
 		double pz = Mth.lerp(partial, player.zo, player.getZ());
 		double blocksPerPixel = AtlasConfig.MINIMAP_ZOOMS[config.minimapZoom];
 		int gs = Math.max(1, (int) Math.round(minecraft.getWindow().getGuiScale()));
-		View view = new View(x0, y0, size, round, px, pz, blocksPerPixel, gs);
+		// Turning with you: the map is rotated so the way you face points up (north-up is no turn at all).
+		float yaw = Mth.lerp(partial, player.yRotO, player.getYRot());
+		double turn = config.minimapRotate ? Math.PI - Math.toRadians(yaw) : 0;
+		View view = new View(x0, y0, size, round, px, pz, blocksPerPixel, gs, turn);
 
 		drawRim(g, view);
 		drawPaper(g, view);
 		drawTiles(g, view, atlas);
 		drawMarkers(g, view, storage, ParchmentAtlas.dimensionId(minecraft.level));
-		drawPlayer(g, view, player.getYRot());
+		drawPlayer(g, view, config.minimapRotate ? 180.0F : yaw);
 		drawNorth(g, view);
 		if (config.minimapCoordinates) {
 			// The coordinates on a leather plate hanging under the rim, lettered in gold like the book's spine.
@@ -104,8 +107,9 @@ public final class Minimap {
 	 * Where the minimap is and what it shows.
 	 *
 	 * @param blocksPerPixel world blocks per GUI pixel
+	 * @param turn           how far the map is turned clockwise, in radians (0: north up)
 	 */
-	record View(int x0, int y0, int size, boolean round, double centerX, double centerZ, double blocksPerPixel, int gs) {
+	record View(int x0, int y0, int size, boolean round, double centerX, double centerZ, double blocksPerPixel, int gs, double turn) {
 		double cx() {
 			return x0 + size / 2.0;
 		}
@@ -124,6 +128,14 @@ public final class Minimap {
 
 		double screenY(double worldZ) {
 			return cy() + (worldZ - centerZ) / blocksPerPixel;
+		}
+
+		/** Where a world point is on screen, with the map's turn: {x, y}. ({@link #screenX} and Y leave the turn out.) */
+		double[] toScreen(double worldX, double worldZ) {
+			double dx = (worldX - centerX) / blocksPerPixel, dz = (worldZ - centerZ) / blocksPerPixel;
+			if (turn == 0) return new double[]{cx() + dx, cy() + dz};
+			double cos = Math.cos(turn), sin = Math.sin(turn);
+			return new double[]{cx() + dx * cos - dz * sin, cy() + dx * sin + dz * cos};
 		}
 
 		/** Whether a point is inside the map, at least {@code inset} pixels from its edge. */
@@ -179,7 +191,8 @@ public final class Minimap {
 		int step = Math.max(1, (int) v.blocksPerPixel());
 		float pixelsPerTexel = (float) (step / v.blocksPerPixel());
 		int regionBlocks = RegionPainter.REGION_TILES * step * 16;
-		double reach = v.radius() * v.blocksPerPixel();
+		// A turned square map shows its corners from farther out, up to the half-diagonal.
+		double reach = v.radius() * v.blocksPerPixel() * (v.turn() != 0 && !v.round() ? Math.sqrt(2) : 1);
 		int minRX = Math.floorDiv(Mth.floor(v.centerX() - reach), regionBlocks), maxRX = Math.floorDiv(Mth.floor(v.centerX() + reach), regionBlocks);
 		int minRZ = Math.floorDiv(Mth.floor(v.centerZ() - reach), regionBlocks), maxRZ = Math.floorDiv(Mth.floor(v.centerZ() + reach), regionBlocks);
 		// The first region starts on a whole screen pixel, so the art doesn't shimmer as it scrolls by fractions,
@@ -210,7 +223,7 @@ public final class Minimap {
 			// The same whole-screen-pixel origin as the square map, counted from the map's corner.
 			int ox = (int) Math.round(v.screenX((double) minRX * regionBlocks) * gs) - v.x0() * gs;
 			int oy = (int) Math.round(v.screenY((double) minRZ * regionBlocks) * gs) - v.y0() * gs;
-			MinimapCanvas.draw(g, v, regions, columns, ox, oy, scale, paper());
+			MinimapCanvas.draw(g, v, regions, columns, ox, oy, scale, paper(), v.turn());
 			return;
 		}
 		List<Identifier> textures = new ArrayList<>();
@@ -225,7 +238,14 @@ public final class Minimap {
 		}
 		if (textures.isEmpty()) return;
 		g.enableScissor(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size());
+		g.pose().pushMatrix();
+		if (v.turn() != 0) {
+			g.pose().translate((float) v.cx(), (float) v.cy());
+			g.pose().rotate((float) v.turn());
+			g.pose().translate((float) -v.cx(), (float) -v.cy());
+		}
 		drawRegions(g, textures, origins, pixelsPerTexel);
+		g.pose().popMatrix();
 		g.disableScissor();
 	}
 
@@ -253,7 +273,8 @@ public final class Minimap {
 		float scale = MARKER_SCALE * AtlasConfig.get().markerSize.factor;
 		List<Marker> far = new ArrayList<>();
 		for (Marker m : storage.getMarkers(dimension)) {
-			double sx = v.screenX(m.x() + 0.5), sy = v.screenY(m.z() + 0.5);
+			double[] at = v.toScreen(m.x() + 0.5, m.z() + 0.5);
+			double sx = at[0], sy = at[1];
 			if (!v.contains(sx, sy, 4)) {
 				far.add(m);
 				continue;
@@ -264,7 +285,8 @@ public final class Minimap {
 		int halo = Theme.halo();
 		for (int i = 0; i < Math.min(RIM_MARKERS, far.size()); i++) {
 			Marker m = far.get(i);
-			double dx = v.screenX(m.x() + 0.5) - v.cx(), dy = v.screenY(m.z() + 0.5) - v.cy();
+			double[] on = v.toScreen(m.x() + 0.5, m.z() + 0.5);
+			double dx = on[0] - v.cx(), dy = on[1] - v.cy();
 			double[] at = MapText.rimPoint(dx, dy, v.radius() - RIM_INSET, v.round());
 			float ix = (float) (v.cx() + at[0]), iy = (float) (v.cy() + at[1]);
 			// The thin paper outline the atlas uses round its icons, so it reads over the map without a big disc.
@@ -308,10 +330,20 @@ public final class Minimap {
 		for (int i = 0; i < colors.length; i++) fillDisc(g, v, v.radius() + RIM - i, colors[i]);
 	}
 
-	/** A gold N on a small leather notch set into the top of the rim. */
+	/**
+	 * A gold N on a small leather notch set into the rim: at the top, or, on a map that turns with you, wherever
+	 * north is.
+	 */
 	private static void drawNorth(GuiGraphicsExtractor g, View v) {
 		Minecraft minecraft = Minecraft.getInstance();
 		int cx = (int) Math.round(v.cx()), top = v.y0() - 7;
+		if (v.turn() != 0) {
+			// North (straight up the unturned map) turned with the map, out to the rim.
+			double nx = Math.sin(v.turn()), ny = -Math.cos(v.turn());
+			double[] at = MapText.rimPoint(nx, ny, v.radius() + 1, v.round());
+			cx = (int) Math.round(v.cx() + at[0]);
+			top = (int) Math.round(v.cy() + at[1]) - 6;
+		}
 		g.fill(cx - 5, top, cx + 5, top + 12, LEATHER_EDGE);
 		g.fill(cx - 4, top + 1, cx + 4, top + 11, LEATHER);
 		g.fill(cx - 4, top + 1, cx + 4, top + 2, LEATHER_LIGHT);

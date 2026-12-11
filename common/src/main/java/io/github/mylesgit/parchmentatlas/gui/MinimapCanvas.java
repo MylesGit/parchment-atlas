@@ -30,6 +30,7 @@ final class MinimapCanvas {
 	/** What the image shows now; it is only put together again when one of these changes. */
 	private static int lastOriginX, lastOriginY, lastPaper, lastScale, lastGuiScale, lastMapSize;
 	private static int[] @Nullable [] lastRegions;
+	private static double lastTurn;
 
 	private MinimapCanvas() {
 	}
@@ -42,8 +43,10 @@ final class MinimapCanvas {
 	 * @param originX where the first region's left edge is, in screen pixels from the map's left edge
 	 * @param originY where its top edge is, in screen pixels from the map's top edge
 	 * @param scale   screen pixels per region pixel (a whole number)
+	 * @param turn    how far the map is turned clockwise round its middle, in radians
 	 */
-	static void draw(GuiGraphicsExtractor g, Minimap.View v, int[] @Nullable [] regions, int columns, int originX, int originY, int scale, int paper) {
+	static void draw(GuiGraphicsExtractor g, Minimap.View v, int[] @Nullable [] regions, int columns, int originX, int originY, int scale, int paper,
+		double turn) {
 		int gs = v.gs(), size = v.size() * gs;
 		NativeImage img = image;
 		DynamicTexture tex = texture;
@@ -57,9 +60,10 @@ final class MinimapCanvas {
 			imageSize = size;
 			lastRegions = null;
 		}
-		if (lastRegions == null || originX != lastOriginX || originY != lastOriginY || paper != lastPaper || scale != lastScale
+		if (lastRegions == null || turn != lastTurn || originX != lastOriginX || originY != lastOriginY || paper != lastPaper || scale != lastScale
 			|| gs != lastGuiScale || v.size() != lastMapSize || !Arrays.equals(regions, lastRegions)) {
-			paint(img, v, regions, columns, originX, originY, scale, paper);
+			paint(img, v, regions, columns, originX, originY, scale, paper, turn);
+			lastTurn = turn;
 			tex.upload();
 			lastRegions = regions.clone();
 			lastOriginX = originX;
@@ -72,21 +76,30 @@ final class MinimapCanvas {
 		g.blit(RenderPipelines.GUI_TEXTURED, ID, v.x0(), v.y0(), 0.0F, 0.0F, v.size(), v.size(), v.size(), v.size());
 	}
 
-	private static void paint(NativeImage image, Minimap.View v, int[] @Nullable [] regions, int columns, int originX, int originY, int scale, int paper) {
+	private static void paint(NativeImage image, Minimap.View v, int[] @Nullable [] regions, int columns, int originX, int originY, int scale, int paper,
+		double turn) {
 		int gs = v.gs(), size = v.size() * gs, region = RegionPainter.REGION_PX, regionSpan = region * scale;
 		int rows = regions.length / columns;
+		// A turned map: each screen pixel's middle is turned back by the same angle to find the map pixel under it.
+		double cos = Math.cos(turn), sin = Math.sin(turn), half = size / 2.0;
 		for (int guiRow = 0; guiRow < v.size(); guiRow++) {
 			int[] c = v.chord(v.radius(), v.y0() + guiRow);
 			int from = c == null ? 0 : (c[0] - v.x0()) * gs, to = c == null ? 0 : (c[1] - v.x0()) * gs;
 			for (int y = guiRow * gs; y < (guiRow + 1) * gs; y++) {
-				int ty = y - originY, ry = Math.floorDiv(ty, regionSpan), texelY = (ty - ry * regionSpan) / scale;
 				for (int x = 0; x < from; x++) image.setPixel(x, y, 0);
 				for (int x = Math.max(0, to); x < size; x++) image.setPixel(x, y, 0);
 				for (int x = Math.max(0, from); x < Math.min(size, to); x++) {
-					int tx = x - originX, rx = Math.floorDiv(tx, regionSpan);
+					int mx = x, my = y;
+					if (turn != 0) {
+						double dx = x + 0.5 - half, dy = y + 0.5 - half;
+						mx = (int) Math.floor(half + dx * cos + dy * sin);
+						my = (int) Math.floor(half - dx * sin + dy * cos);
+					}
+					int tx = mx - originX, ty = my - originY;
+					int rx = Math.floorDiv(tx, regionSpan), ry = Math.floorDiv(ty, regionSpan);
 					int[] pixels = rx >= 0 && rx < columns && ry >= 0 && ry < rows ? regions[ry * columns + rx] : null;
 					int color = paper;
-					if (pixels != null) color = over(pixels[texelY * region + (tx - rx * regionSpan) / scale], paper);
+					if (pixels != null) color = over(pixels[(ty - ry * regionSpan) / scale * region + (tx - rx * regionSpan) / scale], paper);
 					image.setPixel(x, y, color);
 				}
 			}

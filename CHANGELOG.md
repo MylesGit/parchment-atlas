@@ -31,6 +31,10 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - *Run Setup Again* on the General settings tab opens the setup any time. Players who already have markers see a one-time notice pointing to it.
 - The settings' *Reset* button resets only the tab you're on; Shift-click its second click to reset every tab.
 - Exported maps include your trails as dashed routes and, with *Edge Coordinates* on, coordinate ticks along the top and left edges.
+- Shared markers in chat, like `Iron Mine (412, -88)`, become links: click one to add it to your atlas, then *Show* opens the atlas on it and *Remove* takes it off again. Only how chat looks to you changes; nothing is sent. The new *Chat Links* setting (Markers tab) turns it off.
+- The minimap can turn with you: the new *Rotation* setting (Minimap tab) has *North Up* and *With You*. When it turns, the gold N moves round the rim to show where north is.
+- *Teleport here* in a marker's menu puts you on the ground at the marker (with `/spreadplayers`, under the roof in the Nether). It works where you could run the command yourself, so with cheats on or as an operator, and only for markers in your dimension; otherwise it's grayed out.
+- *Share Map* on the Markers settings tab saves your explored map of every dimension, with your markers, as one `.atlasmap` file. A friend drops it onto their open atlas to add the parts they haven't explored and the markers they don't have; clicking the notice takes it all back out.
 
 ## 1.3.1
 

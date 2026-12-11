@@ -163,6 +163,7 @@ public class ParchmentAtlas {
 				AtlasSounds.open();
 			}
 		}
+		if (AtlasScreen.takeOpenRequest() && client.level != null && client.player != null) client.gui.setScreen(new AtlasScreen());
 		while (minimapKey.consumeClick()) {
 			AtlasConfig.get().minimap = !AtlasConfig.get().minimap;
 			AtlasConfig.save();

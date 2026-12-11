@@ -171,13 +171,21 @@ public final class AtlasStorage {
 	/** Adds the markers from a marker file that aren't here yet (see {@link MarkerShare#newOnes}); returns how many. */
 	public int importMarkers(Map<Identifier, List<Marker>> incoming) {
 		int added = 0;
+		for (List<Marker> list : addMarkers(incoming).values()) added += list.size();
+		return added;
+	}
+
+	/** Like {@link #importMarkers}, but returns the markers it added, by dimension. */
+	public Map<Identifier, List<Marker>> addMarkers(Map<Identifier, List<Marker>> incoming) {
+		Map<Identifier, List<Marker>> added = new HashMap<>();
 		for (Map.Entry<Identifier, List<Marker>> e : incoming.entrySet()) {
 			List<Marker> list = getMarkers(e.getKey());
 			List<Marker> fresh = MarkerShare.newOnes(list, e.getValue());
+			if (fresh.isEmpty()) continue;
 			list.addAll(fresh);
-			added += fresh.size();
+			added.put(e.getKey(), fresh);
+			markersDirty = true;
 		}
-		if (added > 0) markersDirty = true;
 		return added;
 	}
 

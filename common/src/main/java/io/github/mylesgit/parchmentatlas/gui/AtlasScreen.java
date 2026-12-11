@@ -2,6 +2,7 @@ package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.data.BiomeFinder;
 import io.github.mylesgit.parchmentatlas.data.MarkerHistory;
+import io.github.mylesgit.parchmentatlas.data.MapShare;
 import io.github.mylesgit.parchmentatlas.data.MarkerShare;
 import io.github.mylesgit.parchmentatlas.data.Trails;
 import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
@@ -241,6 +242,13 @@ public class AtlasScreen extends Screen {
 			setupRequested = false;
 			openSetup();
 		}
+		if (focusRequest != null) {
+			// Opened from a link in chat: the spot it names, on your own dimension's map.
+			Identifier own = playerDimension();
+			if (own != null && !viewingOwnDimension()) switchTo(own);
+			centerOn(focusRequest[0] + 0.5, focusRequest[1] + 0.5);
+			focusRequest = null;
+		}
 
 		String previousSearch = searchBox == null ? "" : searchBox.getValue();
 		// Ink on parchment like the marker editor's name field: no box, a lighter strip with an underline (drawn in
@@ -378,13 +386,13 @@ public class AtlasScreen extends Screen {
 
 	// ---- right-click menu (a list row, a marker, or an empty spot on the map) -----------------------------------------
 
-	private enum MenuAction { GO_TO, EDIT, TODO, COPY, SHARE, DELETE, ADD_HERE, MEASURE, EXPORT_VIEW }
+	private enum MenuAction { GO_TO, EDIT, TODO, COPY, SHARE, TELEPORT, DELETE, ADD_HERE, MEASURE, EXPORT_VIEW }
 
 	/** Marker actions for a marker, or spot actions (add, measure, copy) for the empty map at wx, wz. */
 	private record RowMenu(@Nullable Marker marker, Identifier dimension, int x, int y, int wx, int wz, List<MenuAction> actions) {
 	}
 
-	private static final List<MenuAction> MARKER_ACTIONS = List.of(MenuAction.GO_TO, MenuAction.EDIT, MenuAction.TODO, MenuAction.COPY, MenuAction.SHARE, MenuAction.DELETE);
+	private static final List<MenuAction> MARKER_ACTIONS = List.of(MenuAction.GO_TO, MenuAction.EDIT, MenuAction.TODO, MenuAction.COPY, MenuAction.SHARE, MenuAction.TELEPORT, MenuAction.DELETE);
 	private static final List<MenuAction> SPOT_ACTIONS = List.of(MenuAction.ADD_HERE, MenuAction.MEASURE, MenuAction.COPY, MenuAction.EXPORT_VIEW);
 
 	private @Nullable RowMenu rowMenu;
@@ -422,6 +430,7 @@ public class AtlasScreen extends Screen {
 			};
 			case COPY -> "gui.parchment_atlas.menu.copy";
 			case SHARE -> "gui.parchment_atlas.menu.share";
+			case TELEPORT -> "gui.parchment_atlas.menu.teleport";
 			case DELETE -> "gui.parchment_atlas.menu.delete";
 			case ADD_HERE -> "gui.parchment_atlas.menu.add_here";
 			case MEASURE -> "gui.parchment_atlas.menu.measure";
@@ -461,6 +470,8 @@ public class AtlasScreen extends Screen {
 			MenuAction a = menu.actions().get(i);
 			// A deep red that stays readable (4.5:1) on the parchment even when hovered.
 			int color = a == MenuAction.DELETE ? InkButton.dangerInk() : Theme.ink();
+			// Teleporting needs cheats (or operator) and the marker in your dimension: grayed out otherwise.
+			if (a == MenuAction.TELEPORT && !Teleport.allowed(menu.dimension())) color = (Theme.inkSoft() & 0x00FFFFFF) | 0x80000000;
 			g.text(font, menuLabel(a, menu), box[0] + 6, ry + 2, color, false);
 		}
 	}
@@ -493,6 +504,15 @@ public class AtlasScreen extends Screen {
 						String text = MarkerShare.shareText(displayName(m), m.x(), m.z());
 						minecraft.keyboardHandler.setClipboard(text);
 						notice(Component.translatable("gui.parchment_atlas.shared", text), false, 6000);
+					}
+					case TELEPORT -> {
+						if (!Teleport.allowed(menu.dimension())) {
+							notice(Component.translatable(Teleport.ownDimension(menu.dimension())
+								? "gui.parchment_atlas.teleport.needs_cheats" : "gui.parchment_atlas.teleport.other_dimension"), false, 5000);
+							return;
+						}
+						onClose();
+						Teleport.to(m.x(), m.z(), menu.dimension());
 					}
 					case DELETE -> {
 						storage.history().delete(storage, menu.dimension(), m);
@@ -683,6 +703,24 @@ public class AtlasScreen extends Screen {
 		setup = null;
 		AtlasConfig.get().seenGuide = true;
 		AtlasConfig.save();
+	}
+
+	/** Set by {@link #openAt}: where the next atlas init centers the map. */
+	private static int @Nullable [] focusRequest;
+
+	private static boolean openRequested;
+
+	/** Opens the atlas at the end of this tick, centered on a spot in your dimension (for links in chat). */
+	public static void openAt(int x, int z) {
+		focusRequest = new int[]{x, z};
+		openRequested = true;
+	}
+
+	/** Whether {@link #openAt} asked for the atlas to open; asking again clears it. */
+	public static boolean takeOpenRequest() {
+		boolean requested = openRequested;
+		openRequested = false;
+		return requested;
 	}
 
 	/** Opens the setup the next time the atlas opens (or now, if Settings was opened from it). */
@@ -3077,6 +3115,12 @@ public class AtlasScreen extends Screen {
 		if (storage == null) return;
 		int files = 0, added = 0;
 		for (Path path : paths) {
+			if (path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(MapShare.EXTENSION)) {
+				addSharedMap(storage, path);
+				return;
+			}
+		}
+		for (Path path : paths) {
 			if (!path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json")) continue;
 			try (java.io.Reader reader = java.nio.file.Files.newBufferedReader(path, java.nio.charset.StandardCharsets.UTF_8)) {
 				added += storage.importMarkers(MarkerShare.fromJson(com.google.gson.JsonParser.parseReader(reader).getAsJsonObject()));
@@ -3087,6 +3131,31 @@ public class AtlasScreen extends Screen {
 		}
 		notice(files == 0 ? Component.translatable("gui.parchment_atlas.import.not_markers")
 			: Component.translatable("gui.parchment_atlas.import.done", added), false, 6000);
+	}
+
+	/**
+	 * A shared map file (see {@link MapShare}) dropped onto the atlas: adds the chunks you haven't explored and the
+	 * markers you don't have. Clicking the notice takes it all back out.
+	 */
+	private void addSharedMap(AtlasStorage storage, Path path) {
+		MapShare.Added added;
+		try {
+			added = MapShare.merge(storage, MapShare.read(path));
+		} catch (Exception e) {
+			ParchmentAtlas.LOGGER.warn("[Parchment Atlas] Couldn't read the shared map {}", path, e);
+			notice(Component.translatable("gui.parchment_atlas.share_map.unreadable"), false, 6000);
+			return;
+		}
+		if (added.chunkCount() == 0 && added.markerCount() == 0) {
+			notice(Component.translatable("gui.parchment_atlas.share_map.nothing_new"), false, 6000);
+			return;
+		}
+		AtlasSounds.mark();
+		notice(Component.translatable("gui.parchment_atlas.share_map.added", added.chunkCount(), added.markerCount()), () -> {
+			added.undo(storage);
+			AtlasSounds.turnBack();
+			notice(Component.translatable("gui.parchment_atlas.share_map.removed"), false, 3000);
+		}, 15000);
 	}
 
 	/** The mouse moved: the keyboard crosshair goes away until the map is moved with keys again. */

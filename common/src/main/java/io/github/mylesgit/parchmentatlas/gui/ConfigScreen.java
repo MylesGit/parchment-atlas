@@ -41,9 +41,9 @@ public class ConfigScreen extends Screen {
 	private static final Map<Tab, List<String>> TAB_FIELDS = Map.of(
 		Tab.GENERAL, List.of("bookSize", "autosaveMinutes", "showScaleBar", "edgeCoordinates", "atlasSounds", "showCursorInfo"),
 		Tab.MAP, List.of("darkMode", "biomeColors", "biomeBlend", "portalOverlay", "mapLettering", "tornEdge"),
-		Tab.MARKERS, List.of("markerSize", "deathMarkers", "markerLabels"),
+		Tab.MARKERS, List.of("markerSize", "deathMarkers", "markerLabels", "chatLinks"),
 		Tab.TRAILS, List.of("trails", "trailColor", "trailLength"),
-		Tab.MINIMAP, List.of("minimap", "minimapShape", "minimapSize", "minimapZoom", "minimapCorner", "minimapCoordinates"));
+		Tab.MINIMAP, List.of("minimap", "minimapShape", "minimapSize", "minimapZoom", "minimapCorner", "minimapCoordinates", "minimapRotate"));
 
 	/**
 	 * One setting: its label, how to step it (by +1 or -1), its tooltip, its tab, and when it applies (with the
@@ -76,6 +76,7 @@ public class ConfigScreen extends Screen {
 	private boolean clearTrailsArmed;
 	/** Where Export Markers wrote its file: clicking it again opens the folder. */
 	private java.nio.file.@Nullable Path exportedFolder;
+	private java.nio.file.@Nullable Path sharedMapFolder;
 	private int panelX, panelY, panelW, panelH;
 	/** Each button's tooltip, drawn on parchment (see {@link ParchmentTooltip}) instead of Minecraft's purple box. */
 	private final java.util.Map<Button, Component> tips = new java.util.IdentityHashMap<>();
@@ -153,6 +154,9 @@ public class ConfigScreen extends Screen {
 			"gui.parchment_atlas.settings.minimap_corner.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_coordinates", onOff(c.minimapCoordinates)),
 			d -> c.minimapCoordinates = !c.minimapCoordinates, "gui.parchment_atlas.settings.minimap_coordinates.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_rotation",
+				Component.translatable(c.minimapRotate ? "gui.parchment_atlas.settings.minimap_rotation.with_you" : "gui.parchment_atlas.settings.minimap_rotation.north")),
+			d -> c.minimapRotate = !c.minimapRotate, "gui.parchment_atlas.settings.minimap_rotation.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.trails",
 				Component.translatable("gui.parchment_atlas.settings.trails." + c.trails)),
 			d -> c.trails = cycle(c.trails, d, 3), "gui.parchment_atlas.settings.trails.tooltip", Tab.TRAILS));
@@ -185,6 +189,8 @@ public class ConfigScreen extends Screen {
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.marker_labels",
 				Component.translatable("gui.parchment_atlas.settings.marker_labels." + c.markerLabels)),
 			d -> c.markerLabels = cycle(c.markerLabels, d, 3), "gui.parchment_atlas.settings.marker_labels.tooltip", Tab.MARKERS));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.chat_links", onOff(c.chatLinks)),
+			d -> c.chatLinks = !c.chatLinks, "gui.parchment_atlas.settings.chat_links.tooltip", Tab.MARKERS));
 		return list;
 	}
 
@@ -195,6 +201,7 @@ public class ConfigScreen extends Screen {
 			int n = 0;
 			for (Setting s : settings) if (s.tab() == tab) n++;
 			if (tab == Tab.TRAILS || tab == Tab.MARKERS || tab == Tab.GENERAL) n++; // Clear Trails, Export Markers, Run Setup Again
+			if (tab == Tab.MARKERS) n++; // Share Map
 			max = Math.max(max, n);
 		}
 		return max;
@@ -246,7 +253,10 @@ public class ConfigScreen extends Screen {
 		}
 		refreshRows();
 		if (currentTab == Tab.TRAILS) addClearTrails(x0, y);
-		if (currentTab == Tab.MARKERS) addExportMarkers(x0, y);
+		if (currentTab == Tab.MARKERS) {
+			addExportMarkers(x0, y);
+			addShareMap(x0, y + ROW_H);
+		}
 		if (currentTab == Tab.GENERAL) addRunSetup(x0, y);
 
 		int bottomY = panelY + panelH - BookRenderer.PAGE_INSET_BOTTOM - 20;
@@ -337,6 +347,39 @@ public class ConfigScreen extends Screen {
 		tips.put(export, (Component.translatable(inWorld
 			? "gui.parchment_atlas.settings.export_markers.tooltip" : "gui.parchment_atlas.settings.export_markers.no_world")));
 		addRenderableWidget(export);
+	}
+
+	/**
+	 * Share Map: writes this world's explored map of every dimension, with its markers, to one file in the exports
+	 * folder. A friend drops it onto their open atlas to add what they haven't explored. A second click opens the
+	 * folder.
+	 */
+	private void addShareMap(int x, int y) {
+		boolean inWorld = ParchmentAtlas.storage() != null && minecraft.level != null;
+		InkButton share = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.share_map"), b -> {
+			if (sharedMapFolder != null) {
+				OpenInSystem.open(sharedMapFolder.toUri());
+				return;
+			}
+			AtlasStorage storage = ParchmentAtlas.storage();
+			if (storage == null) return;
+			java.nio.file.Path folder = io.github.mylesgit.parchmentatlas.Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID).resolve("exports");
+			String name = "map_" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))
+				+ io.github.mylesgit.parchmentatlas.data.MapShare.EXTENSION;
+			try {
+				java.nio.file.Files.createDirectories(folder);
+				io.github.mylesgit.parchmentatlas.data.MapShare.write(storage, folder.resolve(name));
+				sharedMapFolder = folder;
+				b.setMessage(Component.translatable("gui.parchment_atlas.settings.export_markers_done", name));
+			} catch (java.io.IOException e) {
+				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't save the shared map", e);
+				b.setMessage(Component.translatable("gui.parchment_atlas.settings.share_map_failed"));
+			}
+		}, false);
+		share.active = inWorld;
+		tips.put(share, Component.translatable(inWorld
+			? "gui.parchment_atlas.settings.share_map.tooltip" : "gui.parchment_atlas.settings.export_markers.no_world"));
+		addRenderableWidget(share);
 	}
 
 	/** Steps a setting forward (+1) or back (-1), then updates every row: one setting can switch others on or off. */

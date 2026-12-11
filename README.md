@@ -40,7 +40,9 @@ servers. Nothing is installed or sent server-side.
   back to a cave entrance. It fades out toward its older end; set how far back it reaches, show the last three
   sessions (older ones fainter), pick its color, or turn it off.
 - **Scale bar and ruler** for measuring distances in blocks and chunks.
-- **Minimap.** An optional parchment minimap in a corner of the screen, square or round, with your markers on it; the nearest ones past its edge wait on the rim, pointing the way. It steps aside while F1 or F3 is on.
+- **Minimap.** An optional parchment minimap in a corner of the screen, square or round, north up or turning with you, with your markers on it; the nearest ones past its edge wait on the rim, pointing the way. It steps aside while F1 or F3 is on.
+- **Links in chat.** When someone shares a marker in chat (`Iron Mine (412, -88)`), it becomes a link: click it to add the marker to your atlas.
+- **Share your map.** *Share Map* saves your explored map and markers as one file; a friend drops it onto their atlas to fill in what they haven't explored.
 - **Export as PNG.** Saves your whole explored dimension, with markers, as an image.
 - **Night theme** with dark pages and light ink.
 - **Fits any screen**, from 4:3 to ultrawide, at any GUI scale.
@@ -63,11 +65,14 @@ servers. Nothing is installed or sent server-side.
 | Copy coordinates | middle-click the map (or a marker) |
 | Share a marker | right-click it and pick *Copy to share*: you get `Home (120, -45)` to paste in chat. Pasted into the atlas search, `Enter` goes there and `Shift+Enter` adds it as a marker |
 | Share all your markers | *Export Markers* on the settings' Markers tab saves a file; dropping it onto a friend's open atlas adds the markers they don't have yet |
+| Share your explored map | *Share Map* on the settings' Markers tab saves a `.atlasmap` file; dropping it onto a friend's open atlas adds the chunks they haven't explored and the markers they don't have (click the notice to undo) |
+| Add a marker someone shared in chat | click the underlined `Name (x, z)` in chat |
+| Teleport to a marker | right-click it and pick *Teleport here* (needs cheats on or operator, and the marker in your dimension) |
 | Add a marker | right-click the map and pick *Add marker here*, or double-click the map |
 | Mark where you're standing | `N` |
 | Edit a marker | click it; in the editor, `↑` `↓` pick the icon and `Shift+↑` `↓` toggle *Colored* |
 | Move a marker | drag it |
-| More marker actions | right-click it, on the map or in the list: Go to, Edit, To-do, Copy coordinates, Delete (`↑` `↓` and `Enter` work in the menu too) |
+| More marker actions | right-click it, on the map or in the list: Go to, Edit, To-do, Copy coordinates, Copy to share, Teleport here, Delete (`↑` `↓` and `Enter` work in the menu too) |
 | Delete a marker | right-click it and pick *Delete*, or *Delete* in its editor |
 | Undo / redo marker changes | `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z`; after adding, editing or deleting a marker you can also click the notice at the bottom of the map |
 | Hide / show markers (and trails) | `H`, or the eye bookmark (right side) |
@@ -104,6 +109,7 @@ Settings are on five tabs, with *Reset This Tab* at the bottom (it asks for a se
 | Markers | Marker Size | Small, Normal, Large |
 | Markers | Marker Labels | Off, Zoomed In, Always: marker names under their icons |
 | Markers | Death Markers | Off, Latest, Every Death |
+| Markers | Chat Links | on / off: shared markers in chat become links that add them |
 | Trails | Trails | Off, This Session, Last 3 Sessions |
 | Trails | Trail Color | Ink (follows the theme), Red, Orange, Yellow, Green, Light Blue, Blue, Purple, White, Gray, Brown |
 | Trails | Trail Length | Short (500 blocks), Medium (2,000), Long (8,000), Unlimited |
@@ -114,6 +120,7 @@ Settings are on five tabs, with *Reset This Tab* at the bottom (it asks for a se
 | Minimap | Zoom | ×2, ×1, ×1/2, ×1/4 |
 | Minimap | Corner | Top Left, Top Right, Bottom Left, Bottom Right |
 | Minimap | Coordinates | on / off: your x, y, z under the minimap |
+| Minimap | Rotation | North Up, With You (turns so the way you face is up) |
 
 Settings are stored in `config/parchment_atlas.json`.
 

@@ -1,15 +1,20 @@
 package io.github.mylesgit.parchmentatlas.neoforge;
 
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.gui.ChatLinks;
 import io.github.mylesgit.parchmentatlas.gui.ConfigScreen;
 import io.github.mylesgit.parchmentatlas.gui.Minimap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
@@ -49,5 +54,15 @@ public final class ParchmentAtlasNeoForge {
 			if (event.getLevel() instanceof ClientLevel level) ParchmentAtlas.onChunkLoad(level, event.getChunk());
 		});
 		game.addListener(ClientTickEvent.Post.class, event -> ParchmentAtlas.onEndTick(Minecraft.getInstance()));
+		// Shared markers in chat become links (see ChatLinks), which run a client-side command.
+		game.addListener(RegisterClientCommandsEvent.class, event -> event.getDispatcher().register(ChatLinks.<CommandSourceStack>command()));
+		game.addListener(ClientChatReceivedEvent.Player.class, event -> {
+			Component linked = ChatLinks.linkify(event.getMessage());
+			if (linked != null) event.setMessage(linked);
+		});
+		game.addListener(ClientChatReceivedEvent.System.class, event -> {
+			Component linked = event.isOverlay() ? null : ChatLinks.linkify(event.getMessage());
+			if (linked != null) event.setMessage(linked);
+		});
 	}
 }

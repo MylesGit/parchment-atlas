@@ -91,6 +91,10 @@ public final class AtlasConfig {
 	public int minimapZoom = 1;
 	public MinimapCorner minimapCorner = MinimapCorner.TOP_LEFT;
 	public boolean minimapCoordinates = true;
+	/** Whether the minimap turns so the way you face is always up (otherwise north is up). */
+	public boolean minimapRotate = false;
+	/** Shared markers ("Name (x, z)") in chat become links that add them to the atlas. */
+	public boolean chatLinks = true;
 
 	private static AtlasConfig instance = new AtlasConfig();
 
