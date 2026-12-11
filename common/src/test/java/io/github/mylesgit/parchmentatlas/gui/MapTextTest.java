@@ -54,4 +54,12 @@ class MapTextTest {
 		assertEquals(true, MapText.arrow(5)[6][0], "south-west");
 		assertEquals(true, MapText.arrow(7)[0][0], "north-west");
 	}
+
+	@Test
+	void tickStepsAreRoundAndFarEnoughApart() {
+		assertEquals(20, MapText.tickStep(4.0, 64), "closest zoom: never below 20 blocks");
+		assertEquals(100, MapText.tickStep(1.0, 64));
+		assertEquals(200, MapText.tickStep(0.5, 64));
+		assertEquals(1000, MapText.tickStep(1 / 8.0, 64));
+	}
 }

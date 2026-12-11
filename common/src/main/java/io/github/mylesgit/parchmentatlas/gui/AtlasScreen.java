@@ -62,7 +62,9 @@ import java.util.Locale;
 public class AtlasScreen extends Screen {
 	private static final Identifier BOOKMARK_RIGHT = ParchmentAtlas.id("textures/gui/bookmark_right.png");
 	private static final Identifier BOOKMARK_LEFT = ParchmentAtlas.id("textures/gui/bookmark_left.png");
-	private static final Identifier PLAYER = ParchmentAtlas.id("textures/gui/player.png");
+	private static final Identifier COMPASS_ROSE = ParchmentAtlas.id("textures/gui/compass_rose.png");
+	/** Compass rose size in book pixels, and how far its center sits from the map's top-right corner. */
+	private static final int ROSE = 35, ROSE_INSET = 30;
 
 	/** Behind the cursor info above the book, so it reads over any world (snow, sky, lava...). */
 	/** Page border around the map, in book pixels. */
@@ -1034,6 +1036,8 @@ public class AtlasScreen extends Screen {
 			if (portalOverlayShown()) drawPortalOverlay(g, storage, dimension);
 			BookRenderer.drawShade(g, 0, 0, bookW, bookH);
 			if (hoveredBiome != null) drawBiomeHighlight(g, hoveredBiome.biome());
+			drawCompass(g);
+			if (AtlasConfig.get().edgeCoordinates) drawEdgeTicks(g);
 			if (!markersHidden) drawTrails(g, storage, dimension);
 			if (!markersHidden && portalOverlayShown()) hoveredPartnerMarker = drawPartnerMarkers(g, storage, dimension, markers, bx, by);
 			hoveredMarkerGroup = null;
@@ -1570,6 +1574,16 @@ public class AtlasScreen extends Screen {
 		groupedIds = newGroupedIds;
 		MarkerGroup hoveredGroup = hovered == null && inMap(mouseBookX, mouseBookY) ? groupAt(mouseBookX, mouseBookY) : null;
 
+		// Paper halos first, all of them, so one icon's halo never covers its neighbour.
+		int halo = Theme.halo() & 0xFFFFFF | 0xD0 << 24;
+		for (int i : singles) {
+			Marker marker = visible.get(i);
+			MarkerTextures.get(marker.icon()).drawHalo(g, (float) positions.get(i)[0], (float) positions.get(i)[1], scale, marker.colored(), halo);
+		}
+		for (MarkerGroup group : markerGroups) {
+			Marker first = group.members().getFirst();
+			MarkerTextures.get(first.icon()).drawHalo(g, (float) group.x(), (float) group.y(), scale, first.colored(), halo);
+		}
 		for (int i : singles) {
 			Marker marker = visible.get(i);
 			double mx = positions.get(i)[0], my = positions.get(i)[1];
@@ -1722,6 +1736,66 @@ public class AtlasScreen extends Screen {
 		return lines;
 	}
 
+	/**
+	 * Ink ticks with lettered coordinates along the map's top and left edges (beside the list when it's open), every
+	 * round number of blocks that keeps them well apart at this zoom. Corners stay clear for the compass, the scale
+	 * bar and the notice strip.
+	 */
+	private void drawEdgeTicks(GuiGraphicsExtractor g) {
+		double ppb = pixelsPerBlock();
+		long step = MapText.tickStep(ppb, 64);
+		int left = listOpen ? listX() + listW() : MAP_X;
+		int halo = Theme.halo(), ink = Theme.ink(), soft = Theme.inkSoft();
+		// Along the top: x coordinates.
+		long firstX = Math.floorDiv((long) Math.ceil(bookToWorldX(left)), step) * step;
+		for (long wx = firstX; ; wx += step) {
+			int x = (int) Math.round(worldToBookX(wx));
+			if (x > MAP_X + mapW - ROSE_INSET - 36) break;
+			if (x < left + 22) continue;
+			g.fill(x - 1, MAP_Y, x + 2, MAP_Y + 5, halo);
+			g.fill(x, MAP_Y, x + 1, MAP_Y + 4, ink);
+			drawTickLabel(g, formatBlocks(wx), x + 0.5, MAP_Y + 7, true, soft);
+		}
+		// Down the left: z coordinates.
+		long firstZ = Math.floorDiv((long) Math.ceil(bookToWorldZ(MAP_Y)), step) * step;
+		for (long wz = firstZ; ; wz += step) {
+			int y = (int) Math.round(worldToBookY(wz));
+			if (y > MAP_Y + mapH - 34) break;
+			if (y < MAP_Y + 22) continue;
+			g.fill(left, y - 1, left + 5, y + 2, halo);
+			g.fill(left, y, left + 4, y + 1, ink);
+			drawTickLabel(g, formatBlocks(wz), left + 7, y - 4, false, soft);
+		}
+	}
+
+	/** A tick's number: lettered when Map Lettering is on, otherwise in the game's font on a parchment backing. */
+	private void drawTickLabel(GuiGraphicsExtractor g, String text, double x, int top, boolean centered, int color) {
+		if (centered ? MapLabels.draw(g, text, x, top, color) : MapLabels.drawAt(g, text, x, top, color)) return;
+		Component label = Component.literal(text);
+		int w = font.width(label), x0 = (int) Math.round(centered ? x - w / 2.0 : x);
+		g.fill(x0 - 2, top - 1, x0 + w + 1, top + 9, Theme.labelBacking());
+		g.text(font, label, x0, top, color, false);
+	}
+
+	/**
+	 * An ink compass rose in the map's top-right corner, north point in red, on a faint paper disc so it reads over
+	 * the map. North is always up on the atlas, so it never turns.
+	 */
+	private void drawCompass(GuiGraphicsExtractor g) {
+		int cx = MAP_X + mapW - ROSE_INSET, cy = MAP_Y + ROSE_INSET + 4;
+		int disc = Theme.halo() & 0xFFFFFF | 0x90 << 24, radius = ROSE / 2 + 3;
+		for (int dy = -radius; dy <= radius; dy++) {
+			int half = (int) Math.round(Math.sqrt(radius * radius - dy * dy + 0.25));
+			g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, disc);
+		}
+		g.blit(RenderPipelines.GUI_TEXTURED, Theme.texture(COMPASS_ROSE, Theme.Kind.INK), cx - ROSE / 2, cy - ROSE / 2, 0.0F, 0.0F, ROSE, ROSE, ROSE, ROSE);
+		int top = cy - ROSE / 2 - 10;
+		if (!MapLabels.draw(g, "N", cx + 0.5, top, Theme.ink())) {
+			Component n = Component.literal("N");
+			g.text(font, n, cx + 1 - font.width(n) / 2, top - 1, Theme.ink(), false);
+		}
+	}
+
 	private void drawPlayer(GuiGraphicsExtractor g) {
 		LocalPlayer player = minecraft.player;
 		if (player == null) return;
@@ -1730,13 +1804,7 @@ public class AtlasScreen extends Screen {
 		boolean offMap = playerOffMap();
 		// Snap the arrow to 16 directions, like a compass rose.
 		float yaw = Math.round(player.getYRot() / 22.5F) * 22.5F;
-		g.pose().pushMatrix();
-		g.pose().translate(px, py);
-		g.pose().scale(1.25F, 1.25F);
-		g.pose().rotate((float) Math.toRadians(180 + yaw));
-		g.pose().translate(-3.5F, -4.0F);
-		g.blit(RenderPipelines.GUI_TEXTURED, PLAYER, 0, 0, 0.0F, 0.0F, 7, 8, 7, 8, offMap ? 0x80FFFFFF : 0xFFFFFFFF);
-		g.pose().popMatrix();
+		PlayerArrow.draw(g, px, py, yaw, 1.0F, offMap ? 0x80 : 0xFF);
 	}
 
 	// ---- scale bar and ruler --------------------------------------------------------------------------------------
@@ -2118,8 +2186,10 @@ public class AtlasScreen extends Screen {
 	// ---- trails -----------------------------------------------------------------------------------------------------
 
 	/**
-	 * Dotted lines where you've walked in this dimension; older sessions fainter. The trail reaches back as far as the
-	 * Trail Length setting allows, measured in blocks walked from your latest step, and fades out toward that end.
+	 * Dashed routes where you've walked in this dimension, with small arrowheads pointing the way you went; older
+	 * sessions fainter. The trail reaches back as far as the Trail Length setting allows, measured in blocks walked
+	 * from your latest step, and fades out toward that end. Every dash sits on a thin paper halo so the route reads
+	 * over forest and water.
 	 */
 	private void drawTrails(GuiGraphicsExtractor g, AtlasStorage storage, Identifier dimension) {
 		int setting = AtlasConfig.get().trails;
@@ -2128,33 +2198,57 @@ public class AtlasScreen extends Screen {
 		List<Trails.Trip> trips = storage.trails().trips();
 		int first = Math.max(0, setting == 1 ? trips.size() - 1 : 0);
 		int base = AtlasConfig.get().trailColor == 0 ? Theme.ink() : Marker.COLORS[AtlasConfig.get().trailColor - 1];
+		List<Stroke> strokes = new ArrayList<>();
 		// Newest line first, adding up how far behind your latest step each line ends (walking in every dimension counts).
 		double behind = 0;
 		for (int t = trips.size() - 1; t >= first && behind < reach; t--) {
 			int age = trips.size() - 1 - t;
-			int alpha = age == 0 ? 0xC8 : age == 1 ? 0x80 : 0x50;
+			int alpha = age == 0 ? 0xE6 : age == 1 ? 0xA0 : 0x70;
 			List<Trails.Line> lines = trips.get(t).lines();
 			for (int l = lines.size() - 1; l >= 0 && behind < reach; l--) {
 				Trails.Line line = lines.get(l);
 				double length = line.length();
-				if (line.dimension().equals(dimension)) drawDotted(g, line, base & 0xFFFFFF, alpha, behind, length, reach);
+				if (line.dimension().equals(dimension)) addDashes(strokes, line, alpha, behind, length, reach);
 				behind += length;
 			}
 		}
+		// Halos first, all of them, so no halo covers another line's ink where trails cross.
+		int dot = trailWidth(), halo = Theme.halo() & 0xFFFFFF, ink = base & 0xFFFFFF;
+		for (Stroke stroke : strokes) drawStroke(g, stroke, dot, true, halo | (stroke.alpha() * 0xB0 / 255) << 24);
+		for (Stroke stroke : strokes) drawStroke(g, stroke, dot, false, ink | stroke.alpha() << 24);
+	}
+
+	/** One dash of a trail, or one arm of an arrowhead: a straight stroke from (x, y), {@code length} long at {@code angle}. */
+	private record Stroke(float x, float y, float angle, float length, int alpha) {
+	}
+
+	/** Trail line thickness in book pixels: thinner when zoomed far out, where a whole trip shrinks to a few pixels. */
+	private int trailWidth() {
+		return pixelsPerBlock() >= 0.5 ? 2 : 1;
+	}
+
+	private static void drawStroke(GuiGraphicsExtractor g, Stroke stroke, int dot, boolean halo, int color) {
+		int length = Math.max(1, Math.round(stroke.length()));
+		g.pose().pushMatrix();
+		g.pose().translate(stroke.x(), stroke.y());
+		g.pose().rotate(stroke.angle());
+		g.pose().translate(0, -dot / 2.0F);
+		if (halo) g.fill(-1, -1, length + 1, dot + 1, color);
+		else g.fill(0, 0, length, dot, color);
+		g.pose().popMatrix();
 	}
 
 	/**
-	 * Draws one line as dots. {@code endBehind} is how far (in blocks walked) the line's last point is behind your
-	 * latest step; dots fade with that distance, up to {@code reach}.
+	 * Adds one line's dashes and arrowheads. {@code endBehind} is how far (in blocks walked) the line's last point
+	 * is behind your latest step; dashes fade with that distance, up to {@code reach}.
 	 */
-	private void drawDotted(GuiGraphicsExtractor g, Trails.Line line, int rgb, int alpha, double endBehind, double lineLength, double reach) {
+	private void addDashes(List<Stroke> out, Trails.Line line, int alpha, double endBehind, double lineLength, double reach) {
 		if (line.size() < 2) return;
-		// Bigger dots unless zoomed far out, where a whole trip shrinks to a few pixels.
-		int dot = pixelsPerBlock() >= 0.5 ? 2 : 1;
-		final double gap = dot * 2.5;
-		double left = MAP_X - 2, right = MAP_X + mapW + 2, top = MAP_Y - 2, bottom = MAP_Y + mapH + 2;
+		int dot = trailWidth();
+		final double dash = dot == 2 ? 5 : 3, period = dash + (dot == 2 ? 3 : 2), arrowEvery = 48;
+		double left = MAP_X - 4, right = MAP_X + mapW + 4, top = MAP_Y - 4, bottom = MAP_Y + mapH + 4;
 		double px = worldToBookX(line.x(0) + 0.5), py = worldToBookY(line.z(0) + 0.5);
-		double since = 0; // distance along the line since the last dot, on screen
+		double along = 0; // distance drawn along the line so far, on screen
 		double walked = 0; // blocks from the line's start to the current piece's start
 		for (int i = 1; i < line.size(); i++) {
 			double qx = worldToBookX(line.x(i) + 0.5), qy = worldToBookY(line.z(i) + 0.5);
@@ -2164,20 +2258,31 @@ public class AtlasScreen extends Screen {
 			double length = Math.hypot(qx - px, qy - py);
 			boolean offscreen = (px < left && qx < left) || (px > right && qx > right) || (py < top && qy < top) || (py > bottom && qy > bottom);
 			boolean faded = startBehind - blocks >= reach; // even this piece's newer end is past the trail's reach
-			if (offscreen || faded || length == 0) {
-				since += length;
-			} else {
-				// The first dot here keeps the spacing from the last dot on the previous piece.
-				double d = Math.max(0, gap - since);
-				for (; d <= length; d += gap) {
-					int a = Math.round(alpha * Trails.fade(startBehind - blocks * d / length, reach));
+			if (!offscreen && !faded && length > 0) {
+				float angle = (float) Math.atan2(qy - py, qx - px);
+				double ux = (qx - px) / length, uy = (qy - py) / length;
+				// Dashes keep their rhythm from one piece to the next.
+				double d = -(along % period);
+				for (; d < length; d += period) {
+					double s0 = Math.max(0, d), s1 = Math.min(length, d + dash);
+					if (s1 - s0 < 0.5) continue;
+					int a = Math.round(alpha * Trails.fade(startBehind - blocks * (s0 + s1) / 2 / length, reach));
 					if (a < 8) continue;
-					int ix = (int) Math.round(px + (qx - px) * d / length - dot / 2.0);
-					int iy = (int) Math.round(py + (qy - py) * d / length - dot / 2.0);
-					g.fill(ix, iy, ix + dot, iy + dot, rgb | a << 24);
+					out.add(new Stroke((float) (px + ux * s0), (float) (py + uy * s0), angle, (float) (s1 - s0), a));
 				}
-				since = length - (d - gap);
+				// An arrowhead every so often, pointing the way you walked.
+				if (dot == 2) {
+					double next = arrowEvery - (along % arrowEvery);
+					for (double k = next; k < length; k += arrowEvery) {
+						int a = Math.round(alpha * Trails.fade(startBehind - blocks * k / length, reach));
+						if (a < 8) continue;
+						float tx = (float) (px + ux * k), ty = (float) (py + uy * k);
+						out.add(new Stroke(tx, ty, angle + (float) (Math.PI * 0.75), 4, a));
+						out.add(new Stroke(tx, ty, angle - (float) (Math.PI * 0.75), 4, a));
+					}
+				}
 			}
+			along += length;
 			px = qx;
 			py = qy;
 		}

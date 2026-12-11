@@ -13,6 +13,11 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The biome and coordinates readout above the book is a parchment slip with ink text instead of white text on a black box.
 - The minimap has a leather rim like the book's, with a gold N set into the top and your coordinates on a leather plate underneath.
 - In the marker editor, the Colored checkbox is replaced by a switch beside the name that shows the icon in both its styles; click the one you want. Delete is plain red text, so it doesn't look as important as Done.
+- The atlas has an ink compass rose in the map's top-right corner, its north point in red.
+- Ticks with block coordinates run along the map's top and left edges, at round numbers that suit the zoom. The new *Edge Coordinates* setting (General tab) turns them off.
+- Marker icons sit on a thin paper halo, so they stand out over dense forest and water.
+- Your position is an ink arrowhead with a red heart on a paper halo, on the atlas and the minimap, instead of the white arrow.
+- Trails are dashed routes with small arrowheads showing which way you walked, on a paper halo, instead of faint dots.
 
 ## 1.3.1
 

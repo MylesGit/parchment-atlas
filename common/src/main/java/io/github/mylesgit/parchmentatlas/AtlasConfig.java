@@ -47,6 +47,8 @@ public final class AtlasConfig {
 	public int autosaveMinutes = 2;
 	public boolean showScaleBar = true;
 	public boolean showCursorInfo = true;
+	/** Ticks with block coordinates along the map's top and left edges. */
+	public boolean edgeCoordinates = true;
 	/**
 	 * Letter marker names and the scale bar onto the map in the atlas's own small capitals with a paper halo. Off
 	 * draws them in Minecraft's font on a parchment backing, as before.

@@ -34,7 +34,7 @@ servers. Nothing is installed or sent server-side.
   it on the map; click to jump to the nearest area of it, and click again for the next nearest.
 - **To-do markers.** Set a marker's *To-do* to Open ("come back with silk touch", "unlooted chest") and it gets a
   checkbox on the map and a place in the list's *To-do* tab. Shift-click it to check it off.
-- **Trails.** A dotted line shows where you've walked this session, so you can retrace a trip or find your way
+- **Trails.** A dashed route, with arrowheads showing which way you went, marks where you've walked this session, so you can retrace a trip or find your way
   back to a cave entrance. It fades out toward its older end; set how far back it reaches, show the last three
   sessions (older ones fainter), pick its color, or turn it off.
 - **Scale bar and ruler** for measuring distances in blocks and chunks.
@@ -89,7 +89,7 @@ Settings are on five tabs, with *Reset to Defaults* at the bottom (it asks for a
 |---|---|---|
 | General | Book Size | how much of the screen the atlas fills |
 | General | Autosave | how often the map is saved, in minutes (it also saves when you close the atlas or leave) |
-| General | Scale Bar, Cursor Info | on / off |
+| General | Scale Bar, Edge Coordinates, Cursor Info | on / off |
 | Map | Theme | Parchment, Night |
 | Map | Map Colors | Ink Only (the classic look), Biomes |
 | Map | Biome Blend | Off, Low, Medium, High (with Map Colors: Biomes) |

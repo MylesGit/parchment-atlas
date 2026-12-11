@@ -27,7 +27,6 @@ import java.util.List;
  * The loader registers {@link #extract} as a HUD layer.
  */
 public final class Minimap {
-	private static final Identifier PLAYER = ParchmentAtlas.id("textures/gui/player.png");
 	private static final int EDGE = 4;
 	/** The leather rim around the map, like the book's cover: dark edge, leather, a tooled line, dark inner edge. */
 	private static final int RIM = 5;
@@ -242,12 +241,7 @@ public final class Minimap {
 	}
 
 	private static void drawPlayer(GuiGraphicsExtractor g, View v, float yaw) {
-		g.pose().pushMatrix();
-		g.pose().translate((float) v.cx(), (float) v.cy());
-		g.pose().rotate((float) Math.toRadians(180 + yaw));
-		g.pose().translate(-3.5F, -4.0F);
-		g.blit(RenderPipelines.GUI_TEXTURED, PLAYER, 0, 0, 0.0F, 0.0F, 7, 8, 7, 8);
-		g.pose().popMatrix();
+		PlayerArrow.draw(g, (float) v.cx(), (float) v.cy(), yaw, 1.0F, 0xFF);
 	}
 
 	/**

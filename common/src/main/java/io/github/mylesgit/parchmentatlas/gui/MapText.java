@@ -14,6 +14,20 @@ final class MapText {
 	}
 
 	/**
+	 * Blocks between the coordinate ticks along the map's edges: the smallest round step (20, 50, 100, 200, 500,
+	 * 1,000...) whose ticks are at least {@code minPixels} book pixels apart.
+	 */
+	static long tickStep(double pixelsPerBlock, double minPixels) {
+		int[] nice = {1, 2, 5};
+		for (long magnitude = 10; ; magnitude *= 10) {
+			for (int n : nice) {
+				long blocks = n * magnitude;
+				if (blocks >= 16 && blocks * pixelsPerBlock >= minPixels) return blocks;
+			}
+		}
+	}
+
+	/**
 	 * Which of eight directions something lies in on the map, as seen from a point: 0 north (up the map), 1
 	 * north-east, 2 east, ... 7 north-west. -1 when it's on the point itself. dx and dz are block offsets (z grows
 	 * southward, as in the world).
