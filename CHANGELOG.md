@@ -12,7 +12,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The bookmarks are leather: light tan for the view toggles on the right, darker brown for the tools on the left, and purple still for the Nether portal one. Hovering a bookmark nudges it out a little; it only pulls out fully while it's switched on, so the two no longer look alike. Dimension tabs nudge on hover too.
 - The biome and coordinates readout above the book is a parchment slip with ink text instead of white text on a black box.
 - The minimap has a leather rim like the book's, with a gold N set into the top and your coordinates on a leather plate underneath.
-- In the marker editor, the Colored checkbox is replaced by a switch beside the name that shows the icon in both its styles; click the one you want. Delete is plain red text, so it doesn't look as important as Done.
+- In the marker editor, the Colored checkbox is replaced by a small Default / Colored switch beside the name; the icon on the left shows the style in use. Delete is plain red text, so it doesn't look as important as Done.
 - The atlas has an ink compass rose in the map's top-right corner, its north point in red.
 - Ticks with block coordinates run along the map's top and left edges, at round numbers that suit the zoom. The new *Edge Coordinates* setting (General tab) turns them off.
 - Marker icons sit on a thin paper halo, so they stand out over dense forest and water.
@@ -26,7 +26,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Exported maps match the atlas: marker icons on their paper halo, the ink player arrow, and the compass rose in the corner.
 - In the Night theme the torn edge of the explored map has a deeper shadow and a brighter rim, so it no longer fades into the dark page.
 - Markers can have a note, a line of text under the name in the editor ("3 diamonds left"). It shows in the marker's tooltip and beside its name in the list, and the list's search finds it. Shared marker files carry notes too.
-- New players get a short setup the first time they open the atlas. It starts with three quick looks (Classic, Night Explorer, Colorful), then goes step by step, with the chosen look already picked, through paper, map colors (with Biome Blend), lettering, what's drawn on the map and the minimap. Each option has a small preview, and the map behind the card changes as you pick. The card stays in one place on the left page. It ends with tips on getting around. Mouse or keys: arrows pick, Space toggles, Enter goes on, Backspace goes back, Esc skips.
+- New players get a short setup the first time they open the atlas. It goes step by step through paper, map colors (with Biome Blend), lettering, what's drawn on the map and the minimap. Each option has a small preview, and the map behind the card changes as you pick. The card stays in one place on the left page. It ends with tips on getting around. Mouse or keys: arrows pick, Space toggles, Enter goes on, Backspace goes back, Esc skips.
 - *Run Setup Again* on the General settings tab opens the setup any time. Players who already have markers see a one-time notice pointing to it.
 - The settings' *Reset* button resets only the tab you're on; Shift-click its second click to reset every tab.
 - Exported maps include your trails as dashed routes and, with *Edge Coordinates* on, coordinate ticks along the top and left edges.

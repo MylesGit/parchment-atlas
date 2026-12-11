@@ -16,8 +16,7 @@ import net.minecraft.util.FormattedCharSequence;
  * The first-open setup: a few short steps that let a new player pick how the atlas looks (paper, map colors,
  * lettering, what's drawn on the map, the minimap), then a page of tips. Every choice is the same setting as on the
  * Settings screen and takes effect at once, so the map behind the card shows it. The card stays in one place and
- * at one size on the left page for every step. A quick pick on the welcome card sets a whole look and carries on to
- * the next step with it chosen. Mouse, or keys: Up/Down pick, Left/Right step Biome Blend or a quick pick,
+ * at one size on the left page for every step. Mouse, or keys: Up/Down pick, Left/Right step Biome Blend,
  * Space toggles, Enter goes on, Backspace goes back, Esc skips the rest.
  */
 final class SetupGuide {
@@ -27,18 +26,16 @@ final class SetupGuide {
 	private static final Identifier NIGHT = ParchmentAtlas.id("textures/gui/guide/night.png");
 	private static final Identifier BIOMES = ParchmentAtlas.id("textures/gui/guide/biomes.png");
 	/** Thumbnails are drawn at a third of their size: 192x66 pixels become 64x22 GUI pixels. */
-	private static final int THUMB_TEX_W = 192, THUMB_TEX_H = 66, THUMB_SCALE = 3, THUMB_W = 48, THUMB_H = 22, PRESET_THUMB_W = 64;
+	private static final int THUMB_TEX_W = 192, THUMB_TEX_H = 66, THUMB_SCALE = 3, THUMB_W = 48, THUMB_H = 22;
 	private static final int CARD_W = 246;
-	private static final int ROW_H = 26, ROW_GAP = 4, TOGGLE_H = 24, BLEND_H = 20, PRESET_H = 66, FOOTER_H = 17;
+	private static final int ROW_H = 26, ROW_GAP = 4, TOGGLE_H = 24, BLEND_H = 20, FOOTER_H = 17;
 	private static final String[] TIPS = {"markers", "left", "right", "keys"};
 	private static final String K = "gui.parchment_atlas.setup.";
 
 	private final Font font;
 	private final Runnable onFinish;
 	private Step step = Step.WELCOME;
-	/** The quick pick used, if any (shown as chosen if you come back to the welcome card). */
-	private int preset = -1;
-	/** The keyboard's place in the current step's list (option, toggle or quick pick); -1 until a key is used. */
+	/** The keyboard's place in the current step's list (option or toggle); -1 until a key is used. */
 	private int focus = -1;
 	private final List<Hit> hits = new ArrayList<>();
 
@@ -47,30 +44,6 @@ final class SetupGuide {
 			return x >= x0 && x < x1 && y >= y0 && y < y1;
 		}
 	}
-
-	private record Preset(String key, Identifier thumb, Runnable apply) {}
-
-	private static final Preset[] PRESETS = {
-		new Preset("classic", DAY, () -> {
-			AtlasConfig c = AtlasConfig.get();
-			setDark(false);
-			c.biomeColors = false;
-			c.mapLettering = true;
-		}),
-		new Preset("night", NIGHT, () -> {
-			AtlasConfig c = AtlasConfig.get();
-			setDark(true);
-			c.biomeColors = false;
-			c.mapLettering = true;
-			c.minimap = true;
-		}),
-		new Preset("colorful", BIOMES, () -> {
-			AtlasConfig c = AtlasConfig.get();
-			setDark(false);
-			c.biomeColors = true;
-			c.biomeBlend = 2;
-		}),
-	};
 
 	SetupGuide(Font font, Runnable onFinish) {
 		this.font = font;
@@ -133,10 +106,9 @@ final class SetupGuide {
 
 	private int itemCount() {
 		return switch (step) {
-			case WELCOME -> PRESETS.length;
 			case ON_MAP -> toggles().size();
 			case PAPER, COLORS, LETTERING, MINIMAP -> choices().size();
-			case TIPS -> 0;
+			case WELCOME, TIPS -> 0;
 		};
 	}
 
@@ -180,11 +152,11 @@ final class SetupGuide {
 		else if (enter) go(1);
 		else if (key == InputConstants.KEY_BACKSPACE) go(-1);
 		else if (count > 0 && (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN
-				|| (step == Step.WELCOME && (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT)))) {
-			int d = key == InputConstants.KEY_UP || key == InputConstants.KEY_LEFT ? -1 : 1;
+				)) {
+			int d = key == InputConstants.KEY_UP ? -1 : 1;
 			focus = focus < 0 ? (d > 0 ? 0 : count - 1) : Math.floorMod(focus + d, count);
 			// Radio steps pick as you move, so the map behind follows along.
-			if (step != Step.ON_MAP && step != Step.WELCOME) {
+			if (step != Step.ON_MAP) {
 				choices().get(focus).pick().run();
 				changed();
 			}
@@ -197,19 +169,9 @@ final class SetupGuide {
 			if (step == Step.ON_MAP) {
 				toggles().get(focus).flip().run();
 				changed();
-			} else if (step == Step.WELCOME) {
-				usePreset(focus);
 			}
 		}
 		return true; // every other key waits until the setup is done
-	}
-
-	/** A quick pick sets its look at once, then the setup carries on with it already chosen in each step. */
-	private void usePreset(int index) {
-		PRESETS[index].apply().run();
-		preset = index;
-		changed();
-		go(1);
 	}
 
 	// ---- drawing -----------------------------------------------------------------------------------------------------
@@ -220,8 +182,8 @@ final class SetupGuide {
 	void draw(GuiGraphicsExtractor g, int screenW, int screenH, int dockX, int dockY, int dockMaxW, int mouseX, int mouseY) {
 		hits.clear();
 		int inset = BookRenderer.PAGE_INSET_X;
-		// One size and one place for every step, so the card doesn't jump around as you go: as wide as the welcome
-		// card's quick picks need, as tall as the tallest step, on the left page so the map stays in view.
+		// One size and one place for every step, so the card doesn't jump around as you go: as tall as the tallest
+		// step, on the left page so the map stays in view.
 		int w = Math.min(CARD_W, dockMaxW - 2 * inset);
 		List<FormattedCharSequence> body = bodyText(step, w);
 		int h = 0;
@@ -244,7 +206,7 @@ final class SetupGuide {
 		if (!body.isEmpty()) y += 6;
 
 		y += switch (step) {
-			case WELCOME -> drawPresets(g, x0, y, w, mouseX, mouseY);
+			case WELCOME -> 0;
 			case ON_MAP -> drawToggles(g, x0, y, w, mouseX, mouseY);
 			case TIPS -> drawTips(g, x0, y, w);
 			default -> drawChoices(g, x0, y, w, mouseX, mouseY);
@@ -289,7 +251,7 @@ final class SetupGuide {
 	private int height(Step step, int w, List<FormattedCharSequence> body) {
 		int h = 16 + body.size() * 10 + (body.isEmpty() ? 0 : 6);
 		h += switch (step) {
-			case WELCOME -> PRESET_H + 18;
+			case WELCOME -> 0;
 			case ON_MAP -> toggles().size() * TOGGLE_H - 4;
 			case TIPS -> tipsHeight(w);
 			default -> choices(step).size() * (ROW_H + ROW_GAP) - ROW_GAP + (step == Step.COLORS ? BLEND_H : 0);
@@ -379,33 +341,6 @@ final class SetupGuide {
 			}));
 		}
 		return list.size() * TOGGLE_H - 4;
-	}
-
-	/** The welcome card's quick picks: three looks side by side, each with a preview. */
-	private int drawPresets(GuiGraphicsExtractor g, int x, int y, int w, int mouseX, int mouseY) {
-		int ink = Theme.ink(), soft = Theme.inkSoft();
-		int tw = (w - 8) / 3;
-		for (int i = 0; i < PRESETS.length; i++) {
-			Preset p = PRESETS[i];
-			int a = x + i * (tw + 4);
-			boolean hovered = mouseX >= a && mouseX < a + tw && mouseY >= y && mouseY < y + PRESET_H;
-			boolean lit = hovered || i == focus || i == preset;
-			g.fill(a, y, a + tw, y + PRESET_H, lit ? Theme.selected() : Theme.hover());
-			outline(g, a, y, a + tw, y + PRESET_H, lit ? ink : Theme.panelBorder());
-			drawThumb(g, p.thumb(), a + 4, y + 4, Math.min(PRESET_THUMB_W, tw - 8), lit);
-			Component name = Component.translatable(K + "preset." + p.key());
-			String shown = fit(name.getString(), tw - 4);
-			g.text(font, Component.literal(shown), a + (tw - font.width(shown)) / 2, y + THUMB_H + 10, ink, false);
-			List<FormattedCharSequence> desc = font.split(Component.translatable(K + "preset." + p.key() + ".desc"), tw - 6);
-			for (int k = 0; k < Math.min(2, desc.size()); k++) {
-				g.text(font, desc.get(k), a + (tw - font.width(desc.get(k))) / 2, y + THUMB_H + 21 + k * 10, soft, false);
-			}
-			int index = i;
-			hits.add(new Hit(a, y, a + tw, y + PRESET_H, () -> usePreset(index)));
-		}
-		Component or = Component.translatable(K + "welcome.or");
-		g.text(font, or, x + (w - font.width(or)) / 2, y + PRESET_H + 8, soft, false);
-		return PRESET_H + 18;
 	}
 
 	private int tipsHeight(int w) {

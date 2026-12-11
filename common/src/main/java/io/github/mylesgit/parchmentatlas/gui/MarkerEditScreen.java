@@ -26,11 +26,13 @@ import java.util.List;
  * existing marker to edit it.
  *
  * <p>A small card next to the marker's spot, with the atlas still showing around it. Top to bottom: the chosen icon,
- * the name and the style switch (the icon drawn in its Default and Colored styles; pick one); the Symbols /
+ * the name and the style switch ("Default" or "Colored"; the icon beside the name shows the result); the Symbols /
  * Structures tabs; the icon grid; then To-do, Delete (when editing) and Done. Esc cancels. A new marker starts on the
  * icon and style used last.
  */
 public class MarkerEditScreen extends Screen {
+	/** Width of the style switch's two stacked words. */
+	private static final int STYLE_W = 46;
 	/** Nine columns leave room for the name field beside the style switch. */
 	private static final int MIN_COLUMNS = 9;
 	private static final int CELL = 18;
@@ -151,9 +153,9 @@ public class MarkerEditScreen extends Screen {
 			return contentX() + FIELD_H + 4;
 		}
 
-		/** Left edge of the style switch (two icon-sized cells) at the right end of the name row. */
+		/** Left edge of the style switch (Default over Colored, in words) at the right end of the name row. */
 		public int styleX() {
-			return contentX() + contentW() - 2 * FIELD_H;
+			return contentX() + contentW() - STYLE_W;
 		}
 
 		/** Right edge of the name strip, leaving a gap before the style switch. */
@@ -212,10 +214,10 @@ public class MarkerEditScreen extends Screen {
 		noteBox.setResponder(text -> note = text);
 		addRenderableWidget(noteBox);
 
-		// The style switch: the chosen icon in its Default and Colored styles, the one in use outlined in ink. It
-		// shows what each style looks like, so it needs no words; Colored grays out when the icon has one style.
+		// The style switch: "Default" over "Colored", the one in use outlined in ink. The icon on the left of the name
+		// shows the result; Colored grays out when the icon has one style.
 		defaultStyle = addRenderableWidget(new StyleButton(l.styleX(), l.fieldY(), false));
-		coloredStyle = addRenderableWidget(new StyleButton(l.styleX() + FIELD_H, l.fieldY(), true));
+		coloredStyle = addRenderableWidget(new StyleButton(l.styleX(), l.fieldY() + FIELD_H / 2, true));
 		syncStyle();
 
 		// To-do is a checkbox: on makes the marker an open to-do (or keeps it done if it already was), off clears it.
@@ -254,31 +256,33 @@ public class MarkerEditScreen extends Screen {
 	}
 
 	/**
-	 * One half of the style switch: the chosen icon drawn in one style, outlined in ink when that style is in use.
+	 * One half of the style switch: a style's name, outlined in ink when that style is in use.
 	 * A real button, so Tab reaches it and Enter or Space picks it.
 	 */
 	private final class StyleButton extends Button {
 		private final boolean isColored;
 
 		StyleButton(int x, int y, boolean coloredStyle) {
-			super(x, y, FIELD_H, FIELD_H, Component.translatable(coloredStyle ? "gui.parchment_atlas.marker.style.colored" : "gui.parchment_atlas.marker.style.default"),
+			super(x, y, STYLE_W, FIELD_H / 2, Component.translatable(coloredStyle ? "gui.parchment_atlas.marker.style.colored" : "gui.parchment_atlas.marker.style.default"),
 				b -> colored = coloredStyle, DEFAULT_NARRATION);
 			this.isColored = coloredStyle;
 		}
 
 		@Override
 		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-			int x0 = getX(), y0 = getY(), size = getWidth();
+			int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();
 			boolean inUse = showsColored() == isColored;
 			boolean lit = active && (isHovered() || isFocused());
-			if (inUse) drawSelectedCell(g, x0, y0, size);
-			else {
-				if (lit) g.fill(x0, y0, x0 + size, y0 + size, Theme.hover());
-				outline(g, x0, y0, x0 + size, y0 + size, lit ? Theme.ink() : (Theme.panelBorder() & 0xFFFFFF) | 0x80000000);
+			if (inUse) {
+				g.fill(x0, y0, x1, y1, Theme.selected());
+				outline(g, x0, y0, x1, y1, Theme.ink());
+			} else if (lit) {
+				g.fill(x0, y0, x1, y1, Theme.hover());
+				outline(g, x0, y0, x1, y1, Theme.ink());
 			}
-			MarkerTexture t = MarkerTextures.get(icon);
-			if (active) drawInCell(g, t, x0, y0, size, isColored);
-			else drawInCell(g, t, x0, y0, size, false, 0.45F);
+			Component name = getMessage();
+			int color = !active ? (Theme.inkSoft() & 0xFFFFFF) | 0x80000000 : inUse ? Theme.ink() : Theme.inkSoft();
+			g.text(font, name, x0 + (getWidth() - font.width(name)) / 2, y0 + (getHeight() - 8) / 2 + 1, color, false);
 		}
 	}
 
