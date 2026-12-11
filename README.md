@@ -20,7 +20,8 @@ servers. Nothing is installed or sent server-side.
   your resource packs, and *Biome Blend* fades neighboring biomes into each other.
 - **Modded biomes just work.** Biomes from worldgen mods (Terralith, Biomes O' Plenty, Nature's Spirit...) are
   drawn like the closest vanilla biome, picked from their name, tags and climate. Hover one to see what it's
-  drawn like.
+  drawn like. Tall-terrain worldgen (Tectonic, Terralith) and sky dimensions like the Aether are
+  drawn with that in mind.
 - **A tab for each dimension.** Tabs along the bottom of the book open the map of any dimension you've explored
   or marked, including modded ones, from wherever you are. Each tab remembers where you left its map.
 - **Portal planning.** Press `P` (or the purple bookmark on the right) to see the other side of your Nether portals. On the

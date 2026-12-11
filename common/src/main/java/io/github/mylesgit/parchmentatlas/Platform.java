@@ -19,6 +19,9 @@ public interface Platform {
 	/** The key a key mapping is currently bound to (vanilla keeps it private). */
 	InputConstants.Key boundKey(KeyMapping mapping);
 
+	/** True if a mod with this id is installed. */
+	boolean isModLoaded(String modId);
+
 	/** The current loader's implementation. */
 	static Platform get() {
 		return Holder.INSTANCE;

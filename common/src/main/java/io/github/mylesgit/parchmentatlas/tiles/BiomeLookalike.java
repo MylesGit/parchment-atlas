@@ -98,6 +98,11 @@ public final class BiomeLookalike {
 	}
 
 	private static final List<Word> WORDS = List.of(
+		// Names whose usual word would mislead: a fungal jungle is a jungle, an ashen savanna
+		// is a savanna, and a gravel or cold desert is stony ground rather than sand.
+		new Word(Kind.JUNGLE, List.of("fungal_jungle")),
+		new Word(Kind.SAVANNA, List.of("ashen_savanna")),
+		new Word(Kind.GRAVELLY_HILLS, List.of("gravel_desert", "cold_desert")),
 		new Word(Kind.CHERRY, List.of("cherry", "sakura", "blossom", "blossoming")),
 		new Word(Kind.DEEP_DARK, List.of("deep_dark", "sculk")),
 		new Word(Kind.CAVES, List.of("cave", "caves", "cavern", "caverns", "underground", "depths", "dripstone", "grotto")),
@@ -150,7 +155,7 @@ public final class BiomeLookalike {
 		if (any(t, "c:is_void", "c:void", "forge:is_void")) return Kind.VOID.normal;
 		if (any(t, "minecraft:is_end", "c:is_end", "c:in_the_end", "c:end_islands", "c:is_outer_end_island", "forge:is_end")) {
 			boolean lively = any(t, "c:is_dense_vegetation", "c:vegetation_dense", "c:is_sparse_vegetation", "c:vegetation_sparse", "c:is_lush", "forge:is_lush")
-				|| hasWord(words, List.of("highlands", "forest", "garden", "jungle", "grove", "meadow", "lush", "bloom", "wilds", "reef", "overgrown", "thicket"));
+				|| hasWord(words, List.of("highlands", "forest", "garden", "jungle", "grove", "meadow", "lush", "bloom", "wilds", "reef", "overgrown", "thicket", "grassland", "grasslands", "mushroomland", "lake", "megalake", "swamp", "marsh"));
 			if (lively) return Kind.END_HIGHLANDS.normal;
 			// Mostly-empty End biomes draw as scattered islands rather than solid ground.
 			return hasWord(words, List.of("void", "empty", "abyss", "islets", "islands", "shattered", "floating")) ? "small_end_islands" : Kind.END.normal;
@@ -173,11 +178,11 @@ public final class BiomeLookalike {
 
 	private static Kind nether(String words, Set<String> t) {
 		if (hasWord(words, List.of("warped", "blue", "cyan", "teal", "azure"))) return Kind.NETHER_WARPED;
-		if (hasWord(words, List.of("crimson", "red", "blood", "bloody", "flesh", "fleshy", "scarlet", "visceral", "gore"))) return Kind.NETHER_CRIMSON;
+		if (hasWord(words, List.of("crimson", "weeping", "red", "blood", "bloody", "flesh", "fleshy", "scarlet", "visceral", "gore"))) return Kind.NETHER_CRIMSON;
 		if (hasWord(words, List.of("soul", "souls", "ghost", "bone", "bones", "fossil", "wither", "withered", "abyss", "bleak", "desolate", "ashen"))) return Kind.NETHER_SOUL;
 		if (hasWord(words, List.of("basalt", "volcanic", "volcano", "ash", "obsidian", "magma", "blackstone", "inferno", "erupting", "fire", "fiery", "lava", "molten", "scorched", "infernal", "ashy", "cinder", "cinders", "smouldering", "burning"))) return Kind.NETHER_BASALT;
 		// Uncolored Nether forests are drawn crimson: closer to most of them than blue.
-		if (hasWord(words, List.of("forest", "jungle", "grove", "garden", "woods", "woodland", "undergrowth", "thicket", "overgrown", "bush", "bushes", "fungal", "mushroom"))
+		if (hasWord(words, List.of("forest", "jungle", "grove", "garden", "woods", "woodland", "undergrowth", "thicket", "overgrown", "bush", "bushes", "fungal", "mushroom", "swamp", "swampland"))
 			|| any(t, "c:is_nether_forest", "c:nether_forests", "c:is_dense_vegetation", "c:vegetation_dense")) return Kind.NETHER_CRIMSON;
 		return Kind.NETHER;
 	}
@@ -198,7 +203,9 @@ public final class BiomeLookalike {
 	}
 
 	private static @Nullable Kind byTags(Set<String> t) {
-		if (any(t, "c:is_mushroom", "c:mushroom", "forge:is_mushroom", "c:is_magical", "c:magical", "forge:is_magical")) return Kind.MUSHROOM;
+		if (any(t, "c:is_mushroom", "c:mushroom", "forge:is_mushroom")) return Kind.MUSHROOM;
+		// Magical biomes are mostly enchanted woods, not mushroom islands.
+		if (any(t, "c:is_magical", "c:magical", "forge:is_magical")) return Kind.FOREST;
 		if (any(t, "c:is_cave", "c:caves", "c:is_underground", "c:underground", "forge:is_underground", "forge:is_cave")) return Kind.CAVES;
 		if (any(t, "minecraft:is_deep_ocean", "minecraft:is_ocean", "c:is_ocean", "c:ocean", "c:is_deep_ocean", "c:deep_ocean", "c:is_shallow_ocean", "c:shallow_ocean", "forge:is_water")) {
 			return any(t, "c:is_hot", "c:climate_hot", "forge:is_hot") ? Kind.WARM_OCEAN : Kind.OCEAN;

@@ -35,6 +35,9 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The minimap can turn with you: the new *Rotation* setting (Minimap tab) has *North Up* and *With You*. When it turns, the gold N moves round the rim to show where north is.
 - *Teleport here* in a marker's menu puts you on the ground at the marker (with `/spreadplayers`, under the roof in the Nether). It works where you could run the command yourself, so with cheats on or as an operator, and only for markers in your dimension; otherwise it's grayed out.
 - *Share Map* on the Markers settings tab saves your explored map of every dimension, with your markers, as one `.atlasmap` file. A friend drops it onto their open atlas to add the parts they haven't explored and the markers they don't have; clicking the notice takes it all back out.
+- Hills and mountains keep their height bands in worlds with taller terrain. The bands stretch with a raised build limit, and by half again with Tectonic or Terralith, so ordinary hills no longer all draw as peaks.
+- Better guesses for big worldgen packs: Biomes O' Plenty's fungal jungle draws as jungle, Terralith's ashen savanna as savanna, gravel and cold deserts as gravelly hills, and magical biomes (Oh The Biomes We've Gone's enchanted tangle, skyris vale) as woods instead of mushroom fields. More Nether and End names are recognized too (weeping valleys, End lakes and grasslands).
+- Sky dimensions such as the Aether draw the gaps between their islands as void, like the End, and don't shade islands as mountain peaks.
 
 ## 1.3.1
 

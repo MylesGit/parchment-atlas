@@ -61,4 +61,26 @@ class BiomeLookalikeTest {
 		drawnLike("end_highlands", "biomesoplenty:end_wilds", List.of("minecraft:is_end"), ANY);
 		drawnLike("small_end_islands", "betterend:empty_end_void", List.of("minecraft:is_end"), ANY);
 	}
+
+	@Test
+	void namesFromBigWorldgenPacksThatUsedToMislead() {
+		drawnLike("jungle", "biomesoplenty:fungal_jungle", List.of("c:is_jungle"), ANY);
+		drawnLike("savanna", "terralith:ashen_savanna", List.of("c:is_savanna"), ANY);
+		drawnLike("windswept_gravelly_hills", "terralith:gravel_desert", List.of(), ANY);
+		drawnLike("windswept_gravelly_hills", "biomesoplenty:cold_desert", List.of(), ANY);
+	}
+
+	@Test
+	void magicalBiomesAreWoodsNotMushroomIslands() {
+		drawnLike("forest", "biomeswevegone:enchanted_tangle", List.of("c:is_magical"), ANY);
+		drawnLike("forest", "biomeswevegone:skyris_vale", List.of("c:is_magical"), ANY);
+		drawnLike("mushroom_fields", "somemod:place", List.of("c:is_mushroom"), ANY);
+	}
+
+	@Test
+	void moddedNetherAndEndWords() {
+		drawnLike("crimson_forest", "incendium:weeping_valley", List.of("minecraft:is_nether"), ANY);
+		drawnLike("end_highlands", "betterend:megalake", List.of("minecraft:is_end"), ANY);
+		drawnLike("end_highlands", "betterend:glowing_grasslands", List.of("minecraft:is_end"), ANY);
+	}
 }
