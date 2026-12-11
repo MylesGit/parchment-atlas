@@ -102,6 +102,10 @@ public final class BiomeLookalike {
 	static final String END_WILDS = "parchment_atlas:end_wilds";
 	static final String END_REEF = "parchment_atlas:end_reef";
 
+	/** Names that say the land is grass, so a hot, dry climate still draws grass rather than sand. */
+	private static final List<String> GRASSY = List.of("steppe", "steppes", "prairie", "prairies", "grassland", "grasslands", "pasture",
+		"pastures", "shrubland", "shrublands", "meadow", "meadows", "field", "fields");
+
 	private record Word(Kind kind, List<String> words) {
 	}
 
@@ -111,6 +115,9 @@ public final class BiomeLookalike {
 		new Word(Kind.JUNGLE, List.of("fungal_jungle")),
 		new Word(Kind.SAVANNA, List.of("ashen_savanna")),
 		new Word(Kind.GRAVELLY_HILLS, List.of("gravel_desert", "cold_desert")),
+		// A burnt forest is dead woods, not a volcano; an arid forest is dry savanna woodland, not sand.
+		new Word(Kind.DARK_FOREST, List.of("ashen_woodland", "ashen_forest", "burnt_forest")),
+		new Word(Kind.SAVANNA, List.of("arid_forest", "dry_forest")),
 		new Word(Kind.CHERRY, List.of("cherry", "sakura", "blossom", "blossoming")),
 		new Word(Kind.DEEP_DARK, List.of("deep_dark", "sculk")),
 		new Word(Kind.CAVES, List.of("cave", "caves", "cavern", "caverns", "underground", "depths", "dripstone", "grotto")),
@@ -171,7 +178,7 @@ public final class BiomeLookalike {
 		// Flowers on open land are a flower field, not a forest.
 		if (kind == Kind.FLOWER_FOREST && hasWord(words, OPEN_LAND)) kind = Kind.FLOWER_FIELD;
 		// A generic name ("valley", "highlands") in a hot, rainless climate is desert country.
-		if ((kind == Kind.PLAINS || kind == Kind.MEADOW) && climate.hot() && climate.dry()) kind = climate.temperature >= 1.6F ? Kind.BADLANDS : Kind.DESERT;
+		if ((kind == Kind.PLAINS || kind == Kind.MEADOW) && climate.hot() && climate.dry() && !hasWord(words, GRASSY)) kind = climate.temperature >= 1.6F ? Kind.BADLANDS : Kind.DESERT;
 		// Cave biomes with plants are lush caves; elsewhere "lush" just means green.
 		if (kind == Kind.CAVES && hasWord(words, List.of("lush", "jungle", "moss", "mossy", "overgrown", "verdant", "garden"))) kind = Kind.LUSH_CAVES;
 		boolean cold = climate.cold() || (!climate.known && any(t, "c:is_snowy", "c:snowy", "c:is_icy", "c:icy", "c:is_cold", "c:climate_cold",
@@ -230,8 +237,8 @@ public final class BiomeLookalike {
 	private static @Nullable Kind byTags(Set<String> t) {
 		if (any(t, "c:is_mushroom", "c:mushroom", "forge:is_mushroom")) return Kind.MUSHROOM;
 		// Magical biomes are mostly enchanted woods, not mushroom islands.
-		if (any(t, "c:is_magical", "c:magical", "forge:is_magical")) return Kind.FOREST;
 		if (any(t, "c:is_cave", "c:caves", "c:is_underground", "c:underground", "forge:is_underground", "forge:is_cave")) return Kind.CAVES;
+		if (any(t, "c:is_magical", "c:magical", "forge:is_magical")) return Kind.FOREST;
 		if (any(t, "minecraft:is_deep_ocean", "minecraft:is_ocean", "c:is_ocean", "c:ocean", "c:is_deep_ocean", "c:deep_ocean", "c:is_shallow_ocean", "c:shallow_ocean", "forge:is_water")) {
 			return any(t, "c:is_hot", "c:climate_hot", "forge:is_hot") ? Kind.WARM_OCEAN : Kind.OCEAN;
 		}

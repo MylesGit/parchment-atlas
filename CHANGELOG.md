@@ -39,6 +39,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Better guesses for big worldgen packs: Biomes O' Plenty's fungal jungle draws as jungle, Terralith's ashen savanna as savanna, gravel and cold deserts as gravelly hills, and magical biomes (Oh The Biomes We've Gone's enchanted tangle, skyris vale) as woods instead of mushroom fields. More Nether and End names are recognized too (weeping valleys, End lakes and grasslands).
 - Sky dimensions such as the Aether draw the gaps between their islands as void, like the End, and don't shade islands as mountain peaks.
 - Modded End biomes get their own art instead of all looking like vanilla End islands: weeping trees for End forests, giant mushrooms, crystal shards, cracked and corrupted ground, grass tufts and coral reefs, each with eight variants. They're picked from the biome's name, so they work for any End mod; Enderscape, BetterEnd, Biomes O' Plenty, Nullscape and End's Phantasm were checked biome by biome. End cave biomes no longer draw as open void.
+- More Overworld biomes from Regions Unexplored and Wilder Wild are drawn right: grassy steppes and shrublands in hot climates stay grassland instead of desert, burnt woodlands draw as dead woods instead of Nether basalt, arid forests as savanna woods, and magical cave biomes as caves.
 
 ## 1.3.1
 

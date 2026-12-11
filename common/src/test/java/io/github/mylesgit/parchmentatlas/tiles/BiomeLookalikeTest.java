@@ -111,4 +111,14 @@ class BiomeLookalikeTest {
 		// Cave biomes lie under the islands; empty caves aren't open void.
 		drawnLike("end_barrens", "betterend:empty_aurora_cave", end, ANY);
 	}
+
+	@Test
+	void regionsUnexploredAndWilderWild() {
+		Climate hotDry = new Climate(1.5F, 0.15F, true, true);
+		drawnLike("plains", "regions_unexplored:steppe", List.of(), hotDry);
+		drawnLike("desert", "somemod:sunbaked_valley", List.of(), hotDry);
+		drawnLike("dark_forest", "regions_unexplored:ashen_woodland", List.of(), ANY);
+		drawnLike("dripstone_caves", "regions_unexplored:prismachasm", List.of("c:is_cave", "c:is_magical"), ANY);
+		drawnLike("savanna", "wilderwild:arid_forest", List.of(), ANY);
+	}
 }
