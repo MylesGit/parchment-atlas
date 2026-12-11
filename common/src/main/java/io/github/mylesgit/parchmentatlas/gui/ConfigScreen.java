@@ -194,7 +194,7 @@ public class ConfigScreen extends Screen {
 		for (Tab tab : Tab.values()) {
 			int n = 0;
 			for (Setting s : settings) if (s.tab() == tab) n++;
-			if (tab == Tab.TRAILS || tab == Tab.MARKERS) n++; // the Clear Trails and Export Markers buttons
+			if (tab == Tab.TRAILS || tab == Tab.MARKERS || tab == Tab.GENERAL) n++; // Clear Trails, Export Markers, Run Setup Again
 			max = Math.max(max, n);
 		}
 		return max;
@@ -247,6 +247,7 @@ public class ConfigScreen extends Screen {
 		refreshRows();
 		if (currentTab == Tab.TRAILS) addClearTrails(x0, y);
 		if (currentTab == Tab.MARKERS) addExportMarkers(x0, y);
+		if (currentTab == Tab.GENERAL) addRunSetup(x0, y);
 
 		int bottomY = panelY + panelH - BookRenderer.PAGE_INSET_BOTTOM - 20;
 		int half = (PAGE_W - TAB_GAP) / 2;
@@ -296,6 +297,20 @@ public class ConfigScreen extends Screen {
 	 * Export Markers: writes this world's markers (not death markers) to a file in the exports folder, to send to a
 	 * friend, who drops it onto their atlas. A second click opens the folder.
 	 */
+	/** Run Setup Again: back to the atlas with the first-open setup showing. Needs a world open. */
+	private void addRunSetup(int x, int y) {
+		boolean inWorld = ParchmentAtlas.storage() != null && minecraft.level != null;
+		InkButton run = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.run_setup"), b -> {
+			AtlasConfig.save();
+			AtlasScreen.requestSetup();
+			minecraft.gui.setScreen(parent instanceof AtlasScreen ? parent : new AtlasScreen());
+		}, false);
+		run.active = inWorld;
+		tips.put(run, Component.translatable(inWorld
+			? "gui.parchment_atlas.settings.run_setup.tooltip" : "gui.parchment_atlas.settings.run_setup.no_world"));
+		addRenderableWidget(run);
+	}
+
 	private void addExportMarkers(int x, int y) {
 		boolean inWorld = ParchmentAtlas.storage() != null && minecraft.level != null;
 		InkButton export = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.export_markers"), b -> {

@@ -86,6 +86,8 @@ Hovering the map shows the biome and the block coordinates under the cursor.
 
 ## Settings
 
+The first time you open the atlas, a short setup lets you pick the paper, map colors, lettering, what's drawn on the map and the minimap, with the map changing behind it as you choose. *Run Setup Again* on the General tab brings it back.
+
 Settings are on five tabs, with *Reset This Tab* at the bottom (it asks for a second click first; Shift-click that second click to reset every tab). Click a setting for its next value, or right-click it for the previous one.
 
 | Tab | Setting | Options |

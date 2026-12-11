@@ -26,7 +26,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Exported maps match the atlas: marker icons on their paper halo, the ink player arrow, and the compass rose in the corner.
 - In the Night theme the torn edge of the explored map has a deeper shadow and a brighter rim, so it no longer fades into the dark page.
 - Markers can have a note, a line of text under the name in the editor ("3 diamonds left"). It shows in the marker's tooltip and beside its name in the list, and the list's search finds it. Shared marker files carry notes too.
-- New players get a short guide the first time they open the atlas: how the map fills in, right-click and double-click on the map, what the bookmarks do, and `?` for shortcuts.
+- New players get a short setup the first time they open the atlas. It starts with three quick looks (Classic, Night Explorer, Colorful), or goes step by step through paper, map colors (with Biome Blend), lettering, what's drawn on the map and the minimap. Each option has a small preview, and the map behind the card changes as you pick. It ends with tips on getting around. Mouse or keys: arrows pick, Space toggles, Enter goes on, Backspace goes back, Esc skips.
+- *Run Setup Again* on the General settings tab opens the setup any time. Players who already have markers see a one-time notice pointing to it.
 - The settings' *Reset* button resets only the tab you're on; Shift-click its second click to reset every tab.
 - Exported maps include your trails as dashed routes and, with *Edge Coordinates* on, coordinate ticks along the top and left edges.
 

@@ -69,6 +69,19 @@ public final class MapLabels {
 		return true;
 	}
 
+	/**
+	 * Draws a name in the atlas lettering whatever the Map Lettering setting says, in the given colors (the setup's
+	 * preview of the lettering). Returns false if some character has no glyph.
+	 */
+	public static boolean drawAlways(GuiGraphicsExtractor g, String text, double left, double top, int ink, int halo) {
+		if (!MapLettering.canLetter(text)) return false;
+		Label label = get(text, ink, halo);
+		if (label == null) return false;
+		g.blit(RenderPipelines.GUI_TEXTURED, label.texture(), (int) Math.round(left) - MapLettering.HALO, (int) Math.round(top) - MapLettering.HALO,
+			0.0F, 0.0F, label.width(), label.height(), label.width(), label.height());
+		return true;
+	}
+
 	private static @Nullable Label get(String text, int ink, int halo) {
 		String key = Integer.toHexString(ink) + "/" + Integer.toHexString(halo) + "/" + text;
 		if (cache.containsKey(key)) return cache.get(key);

@@ -197,8 +197,10 @@ public class AtlasScreen extends Screen {
 	private boolean keyboardAim;
 	/** The "?" overlay listing every shortcut. */
 	private static boolean helpOpen;
-	/** The first-open guide: a short card for new players, shown once (config {@code seenGuide}). */
-	private boolean guideOpen;
+	/** The first-open setup: picks how the map looks, then a page of tips. Shown once (config {@code seenGuide}). */
+	private @Nullable SetupGuide setup;
+	/** Set by Settings' Run Setup Again: the next atlas init opens the setup. */
+	private static boolean setupRequested;
 	/** The "? Shortcuts" link below the book, in screen space (0 width when not shown). */
 	private int helpLinkX0, helpLinkX1, helpLinkY;
 	private long undoNoticeUntil;
@@ -224,7 +226,20 @@ public class AtlasScreen extends Screen {
 		if (player != null && centerX == 0 && centerZ == 0) {
 			reopen();
 			AtlasStorage storage = ParchmentAtlas.storage();
-			guideOpen = !AtlasConfig.get().seenGuide && storage != null && !hasOwnMarkers(storage);
+			if (!AtlasConfig.get().seenGuide && storage != null) {
+				if (!hasOwnMarkers(storage)) {
+					openSetup();
+				} else {
+					// Players who had the atlas before the setup existed: say once that it's there.
+					AtlasConfig.get().seenGuide = true;
+					AtlasConfig.save();
+					notice(Component.translatable("gui.parchment_atlas.setup.new_notice"), this::openSetup, SETUP_NOTICE_MILLIS);
+				}
+			}
+		}
+		if (setupRequested) {
+			setupRequested = false;
+			openSetup();
 		}
 
 		String previousSearch = searchBox == null ? "" : searchBox.getValue();
@@ -655,47 +670,32 @@ public class AtlasScreen extends Screen {
 		g.pose().popMatrix();
 	}
 
-	/** The guide's lines, in order (lang keys gui.parchment_atlas.guide.*). */
-	private static final String[] GUIDE = {"explore", "markers", "left", "right", "keys"};
+	private static final long SETUP_NOTICE_MILLIS = 12000;
 
-	/**
-	 * The first-open guide: a parchment card in the middle of the screen with a few lines on how the atlas works.
-	 * Any click or key closes it for good.
-	 */
-	private void drawGuide(GuiGraphicsExtractor g) {
-		int pad = 10, lineH = 10, textW = Math.min(260, width - 40);
-		Component title = Component.translatable("gui.parchment_atlas.guide.title");
-		Component close = Component.translatable("gui.parchment_atlas.guide.close");
-		List<List<FormattedCharSequence>> items = new ArrayList<>();
-		int lines = 0;
-		for (String key : GUIDE) {
-			List<FormattedCharSequence> wrapped = font.split(Component.translatable("gui.parchment_atlas.guide." + key), textW - 10);
-			items.add(wrapped);
-			lines += wrapped.size();
-		}
-		int w = textW + 2 * pad, h = pad + 14 + lines * lineH + (GUIDE.length - 1) * 4 + 8 + lineH + pad;
-		int x0 = (width - w) / 2, y0 = (height - h) / 2;
-		g.fill(0, 0, width, height, 0x60000000);
-		BookRenderer.drawPage(BookRenderer.of(g), x0 - BookRenderer.PAGE_INSET_X + pad, y0 - BookRenderer.PAGE_INSET_TOP + pad,
-			w + 2 * (BookRenderer.PAGE_INSET_X - pad), h + BookRenderer.PAGE_INSET_TOP + BookRenderer.PAGE_INSET_BOTTOM - 2 * pad);
-		g.text(font, title, (width - font.width(title)) / 2, y0 + pad - 2, Theme.ink(), false);
-		g.fill((width - font.width(title)) / 2, y0 + pad + 7, (width + font.width(title)) / 2, y0 + pad + 8, Theme.ink());
-		int y = y0 + pad + 14;
-		for (List<FormattedCharSequence> item : items) {
-			g.fill(x0 + pad + 1, y + 3, x0 + pad + 4, y + 6, Theme.ink());
-			for (FormattedCharSequence line : item) {
-				g.text(font, line, x0 + pad + 10, y, Theme.ink(), false);
-				y += lineH;
-			}
-			y += 4;
-		}
-		g.text(font, close, (width - font.width(close)) / 2, y + 4, Theme.inkSoft(), false);
+	private void openSetup() {
+		setup = new SetupGuide(font, this::closeSetup);
+		helpOpen = false;
+		listOpen = false;
+		if (searchBox != null) searchBox.visible = false;
 	}
 
-	private void closeGuide() {
-		guideOpen = false;
+	private void closeSetup() {
+		setup = null;
 		AtlasConfig.get().seenGuide = true;
 		AtlasConfig.save();
+	}
+
+	/** Opens the setup the next time the atlas opens (or now, if Settings was opened from it). */
+	public static void requestSetup() {
+		setupRequested = true;
+	}
+
+	/** The setup's choice steps sit on the left page, inside the map's frame. */
+	private void drawSetup(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+		if (setup == null) return;
+		int dockX = toScreenX(MAP_X) + 4, dockY = toScreenY(MAP_Y) + 4;
+		int dockMaxW = toScreenX(bookW / 2.0) - dockX - 4;
+		setup.draw(g, width, height, dockX, dockY, dockMaxW, mouseX, mouseY);
 	}
 
 	/** The shown dimension's name, right of the dimension tabs (the tabs themselves are icons). */
@@ -1118,7 +1118,7 @@ public class AtlasScreen extends Screen {
 			rulerBX = bookToWorldX(bx);
 			rulerBZ = bookToWorldZ(by);
 		}
-		boolean playerHovered = !helpOpen && !guideOpen && rowMenu == null && inMap(bx, by) && onPlayer(bx, by);
+		boolean playerHovered = !helpOpen && setup == null && rowMenu == null && inMap(bx, by) && onPlayer(bx, by);
 
 		// Map contents, clipped to the page area. The scissor is set while the pose is still identity.
 		g.enableScissor(toScreenX(MAP_X), toScreenY(MAP_Y), toScreenX(MAP_X + mapW), toScreenY(MAP_Y + mapH));
@@ -1158,7 +1158,7 @@ public class AtlasScreen extends Screen {
 		g.pose().scale(bookScale, bookScale);
 		BookRenderer.drawFrame(BookRenderer.of(g), 0, 0, bookW, bookH);
 		if (AtlasConfig.get().showScaleBar) drawScaleBar(g);
-		int hoveredZoom = helpOpen || guideOpen ? 0 : zoomButtonAt(bx, by);
+		int hoveredZoom = helpOpen || setup != null ? 0 : zoomButtonAt(bx, by);
 		drawZoomButtons(g, hoveredZoom);
 		drawZoomLabel(g);
 		drawNotice(g, storage, bx, by);
@@ -1172,9 +1172,9 @@ public class AtlasScreen extends Screen {
 		boolean helpLinkHovered = drawHelpLink(g, mouseX, mouseY);
 		drawTabCaption(g);
 		if (helpOpen) drawHelp(g);
-		if (guideOpen) drawGuide(g);
 
 		super.extractRenderState(g, mouseX, mouseY, delta);
+		drawSetup(g, mouseX, mouseY);
 		if (listOpen && searchBox != null && searchBox.getValue().isEmpty() && !searchBox.isFocused()) {
 			g.text(font, Component.translatable(switch (listTab) {
 					case MARKERS -> "gui.parchment_atlas.list.search";
@@ -1189,7 +1189,7 @@ public class AtlasScreen extends Screen {
 			ParchmentTooltip.draw(g, font, Component.translatable(hoveredZoom > 0 ? "gui.parchment_atlas.zoom_in" : "gui.parchment_atlas.zoom_out"), mouseX, mouseY, width, height);
 		} else if (helpLinkHovered) {
 			ParchmentTooltip.draw(g, font, Component.translatable("gui.parchment_atlas.help.link_tooltip"), mouseX, mouseY, width, height);
-		} else if (helpOpen || guideOpen) {
+		} else if (helpOpen || setup != null) {
 			// No tooltips over the shortcut list or the guide.
 		} else if (hoveredBookmark != null) {
 			ParchmentTooltip.draw(g, font, bookmarkTitle(hoveredBookmark), mouseX, mouseY, width, height);
@@ -2606,8 +2606,8 @@ public class AtlasScreen extends Screen {
 			return true;
 		}
 
-		if (guideOpen) {
-			closeGuide();
+		if (setup != null) {
+			if (left) setup.mouseClicked(event.x(), event.y());
 			return true;
 		}
 		if (left && helpLinkX1 > helpLinkX0 && event.x() >= helpLinkX0 && event.x() < helpLinkX1 && event.y() >= helpLinkY - 1 && event.y() < helpLinkY + 10) {
@@ -2939,11 +2939,8 @@ public class AtlasScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
-		// Any key closes the first-open guide.
-		if (guideOpen) {
-			closeGuide();
-			return true;
-		}
+		// The setup takes every key until it's done or skipped.
+		if (setup != null) return setup.keyPressed(event.key());
 		// While typing in the marker search, keys belong to the search box (Esc still closes the atlas).
 		int key = event.key();
 		boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;
