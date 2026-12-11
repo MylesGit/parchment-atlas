@@ -79,6 +79,8 @@ public final class AtlasConfig {
 	public java.util.List<String> recentMarkers = new java.util.ArrayList<>();
 	/** Set once you've right-clicked the map, so the "right-click to add a marker" hint stops showing. Not a setting. */
 	public boolean seenMapMenu = false;
+	/** Whether the first-open guide has been shown and closed. */
+	public boolean seenGuide = false;
 	/** The edge of the explored map drawn as torn paper. */
 	public boolean tornEdge = true;
 	public boolean minimap = false;
@@ -112,10 +114,27 @@ public final class AtlasConfig {
 	/** Every setting back to its default (saved when the settings screen closes). */
 	public static void resetToDefaults() {
 		java.util.List<String> recent = instance.recentMarkers;
-		boolean seenMapMenu = instance.seenMapMenu;
+		boolean seenMapMenu = instance.seenMapMenu, seenGuide = instance.seenGuide;
 		instance = new AtlasConfig();
+		instance.seenGuide = seenGuide;
 		instance.recentMarkers = recent;
 		instance.seenMapMenu = seenMapMenu;
+	}
+
+	/**
+	 * Puts the named settings (field names) back to their defaults, leaving every other setting as it is: the
+	 * settings screen's per-tab reset.
+	 */
+	public static void resetFields(java.util.Collection<String> names) {
+		AtlasConfig defaults = new AtlasConfig();
+		for (String name : names) {
+			try {
+				java.lang.reflect.Field field = AtlasConfig.class.getField(name);
+				field.set(instance, field.get(defaults));
+			} catch (ReflectiveOperationException e) {
+				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't reset setting {}", name, e);
+			}
+		}
 	}
 
 	public static void save() {

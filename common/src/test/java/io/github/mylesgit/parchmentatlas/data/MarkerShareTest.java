@@ -46,7 +46,7 @@ class MarkerShareTest {
 
 	@Test
 	void markerFilesRoundTripWithoutDeaths() {
-		Marker home = new Marker(10, 20, HOUSE, "Home", true).withTask(Marker.Task.OPEN);
+		Marker home = new Marker(10, 20, HOUSE, "Home", true).withTask(Marker.Task.OPEN).withNote("Bring a bucket");
 		Marker death = new Marker(5, 5, HOUSE, "", false, true);
 		JsonObject json = MarkerShare.toJson(Map.of(OVERWORLD, List.of(home, death)));
 		Map<Identifier, List<Marker>> read = MarkerShare.fromJson(JsonParser.parseString(json.toString()).getAsJsonObject());
@@ -59,6 +59,7 @@ class MarkerShareTest {
 		List<Marker> read = MarkerShare.fromJson(JsonParser.parseString(bare).getAsJsonObject()).get(OVERWORLD);
 		assertEquals(1, read.size());
 		assertEquals("", read.getFirst().label());
+		assertEquals("", read.getFirst().note(), "no note");
 	}
 
 	@Test

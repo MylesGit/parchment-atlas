@@ -1,7 +1,7 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 /** Small bits of text the atlas shows about the map, kept free of game classes so they can be tested. */
-final class MapText {
+public final class MapText {
 	private static final String[] FACING_FROM_SOUTH = {"s", "sw", "w", "nw", "n", "ne", "e", "se"};
 
 	private MapText() {
@@ -17,7 +17,7 @@ final class MapText {
 	 * Blocks between the coordinate ticks along the map's edges: the smallest round step (20, 50, 100, 200, 500,
 	 * 1,000...) whose ticks are at least {@code minPixels} book pixels apart.
 	 */
-	static long tickStep(double pixelsPerBlock, double minPixels) {
+	public static long tickStep(double pixelsPerBlock, double minPixels) {
 		int[] nice = {1, 2, 5};
 		for (long magnitude = 10; ; magnitude *= 10) {
 			for (int n : nice) {

@@ -19,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
@@ -36,6 +37,14 @@ public class ConfigScreen extends Screen {
 
 	enum Tab { GENERAL, MAP, MARKERS, TRAILS, MINIMAP }
 
+	/** The settings (AtlasConfig field names) on each tab, for its Reset button. Keep in step with {@link #settings}. */
+	private static final Map<Tab, List<String>> TAB_FIELDS = Map.of(
+		Tab.GENERAL, List.of("bookSize", "autosaveMinutes", "showScaleBar", "edgeCoordinates", "atlasSounds", "showCursorInfo"),
+		Tab.MAP, List.of("darkMode", "biomeColors", "biomeBlend", "portalOverlay", "mapLettering", "tornEdge"),
+		Tab.MARKERS, List.of("markerSize", "deathMarkers", "markerLabels"),
+		Tab.TRAILS, List.of("trails", "trailColor", "trailLength"),
+		Tab.MINIMAP, List.of("minimap", "minimapShape", "minimapSize", "minimapZoom", "minimapCorner", "minimapCoordinates"));
+
 	/**
 	 * One setting: its label, how to step it (by +1 or -1), its tooltip, its tab, and when it applies (with the
 	 * tooltip that says why not, otherwise).
@@ -52,6 +61,8 @@ public class ConfigScreen extends Screen {
 	}
 
 	private final List<Row> rows = new ArrayList<>();
+	/** Whether the click being handled had Shift held (the Reset button then resets every tab). */
+	private boolean shiftClick;
 	private @Nullable InkButton trailColorButton;
 
 	/** The tab last shown, so reopening the settings goes back to it. */
@@ -245,7 +256,10 @@ public class ConfigScreen extends Screen {
 				b.setMessage(Component.translatable("gui.parchment_atlas.settings.reset_confirm"));
 				return;
 			}
-			AtlasConfig.resetToDefaults();
+			// Shift resets every tab; otherwise just the one open.
+			if (shiftClick) AtlasConfig.resetToDefaults();
+			else AtlasConfig.resetFields(TAB_FIELDS.get(currentTab));
+			shiftClick = false;
 			Theme.clear();
 			minecraft.gui.setScreen(new ConfigScreen(parent));
 		}, false);
@@ -334,6 +348,7 @@ public class ConfigScreen extends Screen {
 	/** Right-click, or Shift-click, on a setting steps it back. */
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		shiftClick = event.hasShiftDown();
 		boolean right = event.button() == InputConstants.MOUSE_BUTTON_RIGHT;
 		boolean shiftLeft = event.button() == InputConstants.MOUSE_BUTTON_LEFT && event.hasShiftDown();
 		if (right || shiftLeft) {

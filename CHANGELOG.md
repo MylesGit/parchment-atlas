@@ -25,6 +25,10 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Two new keys, unbound by default, zoom the minimap in and out (Controls → Miscellaneous).
 - Exported maps match the atlas: marker icons on their paper halo, the ink player arrow, and the compass rose in the corner.
 - In the Night theme the torn edge of the explored map has a deeper shadow and a brighter rim, so it no longer fades into the dark page.
+- Markers can have a note, a line of text under the name in the editor ("3 diamonds left"). It shows in the marker's tooltip and beside its name in the list, and the list's search finds it. Shared marker files carry notes too.
+- New players get a short guide the first time they open the atlas: how the map fills in, right-click and double-click on the map, what the bookmarks do, and `?` for shortcuts.
+- The settings' *Reset* button resets only the tab you're on; Shift-click its second click to reset every tab.
+- Exported maps include your trails as dashed routes and, with *Edge Coordinates* on, coordinate ticks along the top and left edges.
 
 ## 1.3.1
 

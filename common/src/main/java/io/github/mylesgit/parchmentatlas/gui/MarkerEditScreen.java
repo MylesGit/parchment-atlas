@@ -35,6 +35,8 @@ public class MarkerEditScreen extends Screen {
 	private static final int MIN_COLUMNS = 9;
 	private static final int CELL = 18;
 	private static final int FIELD_H = 20;
+	/** The note line under the name: shorter, it's the lesser field. */
+	private static final int NOTE_H = 14;
 	/** The tabs row. */
 	private static final int TAB_H = 12;
 	private static final int BUTTON_H = 16;
@@ -49,10 +51,11 @@ public class MarkerEditScreen extends Screen {
 	private Identifier icon;
 	private boolean colored;
 	private String label;
+	private String note;
 	private Marker.Task task;
 	/** Which tab is showing: true = Structures, false = Symbols. */
 	private boolean structures;
-	private @Nullable EditBox labelBox;
+	private @Nullable EditBox labelBox, noteBox;
 	private @Nullable StyleButton defaultStyle, coloredStyle;
 	private @Nullable InkButton todoBox;
 	private @Nullable Layout layout;
@@ -67,6 +70,7 @@ public class MarkerEditScreen extends Screen {
 		this.icon = existing != null ? existing.icon() : MarkerTextures.DEFAULT;
 		this.colored = existing != null && existing.colored();
 		this.label = existing != null ? existing.label() : "";
+		this.note = existing != null ? existing.note() : "";
 		this.task = existing != null ? existing.task() : Marker.Task.NONE;
 		// A new marker starts on the icon and style used last, so placing several of the same is quick.
 		if (existing == null) {
@@ -86,7 +90,7 @@ public class MarkerEditScreen extends Screen {
 	 * left, 0 = centered on the screen).
 	 */
 	public record Layout(int panelX, int panelY, int panelW, int panelH, int columns, int rows,
-	                     int fieldY, int tabY, int gridY, int buttonY, int spotX, int spotY, int pointer) {
+	                     int fieldY, int noteY, int tabY, int gridY, int buttonY, int spotX, int spotY, int pointer) {
 		public static Layout compute(int screenW, int screenH, int biggestTab, int spotX, int spotY, boolean spotShown) {
 			int inset = BookRenderer.PAGE_INSET_X;
 			int columns = MIN_COLUMNS;
@@ -111,10 +115,11 @@ public class MarkerEditScreen extends Screen {
 			}
 
 			int fieldY = panelY + BookRenderer.PAGE_INSET_TOP;
-			int tabY = fieldY + FIELD_H + 5;
+			int noteY = fieldY + FIELD_H + 3;
+			int tabY = noteY + NOTE_H + 5;
 			int gridY = tabY + TAB_H + 3;
 			int buttonY = gridY + rows * CELL + 6;
-			return new Layout(panelX, panelY, panelW, panelH, columns, rows, fieldY, tabY, gridY, buttonY, spotX, spotY, pointer);
+			return new Layout(panelX, panelY, panelW, panelH, columns, rows, fieldY, noteY, tabY, gridY, buttonY, spotX, spotY, pointer);
 		}
 
 		private static int rows(int iconCount, int columns) {
@@ -122,7 +127,7 @@ public class MarkerEditScreen extends Screen {
 		}
 
 		private static int height(int rows) {
-			return BookRenderer.PAGE_INSET_TOP + FIELD_H + 5 + TAB_H + 3 + rows * CELL + 6 + BUTTON_H + BookRenderer.PAGE_INSET_BOTTOM;
+			return BookRenderer.PAGE_INSET_TOP + FIELD_H + 3 + NOTE_H + 5 + TAB_H + 3 + rows * CELL + 6 + BUTTON_H + BookRenderer.PAGE_INSET_BOTTOM;
 		}
 
 		public int contentX() {
@@ -197,6 +202,15 @@ public class MarkerEditScreen extends Screen {
 		labelBox.setResponder(text -> label = text);
 		addRenderableWidget(labelBox);
 		setInitialFocus(labelBox);
+
+		// The note: a line of its own under the name, the full width of the card.
+		noteBox = new EditBox(font, l.contentX() + 4, l.noteY() + 3, l.contentW() - 8, 10, Component.translatable("gui.parchment_atlas.marker.note"));
+		noteBox.setBordered(false);
+		noteBox.setTextColor(Theme.ink());
+		noteBox.setMaxLength(80);
+		noteBox.setValue(note);
+		noteBox.setResponder(text -> note = text);
+		addRenderableWidget(noteBox);
 
 		// The style switch: the chosen icon in its Default and Colored styles, the one in use outlined in ink. It
 		// shows what each style looks like, so it needs no words; Colored grays out when the icon has one style.
@@ -275,10 +289,10 @@ public class MarkerEditScreen extends Screen {
 		if (storage != null) {
 			Marker saved;
 			if (existing != null) {
-				saved = existing.edited(x, z, icon, label.strip(), style, task);
+				saved = existing.edited(x, z, icon, label.strip(), style, task).withNote(note.strip());
 				storage.history().edit(storage, dimension, existing, saved);
 			} else {
-				saved = new Marker(x, z, icon, label.strip(), style).withTask(task);
+				saved = new Marker(x, z, icon, label.strip(), style).withTask(task).withNote(note.strip());
 				storage.history().add(storage, dimension, saved);
 			}
 			AtlasSounds.mark();
@@ -388,6 +402,9 @@ public class MarkerEditScreen extends Screen {
 		boolean typing = labelBox != null && labelBox.isFocused();
 		g.fill(l.fieldX(), l.fieldY(), l.fieldRight(), l.fieldY() + FIELD_H, Theme.hover());
 		g.fill(l.fieldX(), l.fieldY() + FIELD_H - 1, l.fieldRight(), l.fieldY() + FIELD_H, typing ? ink : Theme.panelBorder());
+		boolean typingNote = noteBox != null && noteBox.isFocused();
+		g.fill(l.contentX(), l.noteY(), right, l.noteY() + NOTE_H, Theme.hover());
+		g.fill(l.contentX(), l.noteY() + NOTE_H - 1, right, l.noteY() + NOTE_H, typingNote ? ink : Theme.panelBorder());
 
 		// Tabs: the current one in ink and underlined, the other one soft.
 		for (boolean tab : new boolean[]{false, true}) {
@@ -418,6 +435,9 @@ public class MarkerEditScreen extends Screen {
 		if (labelBox != null && labelBox.getValue().isEmpty()) {
 			g.text(font, current.displayName(), labelBox.getX(), labelBox.getY(), Theme.inkSoft() & 0x99FFFFFF, false);
 		}
+		if (noteBox != null && noteBox.getValue().isEmpty() && !noteBox.isFocused()) {
+			g.text(font, Component.translatable("gui.parchment_atlas.marker.note_hint"), noteBox.getX(), noteBox.getY(), Theme.inkSoft() & 0x99FFFFFF, false);
+		}
 
 		// The widgets' tooltips, on parchment like the rest of the atlas's.
 		// (Bounds are checked by hand: a grayed-out widget doesn't count as under the mouse, but still explains itself.)
@@ -437,7 +457,7 @@ public class MarkerEditScreen extends Screen {
 	public boolean keyPressed(KeyEvent event) {
 		if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
 			// Enter on a focused button presses it; anywhere else it saves.
-			if (labelBox == null || labelBox.isFocused() || getFocused() == null) {
+			if (labelBox == null || labelBox.isFocused() || noteBox != null && noteBox.isFocused() || getFocused() == null) {
 				save();
 				return true;
 			}

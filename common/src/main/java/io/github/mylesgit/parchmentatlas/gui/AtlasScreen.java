@@ -22,6 +22,7 @@ import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.render.MapExporter;
 import io.github.mylesgit.parchmentatlas.render.MapTileCache;
 import io.github.mylesgit.parchmentatlas.render.RegionPainter;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -196,6 +197,8 @@ public class AtlasScreen extends Screen {
 	private boolean keyboardAim;
 	/** The "?" overlay listing every shortcut. */
 	private static boolean helpOpen;
+	/** The first-open guide: a short card for new players, shown once (config {@code seenGuide}). */
+	private boolean guideOpen;
 	/** The "? Shortcuts" link below the book, in screen space (0 width when not shown). */
 	private int helpLinkX0, helpLinkX1, helpLinkY;
 	private long undoNoticeUntil;
@@ -218,7 +221,11 @@ public class AtlasScreen extends Screen {
 		mapH = bookH - 2 * MAP_Y;
 		setZoom(zoom);
 		LocalPlayer player = minecraft.player;
-		if (player != null && centerX == 0 && centerZ == 0) reopen();
+		if (player != null && centerX == 0 && centerZ == 0) {
+			reopen();
+			AtlasStorage storage = ParchmentAtlas.storage();
+			guideOpen = !AtlasConfig.get().seenGuide && storage != null && !hasOwnMarkers(storage);
+		}
 
 		String previousSearch = searchBox == null ? "" : searchBox.getValue();
 		// Ink on parchment like the marker editor's name field: no box, a lighter strip with an underline (drawn in
@@ -648,6 +655,49 @@ public class AtlasScreen extends Screen {
 		g.pose().popMatrix();
 	}
 
+	/** The guide's lines, in order (lang keys gui.parchment_atlas.guide.*). */
+	private static final String[] GUIDE = {"explore", "markers", "left", "right", "keys"};
+
+	/**
+	 * The first-open guide: a parchment card in the middle of the screen with a few lines on how the atlas works.
+	 * Any click or key closes it for good.
+	 */
+	private void drawGuide(GuiGraphicsExtractor g) {
+		int pad = 10, lineH = 10, textW = Math.min(260, width - 40);
+		Component title = Component.translatable("gui.parchment_atlas.guide.title");
+		Component close = Component.translatable("gui.parchment_atlas.guide.close");
+		List<List<FormattedCharSequence>> items = new ArrayList<>();
+		int lines = 0;
+		for (String key : GUIDE) {
+			List<FormattedCharSequence> wrapped = font.split(Component.translatable("gui.parchment_atlas.guide." + key), textW - 10);
+			items.add(wrapped);
+			lines += wrapped.size();
+		}
+		int w = textW + 2 * pad, h = pad + 14 + lines * lineH + (GUIDE.length - 1) * 4 + 8 + lineH + pad;
+		int x0 = (width - w) / 2, y0 = (height - h) / 2;
+		g.fill(0, 0, width, height, 0x60000000);
+		BookRenderer.drawPage(BookRenderer.of(g), x0 - BookRenderer.PAGE_INSET_X + pad, y0 - BookRenderer.PAGE_INSET_TOP + pad,
+			w + 2 * (BookRenderer.PAGE_INSET_X - pad), h + BookRenderer.PAGE_INSET_TOP + BookRenderer.PAGE_INSET_BOTTOM - 2 * pad);
+		g.text(font, title, (width - font.width(title)) / 2, y0 + pad - 2, Theme.ink(), false);
+		g.fill((width - font.width(title)) / 2, y0 + pad + 7, (width + font.width(title)) / 2, y0 + pad + 8, Theme.ink());
+		int y = y0 + pad + 14;
+		for (List<FormattedCharSequence> item : items) {
+			g.fill(x0 + pad + 1, y + 3, x0 + pad + 4, y + 6, Theme.ink());
+			for (FormattedCharSequence line : item) {
+				g.text(font, line, x0 + pad + 10, y, Theme.ink(), false);
+				y += lineH;
+			}
+			y += 4;
+		}
+		g.text(font, close, (width - font.width(close)) / 2, y + 4, Theme.inkSoft(), false);
+	}
+
+	private void closeGuide() {
+		guideOpen = false;
+		AtlasConfig.get().seenGuide = true;
+		AtlasConfig.save();
+	}
+
 	/** The shown dimension's name, right of the dimension tabs (the tabs themselves are icons). */
 	private void drawTabCaption(GuiGraphicsExtractor g) {
 		Identifier viewed = viewedDimension();
@@ -1068,7 +1118,7 @@ public class AtlasScreen extends Screen {
 			rulerBX = bookToWorldX(bx);
 			rulerBZ = bookToWorldZ(by);
 		}
-		boolean playerHovered = !helpOpen && rowMenu == null && inMap(bx, by) && onPlayer(bx, by);
+		boolean playerHovered = !helpOpen && !guideOpen && rowMenu == null && inMap(bx, by) && onPlayer(bx, by);
 
 		// Map contents, clipped to the page area. The scissor is set while the pose is still identity.
 		g.enableScissor(toScreenX(MAP_X), toScreenY(MAP_Y), toScreenX(MAP_X + mapW), toScreenY(MAP_Y + mapH));
@@ -1108,7 +1158,7 @@ public class AtlasScreen extends Screen {
 		g.pose().scale(bookScale, bookScale);
 		BookRenderer.drawFrame(BookRenderer.of(g), 0, 0, bookW, bookH);
 		if (AtlasConfig.get().showScaleBar) drawScaleBar(g);
-		int hoveredZoom = helpOpen ? 0 : zoomButtonAt(bx, by);
+		int hoveredZoom = helpOpen || guideOpen ? 0 : zoomButtonAt(bx, by);
 		drawZoomButtons(g, hoveredZoom);
 		drawZoomLabel(g);
 		drawNotice(g, storage, bx, by);
@@ -1122,6 +1172,7 @@ public class AtlasScreen extends Screen {
 		boolean helpLinkHovered = drawHelpLink(g, mouseX, mouseY);
 		drawTabCaption(g);
 		if (helpOpen) drawHelp(g);
+		if (guideOpen) drawGuide(g);
 
 		super.extractRenderState(g, mouseX, mouseY, delta);
 		if (listOpen && searchBox != null && searchBox.getValue().isEmpty() && !searchBox.isFocused()) {
@@ -1138,8 +1189,8 @@ public class AtlasScreen extends Screen {
 			ParchmentTooltip.draw(g, font, Component.translatable(hoveredZoom > 0 ? "gui.parchment_atlas.zoom_in" : "gui.parchment_atlas.zoom_out"), mouseX, mouseY, width, height);
 		} else if (helpLinkHovered) {
 			ParchmentTooltip.draw(g, font, Component.translatable("gui.parchment_atlas.help.link_tooltip"), mouseX, mouseY, width, height);
-		} else if (helpOpen) {
-			// No tooltips over the shortcut list.
+		} else if (helpOpen || guideOpen) {
+			// No tooltips over the shortcut list or the guide.
 		} else if (hoveredBookmark != null) {
 			ParchmentTooltip.draw(g, font, bookmarkTitle(hoveredBookmark), mouseX, mouseY, width, height);
 		} else if (hoveredMarkerGroup != null && hoveredMarker == null && mode != Mode.RULER) {
@@ -1165,6 +1216,7 @@ public class AtlasScreen extends Screen {
 		List<FormattedCharSequence> lines = new ArrayList<>();
 		Component label = marker.labelComponent();
 		if (label != null) lines.add(label.getVisualOrderText());
+		if (marker.hasNote()) lines.addAll(font.split(Component.literal(marker.note()).withStyle(ChatFormatting.ITALIC), 180));
 		lines.add(icon.displayName().copy().withColor(Theme.tooltipSoft()).getVisualOrderText());
 		lines.add(Component.translatable("gui.parchment_atlas.marker.at", marker.x(), marker.z()).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		LocalPlayer player = minecraft.player;
@@ -2010,7 +2062,7 @@ public class AtlasScreen extends Screen {
 			List<Marker> entries = new ArrayList<>();
 			for (Marker m : markers) {
 				if (listTab == ListTab.TODO && !m.isTodo()) continue;
-				if (query.isEmpty() || displayName(m).toLowerCase(Locale.ROOT).contains(query)) entries.add(m);
+				if (matches(m, query)) entries.add(m);
 			}
 			Comparator<Marker> byDistance = Comparator.comparingDouble(m -> Math.hypot(m.x() - origin[0], m.z() - origin[1]));
 			Comparator<Marker> openFirst = Comparator.comparingInt(m -> m.task() == Marker.Task.DONE ? 1 : 0);
@@ -2025,7 +2077,7 @@ public class AtlasScreen extends Screen {
 					List<Marker> found = new ArrayList<>();
 					for (Marker m : storage.getMarkers(other)) {
 						if (listTab == ListTab.TODO && !m.isTodo()) continue;
-						if (query.isEmpty() || displayName(m).toLowerCase(Locale.ROOT).contains(query)) found.add(m);
+						if (matches(m, query)) found.add(m);
 					}
 					found.sort(listTab == ListTab.TODO ? openFirst.thenComparing(MarkerSortName.INSTANCE) : MarkerSortName.INSTANCE);
 					entries.addAll(found);
@@ -2412,7 +2464,7 @@ public class AtlasScreen extends Screen {
 				: dimensionName(rowDim).getString();
 			// An arrow shows which way it lies on the map (north is up), from you or from the map's middle.
 			int direction = here ? MapText.direction(m.x() - origin[0], m.z() - origin[1]) : -1;
-			drawRowText(g, displayName(m), distance, direction, x, ry, w, m == hoveredRow, m.task() == Marker.Task.DONE);
+			drawRowText(g, displayName(m), m.note(), distance, direction, x, ry, w, m == hoveredRow, m.task() == Marker.Task.DONE);
 		}
 		// Scrollbar: drag the thumb, or click the track to jump there.
 		if (listSize() > rows) {
@@ -2461,23 +2513,43 @@ public class AtlasScreen extends Screen {
 	 * an arrow toward it when direction is one of {@link MapText#direction}'s eight (-1 for none).
 	 */
 	private void drawRowText(GuiGraphicsExtractor g, String name, String distance, int direction, int x, int ry, int w, boolean hovered, boolean done) {
+		drawRowText(g, name, "", distance, direction, x, ry, w, hovered, done);
+	}
+
+	/** A list row's name, then its note in soft ink in whatever room is left, then distance and direction. */
+	private void drawRowText(GuiGraphicsExtractor g, String name, String note, String distance, int direction, int x, int ry, int w,
+			boolean hovered, boolean done) {
 		int arrowW = direction >= 0 ? ARROW + 3 : 0;
 		int distanceW = font.width(distance) + arrowW;
 		int maxNameW = w - 26 - distanceW - 8;
-		if (font.width(Component.literal(name)) > maxNameW) {
-			while (name.length() > 1 && font.width(Component.literal(name + "…")) > maxNameW) name = name.substring(0, name.length() - 1);
-			name += "…";
-		}
+		name = fitText(name, maxNameW);
 		int nameColor = done && !hovered ? Theme.inkSoft() : Theme.ink();
+		int nameW = font.width(Component.literal(name));
 		g.text(font, Component.literal(name), x + 24, ry + 6, nameColor, false);
-		if (done) g.fill(x + 24, ry + 10, x + 24 + font.width(Component.literal(name)), ry + 11, nameColor);
+		if (done) g.fill(x + 24, ry + 10, x + 24 + nameW, ry + 11, nameColor);
 		// Full-strength ink on the hovered row: the hover tint would make the softer color too faint.
 		int soft = hovered ? Theme.ink() : Theme.inkSoft();
+		int noteRoom = maxNameW - nameW - 8;
+		if (!note.isBlank() && noteRoom >= 24) {
+			g.text(font, Component.literal(fitText(note, noteRoom)).withStyle(ChatFormatting.ITALIC), x + 24 + nameW + 8, ry + 6, soft, false);
+		}
 		g.text(font, Component.literal(distance), x + w - 6 - distanceW, ry + 6, soft, false);
 		if (direction >= 0) drawArrow(g, x + w - 6 - ARROW, ry + 6, direction, soft);
 	}
 
 	private static final int ARROW = 7;
+
+	/** Text shortened with "…" to fit a width in the game's font. */
+	private String fitText(String text, int maxW) {
+		if (font.width(Component.literal(text)) <= maxW) return text;
+		while (text.length() > 1 && font.width(Component.literal(text + "…")) > maxW) text = text.substring(0, text.length() - 1);
+		return text + "…";
+	}
+
+	/** Whether a marker matches the list's search: its name or its note contains it. */
+	private boolean matches(Marker m, String query) {
+		return query.isEmpty() || displayName(m).toLowerCase(Locale.ROOT).contains(query) || m.note().toLowerCase(Locale.ROOT).contains(query);
+	}
 
 	/** A small ink arrow (see {@link MapText#arrow}) with its top-left at (x, y). */
 	private static void drawArrow(GuiGraphicsExtractor g, int x, int y, int direction, int color) {
@@ -2509,6 +2581,10 @@ public class AtlasScreen extends Screen {
 			return true;
 		}
 
+		if (guideOpen) {
+			closeGuide();
+			return true;
+		}
 		if (left && helpLinkX1 > helpLinkX0 && event.x() >= helpLinkX0 && event.x() < helpLinkX1 && event.y() >= helpLinkY - 1 && event.y() < helpLinkY + 10) {
 			helpOpen = !helpOpen;
 			return true;
@@ -2838,6 +2914,11 @@ public class AtlasScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		// Any key closes the first-open guide.
+		if (guideOpen) {
+			closeGuide();
+			return true;
+		}
 		// While typing in the marker search, keys belong to the search box (Esc still closes the atlas).
 		int key = event.key();
 		boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;

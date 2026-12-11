@@ -34,6 +34,8 @@ servers. Nothing is installed or sent server-side.
   it on the map; click to jump to the nearest area of it, and click again for the next nearest.
 - **To-do markers.** Set a marker's *To-do* to Open ("come back with silk touch", "unlooted chest") and it gets a
   checkbox on the map and a place in the list's *To-do* tab. Shift-click it to check it off.
+- **Notes.** Give a marker a line of notes ("3 diamonds left", "bring a bucket") under its name in the editor. It
+  shows in the marker's tooltip and beside its name in the list, and the list's search finds it.
 - **Trails.** A dashed route, with arrowheads showing which way you went, marks where you've walked this session, so you can retrace a trip or find your way
   back to a cave entrance. It fades out toward its older end; set how far back it reaches, show the last three
   sessions (older ones fainter), pick its color, or turn it off.
@@ -84,7 +86,7 @@ Hovering the map shows the biome and the block coordinates under the cursor.
 
 ## Settings
 
-Settings are on five tabs, with *Reset to Defaults* at the bottom (it asks for a second click first). Click a setting for its next value, or right-click it for the previous one.
+Settings are on five tabs, with *Reset This Tab* at the bottom (it asks for a second click first; Shift-click that second click to reset every tab). Click a setting for its next value, or right-click it for the previous one.
 
 | Tab | Setting | Options |
 |---|---|---|
