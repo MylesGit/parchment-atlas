@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- The setup guide's *On the Map* step has a *Book Crease* switch too, so new players can turn off the fold down the middle of the map there.
+
 ## 1.4.0
 
 - Tooltips on the atlas, in the marker editor and in the settings are slips of parchment with an ink outline instead of Minecraft's dark purple boxes, and follow the Night theme.
