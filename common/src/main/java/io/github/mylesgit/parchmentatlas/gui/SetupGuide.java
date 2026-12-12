@@ -92,6 +92,7 @@ final class SetupGuide {
 		AtlasConfig c = AtlasConfig.get();
 		return List.of(
 			new Toggle("on_map.torn_edge", c.tornEdge, () -> c.tornEdge = !c.tornEdge),
+			new Toggle("on_map.book_crease", c.bookCrease, () -> c.bookCrease = !c.bookCrease),
 			new Toggle("on_map.edge_coordinates", c.edgeCoordinates, () -> c.edgeCoordinates = !c.edgeCoordinates),
 			new Toggle("on_map.trails", c.trails != 0, () -> c.trails = c.trails != 0 ? 0 : 1),
 			new Toggle("on_map.marker_labels", c.markerLabels != 0, () -> c.markerLabels = c.markerLabels != 0 ? 0 : 1));

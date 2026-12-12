@@ -143,6 +143,8 @@
   "gui.parchment_atlas.setup.on_map.title": "On the Map",
   "gui.parchment_atlas.setup.on_map.torn_edge": "Torn Edge",
   "gui.parchment_atlas.setup.on_map.torn_edge.desc": "Explored area ends in torn paper",
+  "gui.parchment_atlas.setup.on_map.book_crease": "Book Crease",
+  "gui.parchment_atlas.setup.on_map.book_crease.desc": "The book's fold down the middle",
   "gui.parchment_atlas.setup.on_map.edge_coordinates": "Edge Coordinates",
   "gui.parchment_atlas.setup.on_map.edge_coordinates.desc": "Numbers along the map edges",
   "gui.parchment_atlas.setup.on_map.trails": "Trails",

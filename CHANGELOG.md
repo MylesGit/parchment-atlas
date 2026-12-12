@@ -6,6 +6,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- The setup guide's *On the Map* step has a *Book Crease* switch too, so new players can turn off the fold down the middle of the map there.
 - Markers, their names, to-do badges and the count on grouped markers stay locked to the map while you pan the atlas, instead of drifting up to a pixel or two against it. The map now scrolls in whole screen pixels rather than whole book pixels, so panning is smoother too. The minimap's markers stay put on the map the same way as you walk, and the Overworld art shown on the Nether map, the biome list's highlight and the ruler move with the map.
 
 ## 1.4.0
