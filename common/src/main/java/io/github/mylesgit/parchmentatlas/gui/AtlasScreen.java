@@ -25,6 +25,7 @@ import io.github.mylesgit.parchmentatlas.render.MapExporter;
 import io.github.mylesgit.parchmentatlas.render.MapTileCache;
 import io.github.mylesgit.parchmentatlas.render.RegionPainter;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -990,19 +991,55 @@ public class AtlasScreen extends Screen {
 	}
 
 	private double worldToBookX(double worldX) {
-		return MAP_X + mapW / 2.0 + (worldX - centerX) * pixelsPerBlock();
+		return MAP_X + mapW / 2.0 + (worldX - centerX) * pixelsPerBlock() + panSnapX();
 	}
 
 	private double worldToBookY(double worldZ) {
-		return MAP_Y + mapH / 2.0 + (worldZ - centerZ) * pixelsPerBlock();
+		return MAP_Y + mapH / 2.0 + (worldZ - centerZ) * pixelsPerBlock() + panSnapY();
 	}
 
 	private double bookToWorldX(double bookPx) {
-		return centerX + (bookPx - MAP_X - mapW / 2.0) / pixelsPerBlock();
+		return centerX + (bookPx - panSnapX() - MAP_X - mapW / 2.0) / pixelsPerBlock();
 	}
 
 	private double bookToWorldZ(double bookPy) {
-		return centerZ + (bookPy - MAP_Y - mapH / 2.0) / pixelsPerBlock();
+		return centerZ + (bookPy - panSnapY() - MAP_Y - mapH / 2.0) / pixelsPerBlock();
+	}
+
+	/*
+	 * The whole map view (art, markers, trails, the player and everything else placed by world position) is nudged by
+	 * under half a screen pixel so world 0 lands on a whole screen pixel. Panning then moves everything together in
+	 * whole screen pixels: the art doesn't shimmer, and markers stay locked to it instead of gliding over art that
+	 * moves in steps.
+	 */
+	private double panSnapX() {
+		return panSnap(MAP_X + mapW / 2.0 - centerX * pixelsPerBlock(), bookX);
+	}
+
+	private double panSnapY() {
+		return panSnap(MAP_Y + mapH / 2.0 - centerZ * pixelsPerBlock(), bookY);
+	}
+
+	/**
+	 * The fraction of a book pixel the map's chunk grid sits off whole book pixels. Shading drawn chunk by chunk with
+	 * whole-pixel fills is moved by this, so it covers the map's chunks exactly and moves with them.
+	 */
+	private float mapGridX() {
+		double at = worldToBookX(0);
+		return (float) (at - Math.floor(at));
+	}
+
+	private float mapGridY() {
+		double at = worldToBookY(0);
+		return (float) (at - Math.floor(at));
+	}
+
+	/** How far, in book pixels, to move a point at {@code bookPos} so it falls on a whole screen pixel. */
+	private double panSnap(double bookPos, int bookOrigin) {
+		double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
+		double perBookPixel = bookScale * guiScale;
+		double screen = bookOrigin * guiScale + bookPos * perBookPixel;
+		return (Math.rint(screen) - screen) / perBookPixel;
 	}
 
 	// ---- for the marker editor, which draws its card over this screen -------------------------------------------
@@ -1623,10 +1660,12 @@ public class AtlasScreen extends Screen {
 		int maxRegionX = Math.floorDiv(Mth.floor(bookToWorldX(MAP_X + mapW)), regionBlocks);
 		int maxRegionZ = Math.floorDiv(Mth.floor(bookToWorldZ(MAP_Y + mapH)), regionBlocks);
 
-		// Regions are laid out from one rounded origin with whole-pixel spacing, so they meet without seams.
+		// Regions are laid out from one origin at whole-pixel spacing, so they meet without seams. The origin isn't
+		// rounded here: worldToBookX already keeps the view on whole screen pixels, and rounding again would let the
+		// art step away from the markers while panning.
 		int regionPixels = RegionPainter.REGION_TILES * tilePixels();
-		float originX = Math.round(worldToBookX((double) minRegionX * regionBlocks));
-		float originY = Math.round(worldToBookY((double) minRegionZ * regionBlocks));
+		float originX = (float) worldToBookX((double) minRegionX * regionBlocks);
+		float originY = (float) worldToBookY((double) minRegionZ * regionBlocks);
 		float scale = regionPixels / (float) RegionPainter.REGION_PX;
 		int size = RegionPainter.REGION_PX;
 		// Visit regions nearest the center first, so the middle of the map is painted first after zooming.
@@ -1693,11 +1732,12 @@ public class AtlasScreen extends Screen {
 			for (int rx = minRX; rx <= maxRX; rx++) {
 				Identifier texture = cache.get(step, rx, rz);
 				if (texture == null) continue;
-				// Edges rounded to whole pixels from shared positions, so neighboring regions meet without seams.
-				int left = (int) Math.round(worldToBookX((double) rx * regionBlocks * factor));
-				int right = (int) Math.round(worldToBookX((double) (rx + 1) * regionBlocks * factor));
-				int top = (int) Math.round(worldToBookY((double) rz * regionBlocks * factor));
-				int bottom = (int) Math.round(worldToBookY((double) (rz + 1) * regionBlocks * factor));
+				// Edges from shared positions, so neighboring regions meet without seams. Not rounded, so the faint art
+				// moves with the map and its markers rather than in steps of its own.
+				float left = (float) worldToBookX((double) rx * regionBlocks * factor);
+				float right = (float) worldToBookX((double) (rx + 1) * regionBlocks * factor);
+				float top = (float) worldToBookY((double) rz * regionBlocks * factor);
+				float bottom = (float) worldToBookY((double) (rz + 1) * regionBlocks * factor);
 				if (right <= left || bottom <= top) continue;
 				g.pose().pushMatrix();
 				g.pose().translate(left, top);
@@ -1712,11 +1752,14 @@ public class AtlasScreen extends Screen {
 	private void drawPartnerArea(GuiGraphicsExtractor g, DimensionAtlas other, double factor) {
 		int minCX = Math.floorDiv(Mth.floor(bookToWorldX(MAP_X) / factor), 16), maxCX = Math.floorDiv(Mth.floor(bookToWorldX(MAP_X + mapW) / factor), 16);
 		int minCZ = Math.floorDiv(Mth.floor(bookToWorldZ(MAP_Y) / factor), 16), maxCZ = Math.floorDiv(Mth.floor(bookToWorldZ(MAP_Y + mapH) / factor), 16);
+		float gridX = mapGridX(), gridY = mapGridY();
+		g.pose().pushMatrix();
+		g.pose().translate(gridX, gridY);
 		for (int cz = minCZ; cz <= maxCZ; cz++) {
-			int top = (int) Math.round(worldToBookY(cz * 16 * factor)), bottom = (int) Math.round(worldToBookY((cz + 1) * 16 * factor));
+			int top = (int) Math.round(worldToBookY(cz * 16 * factor) - gridY), bottom = (int) Math.round(worldToBookY((cz + 1) * 16 * factor) - gridY);
 			for (int cx = minCX; cx <= maxCX; cx++) {
 				if (other.get(cx, cz) == null) continue;
-				int left = (int) Math.round(worldToBookX(cx * 16 * factor)), right = (int) Math.round(worldToBookX((cx + 1) * 16 * factor));
+				int left = (int) Math.round(worldToBookX(cx * 16 * factor) - gridX), right = (int) Math.round(worldToBookX((cx + 1) * 16 * factor) - gridX);
 				g.fill(left, top, right, bottom, NETHER_AREA_FILL);
 				if (other.get(cx - 1, cz) == null) g.fill(left, top, left + 1, bottom, NETHER_AREA_EDGE);
 				if (other.get(cx + 1, cz) == null) g.fill(right - 1, top, right, bottom, NETHER_AREA_EDGE);
@@ -1724,6 +1767,7 @@ public class AtlasScreen extends Screen {
 				if (other.get(cx, cz + 1) == null) g.fill(left, bottom - 1, right, bottom, NETHER_AREA_EDGE);
 			}
 		}
+		g.pose().popMatrix();
 	}
 
 	/**
@@ -2457,18 +2501,25 @@ public class AtlasScreen extends Screen {
 		int color = (Theme.accent() & 0xFFFFFF) | 0x70000000;
 		LongOpenHashSet drawn = new LongOpenHashSet();
 		int budget = 8000;
+		float gridX = mapGridX(), gridY = mapGridY();
+		g.pose().pushMatrix();
+		g.pose().translate(gridX, gridY);
+		areas:
 		for (BiomeFinder.Area area : finder.areas(biome)) {
 			for (long c : area.chunks()) {
 				int cx = (int) (c >> 32), cz = (int) c;
 				if (cx < minCX || cx > maxCX || cz < minCZ || cz > maxCZ) continue;
 				int tx = cx >> shift, tz = cz >> shift;
 				if (!drawn.add(DimensionAtlas.pack(tx, tz))) continue;
-				int left = (int) Math.round(worldToBookX((double) (tx << shift) * 16)), right = (int) Math.round(worldToBookX((double) ((tx + 1) << shift) * 16));
-				int top = (int) Math.round(worldToBookY((double) (tz << shift) * 16)), bottom = (int) Math.round(worldToBookY((double) ((tz + 1) << shift) * 16));
+				int left = (int) Math.round(worldToBookX((double) (tx << shift) * 16) - gridX);
+				int right = (int) Math.round(worldToBookX((double) ((tx + 1) << shift) * 16) - gridX);
+				int top = (int) Math.round(worldToBookY((double) (tz << shift) * 16) - gridY);
+				int bottom = (int) Math.round(worldToBookY((double) ((tz + 1) << shift) * 16) - gridY);
 				g.fill(left, top, right, bottom, color);
-				if (--budget == 0) return;
+				if (--budget == 0) break areas;
 			}
 		}
+		g.pose().popMatrix();
 	}
 
 	// ---- to-do markers ----------------------------------------------------------------------------------------------

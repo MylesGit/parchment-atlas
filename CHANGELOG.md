@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- Markers stay locked to the map while you pan the atlas, instead of drifting up to a pixel or two against it. The map now scrolls in whole screen pixels rather than whole book pixels, so panning is smoother too. The minimap's markers stay put on the map the same way as you walk, and the Overworld art shown on the Nether map and the biome list's highlight move with the map.
+
 ## 1.4.0
 
 - Tooltips on the atlas, in the marker editor and in the settings are slips of parchment with an ink outline instead of Minecraft's dark purple boxes, and follow the Night theme.
