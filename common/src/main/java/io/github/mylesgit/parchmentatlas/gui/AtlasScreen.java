@@ -1853,7 +1853,11 @@ public class AtlasScreen extends Screen {
 			xs[i] = positions.get(groupable.get(i))[0];
 			ys[i] = positions.get(groupable.get(i))[1];
 		}
-		groups = MarkerGroups.group(xs, ys, 16 * scale);
+		// Icons reach about 9 texture pixels from their middle, plus their 2-pixel paper halo.
+		groups = MarkerGroups.group(xs, ys, 11 * scale, count -> {
+			int w = font.width(countBadgeText(count)) + 4;
+			return new double[]{5 * scale - 1.5, -14 * scale - 1.5, 5 * scale + w + 1.5, -14 * scale + 10.5};
+		});
 		List<MarkerGroup> newGroups = new ArrayList<>();
 		Set<java.util.UUID> newGroupedIds = new java.util.HashSet<>();
 		List<Integer> singles = new ArrayList<>(loose);
@@ -1933,9 +1937,13 @@ public class AtlasScreen extends Screen {
 		g.text(font, text, x, y, marker.task() == Marker.Task.DONE ? Theme.inkSoft() : Theme.ink(), false);
 	}
 
+	private static Component countBadgeText(int count) {
+		return Component.literal(count > 99 ? "99+" : Integer.toString(count));
+	}
+
 	/** How many markers a group holds, in ink on a halo, at the icon's top right. */
 	private void drawCountBadge(GuiGraphicsExtractor g, int x, int y, int count) {
-		Component text = Component.literal(count > 99 ? "99+" : Integer.toString(count));
+		Component text = countBadgeText(count);
 		int w = font.width(text) + 4;
 		g.fill(x - 1, y - 1, x + w + 1, y + 10, Theme.halo());
 		g.fill(x, y, x + w, y + 9, Theme.ink());
