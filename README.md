@@ -78,7 +78,7 @@ servers. Nothing is installed or sent server-side.
 | Undo / redo marker changes | `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z`; after adding, editing or deleting a marker you can also click the notice at the bottom of the map |
 | Hide / show markers (and trails) | `H`, or the eye bookmark (right side) |
 | Check off a to-do | shift-click it on the map or in the list |
-| Overlapping markers | shown as one icon with a count; hover to see them, click to zoom in |
+| Overlapping markers | shown as one tag with how many there are; hover to see them, click to zoom in |
 | Portal planning overlay | `P`, or the purple bookmark (Overworld and Nether only) |
 | Marker list | `L`, or the list bookmark (left side); searches also find other dimensions' markers |
 | Search from the keyboard | `Ctrl+F`; then `↑` `↓` pick a row, `Enter` goes there, `Shift+Enter` opens its actions, `Tab` switches list tabs, `Esc` leaves the search |

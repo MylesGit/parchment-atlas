@@ -1819,7 +1819,8 @@ public class AtlasScreen extends Screen {
 
 	private @Nullable MarkerGroup groupAt(double bx, double by) {
 		for (MarkerGroup group : markerGroups) {
-			if (Math.hypot(group.x() - bx, group.y() - by) < 12 * markerScale()) return group;
+			double[] box = countBadgeBox(group.members().size());
+			if (bx >= group.x() + box[0] - 2 && bx < group.x() + box[2] + 2 && by >= group.y() + box[1] - 2 && by < group.y() + box[3] + 2) return group;
 		}
 		return null;
 	}
@@ -1855,10 +1856,7 @@ public class AtlasScreen extends Screen {
 		}
 		// Icons reach about 9 texture pixels from their middle, plus their 2-pixel paper halo. A group keeps half an
 		// icon clear round it, so a marker left out of it never looks like it was meant to be in it.
-		groups = MarkerGroups.group(xs, ys, 11 * scale, 8 * scale, count -> {
-			int w = font.width(countBadgeText(count)) + 4;
-			return new double[]{5 * scale - 1.5, -14 * scale - 1.5, 5 * scale + w + 1.5, -14 * scale + 10.5};
-		});
+		groups = MarkerGroups.group(xs, ys, 11 * scale, 8 * scale, this::countBadgeBox);
 		List<MarkerGroup> newGroups = new ArrayList<>();
 		Set<java.util.UUID> newGroupedIds = new java.util.HashSet<>();
 		List<Integer> singles = new ArrayList<>(loose);
@@ -1886,10 +1884,6 @@ public class AtlasScreen extends Screen {
 			Marker marker = visible.get(i);
 			MarkerTextures.get(marker.icon()).drawHalo(g, (float) positions.get(i)[0], (float) positions.get(i)[1], scale, marker.colored(), halo);
 		}
-		for (MarkerGroup group : markerGroups) {
-			Marker first = group.members().getFirst();
-			MarkerTextures.get(first.icon()).drawHalo(g, (float) group.x(), (float) group.y(), scale, first.colored(), halo);
-		}
 		for (int i : singles) {
 			Marker marker = visible.get(i);
 			double mx = positions.get(i)[0], my = positions.get(i)[1];
@@ -1899,11 +1893,8 @@ public class AtlasScreen extends Screen {
 			if (marker.isTodo()) drawTaskBadge(g, (int) Math.round(mx + 5 * scale), (int) Math.round(my - 13 * scale), marker.task());
 			if (marker == highlighted) drawRing(g, mx, my, 14 * scale + 3);
 		}
-		for (MarkerGroup group : markerGroups) {
-			Marker first = group.members().getFirst();
-			MarkerTextures.get(first.icon()).draw(g, (float) group.x(), (float) group.y(), scale, first.colored(), group == hoveredGroup ? 0.85F : 1.0F);
-			drawCountBadge(g, (int) Math.round(group.x() + 5 * scale), (int) Math.round(group.y() - 14 * scale), group.members().size());
-		}
+		// A group is just its count, so no one member's icon looks like a marker left beside it.
+		for (MarkerGroup group : markerGroups) drawCountBadge(g, group.x(), group.y(), group.members().size(), group == hoveredGroup);
 		// Names last, so no icon covers them.
 		if (labelsShown()) {
 			for (int i : singles) {
@@ -1942,13 +1933,20 @@ public class AtlasScreen extends Screen {
 		return Component.literal(count > 99 ? "99+" : Integer.toString(count));
 	}
 
-	/** How many markers a group holds, in ink on a halo, at the icon's top right. */
-	private void drawCountBadge(GuiGraphicsExtractor g, int x, int y, int count) {
+	/** Where a group's count badge reaches from the group's point, halo included: {left, top, right, bottom}. */
+	private double[] countBadgeBox(int count) {
+		int w = font.width(countBadgeText(count)) + 6;
+		return new double[]{-w / 2.0 - 1.5, -6.5, w / 2.0 + 1.5, 6.5};
+	}
+
+	/** How many markers a group holds, in ink on a halo, centered on the group; softer under the mouse. */
+	private void drawCountBadge(GuiGraphicsExtractor g, double cx, double cy, int count, boolean hovered) {
 		Component text = countBadgeText(count);
-		int w = font.width(text) + 4;
-		g.fill(x - 1, y - 1, x + w + 1, y + 10, Theme.halo());
-		g.fill(x, y, x + w, y + 9, Theme.ink());
-		g.text(font, text, x + 2, y + 1, BookRenderer.plainPaper(), false);
+		int w = font.width(text) + 6;
+		int x = (int) Math.round(cx - w / 2.0), y = (int) Math.round(cy - 5);
+		g.fill(x - 1, y - 1, x + w + 1, y + 11, Theme.halo());
+		g.fill(x, y, x + w, y + 10, hovered ? Theme.inkSoft() : Theme.ink());
+		g.text(font, text, x + 3, y + 1, BookRenderer.plainPaper(), false);
 	}
 
 	private List<FormattedCharSequence> groupTooltip(MarkerGroup group) {
