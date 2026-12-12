@@ -11,6 +11,8 @@ import io.github.mylesgit.parchmentatlas.render.RegionPainter;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
@@ -51,8 +53,10 @@ public final class Minimap {
 		Minecraft minecraft = Minecraft.getInstance();
 		LocalPlayer player = minecraft.player;
 		// F1 hides the HUD; the game notes it on the frame's GUI state before the HUD layers draw. The F3 screen
-		// fills the corners with text, so the minimap steps aside for it too.
-		if (player == null || minecraft.level == null || minecraft.gui.screen() != null
+		// fills the corners with text, so the minimap steps aside for it too. Other screens cover the game, except
+		// chat, which is typed over it.
+		Screen screen = minecraft.gui.screen();
+		if (player == null || minecraft.level == null || (screen != null && !(screen instanceof ChatScreen))
 			|| minecraft.gameRenderer.gameRenderState().guiRenderState.isHudHidden
 			|| minecraft.gui.hud.getDebugOverlay().showDebugScreen()) return;
 		AtlasStorage storage = ParchmentAtlas.storage();

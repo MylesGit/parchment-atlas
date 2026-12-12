@@ -22,7 +22,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The atlas reopens where you last looked in this world instead of always on you; a notice says so, and `Space` (or clicking the notice) brings you back.
 - The minimap shows your nearest markers past its edge on the rim, with a small pointer showing which way each one lies.
 - The round minimap scrolls as smoothly as the square one, with no lines across it. Its map is put together into one image with the circle cut out, inside the same pixel-edged leather ring as before.
-- The minimap hides while the F3 debug screen is open.
+- The minimap hides while the F3 debug screen is open, and stays up while you type in chat.
 - Two new keys, unbound by default, zoom the minimap in and out (Controls → Miscellaneous).
 - Exported maps match the atlas: marker icons on their paper halo, the ink player arrow, and the compass rose in the corner.
 - In the Night theme the torn edge of the explored map has a deeper shadow and a brighter rim, so it no longer fades into the dark page.
