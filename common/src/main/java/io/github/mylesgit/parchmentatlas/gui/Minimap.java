@@ -130,16 +130,34 @@ public final class Minimap {
 		}
 
 		double screenX(double worldX) {
-			return cx() + (worldX - centerX) / blocksPerPixel;
+			return cx() + (worldX - centerX) / blocksPerPixel + snapX();
 		}
 
 		double screenY(double worldZ) {
-			return cy() + (worldZ - centerZ) / blocksPerPixel;
+			return cy() + (worldZ - centerZ) / blocksPerPixel + snapY();
+		}
+
+		/*
+		 * The map art is moved by under half a screen pixel so world 0 lands on a whole screen pixel, so it doesn't
+		 * shimmer as it scrolls by fractions. Markers go through screenX and toScreen too, so they get the same nudge
+		 * and stay on the spot they mark instead of gliding over the art as you walk.
+		 */
+		private double snapX() {
+			return snap(cx() - centerX / blocksPerPixel);
+		}
+
+		private double snapY() {
+			return snap(cy() - centerZ / blocksPerPixel);
+		}
+
+		private double snap(double guiPos) {
+			double screen = guiPos * gs;
+			return (Math.rint(screen) - screen) / gs;
 		}
 
 		/** Where a world point is on screen, with the map's turn: {x, y}. ({@link #screenX} and Y leave the turn out.) */
 		double[] toScreen(double worldX, double worldZ) {
-			double dx = (worldX - centerX) / blocksPerPixel, dz = (worldZ - centerZ) / blocksPerPixel;
+			double dx = (worldX - centerX) / blocksPerPixel + snapX(), dz = (worldZ - centerZ) / blocksPerPixel + snapY();
 			if (turn == 0) return new double[]{cx() + dx, cy() + dz};
 			double cos = Math.cos(turn), sin = Math.sin(turn);
 			return new double[]{cx() + dx * cos - dz * sin, cy() + dx * sin + dz * cos};
@@ -202,11 +220,10 @@ public final class Minimap {
 		double reach = v.radius() * v.blocksPerPixel() * (v.turn() != 0 && !v.round() ? Math.sqrt(2) : 1);
 		int minRX = Math.floorDiv(Mth.floor(v.centerX() - reach), regionBlocks), maxRX = Math.floorDiv(Mth.floor(v.centerX() + reach), regionBlocks);
 		int minRZ = Math.floorDiv(Mth.floor(v.centerZ() - reach), regionBlocks), maxRZ = Math.floorDiv(Mth.floor(v.centerZ() + reach), regionBlocks);
-		// The first region starts on a whole screen pixel, so the art doesn't shimmer as it scrolls by fractions,
-		// and the rest follow at whole-pixel steps from it, so neighbors meet without a hairline gap between them.
-		double snap = v.gs();
-		float originX = (float) (Math.round(v.screenX((double) minRX * regionBlocks) * snap) / snap);
-		float originY = (float) (Math.round(v.screenY((double) minRZ * regionBlocks) * snap) / snap);
+		// The first region starts on a whole screen pixel (View#screenX sees to that, for markers too), and the rest
+		// follow at whole-pixel steps from it, so neighbors meet without a hairline gap between them.
+		float originX = (float) v.screenX((double) minRX * regionBlocks);
+		float originY = (float) v.screenY((double) minRZ * regionBlocks);
 		int regionPixels = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
 		// Regions just outside the view are asked for too, so they are painted before you walk them into view.
 		// Otherwise a region coming in where the circle touches its edge shows as bare paper for a frame or two.
