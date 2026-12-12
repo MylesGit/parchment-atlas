@@ -121,12 +121,38 @@ public final class AtlasStorage {
 		return sorted;
 	}
 
-	/** Storage for the world {@code level} belongs to (see {@link WorldIdentity}). */
+	/** The folder every world's atlas folder is in: {@code .minecraft/parchment_atlas/}. */
+	public static Path root() {
+		return Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID);
+	}
+
+	/** Storage for the world {@code level} belongs to, in its own folder (see {@link WorldIdentity}). */
 	public static AtlasStorage forWorld(Minecraft client, @Nullable ClientLevel level) {
-		Path root = Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID);
-		String name = WorldIdentity.folderName(client, level);
-		Path folder = root.resolve(name);
-		return new AtlasStorage(name, folder);
+		return open(WorldIdentity.folderName(client, level));
+	}
+
+	/** Storage in the atlas folder {@code name} under {@link #root()}; see {@link WorldAtlases} for how it's picked. */
+	public static AtlasStorage open(String name) {
+		return new AtlasStorage(name, root().resolve(name));
+	}
+
+	/**
+	 * Adds another atlas's explored chunks and markers that this one doesn't have (its trails stay where they are),
+	 * like dropping a shared map onto the atlas. Returns what was added, so it can be taken back out.
+	 */
+	public MapShare.Added mergeFrom(AtlasStorage other) {
+		Map<Identifier, DimensionAtlas> maps = new HashMap<>();
+		for (Identifier dimension : other.mappedDimensions()) {
+			DimensionAtlas atlas = other.getDimension(dimension);
+			if (atlas.size() > 0) maps.put(dimension, atlas);
+		}
+		return MapShare.merge(this, new MapShare.Shared(maps, other.markersSnapshot()));
+	}
+
+	/** Puts back trails taken earlier with {@link Trails#copy} (Clear Trails' undo). */
+	public void restoreTrails(Trails saved) {
+		trails = saved;
+		trails.markDirty();
 	}
 
 	/** The folder name identifying this world (changes when the client moves to another world). */
@@ -171,13 +197,21 @@ public final class AtlasStorage {
 	/** Adds the markers from a marker file that aren't here yet (see {@link MarkerShare#newOnes}); returns how many. */
 	public int importMarkers(Map<Identifier, List<Marker>> incoming) {
 		int added = 0;
+		for (List<Marker> list : addMarkers(incoming).values()) added += list.size();
+		return added;
+	}
+
+	/** Like {@link #importMarkers}, but returns the markers it added, by dimension. */
+	public Map<Identifier, List<Marker>> addMarkers(Map<Identifier, List<Marker>> incoming) {
+		Map<Identifier, List<Marker>> added = new HashMap<>();
 		for (Map.Entry<Identifier, List<Marker>> e : incoming.entrySet()) {
 			List<Marker> list = getMarkers(e.getKey());
 			List<Marker> fresh = MarkerShare.newOnes(list, e.getValue());
+			if (fresh.isEmpty()) continue;
 			list.addAll(fresh);
-			added += fresh.size();
+			added.put(e.getKey(), fresh);
+			markersDirty = true;
 		}
-		if (added > 0) markersDirty = true;
 		return added;
 	}
 
@@ -272,8 +306,10 @@ public final class AtlasStorage {
 						markersDirty = true;
 					}
 					Marker.Task task = o.has("task") ? Marker.Task.byId(o.get("task").getAsString()) : Marker.Task.NONE;
+					String note = o.has("note") ? o.get("note").getAsString() : "";
+					int y = o.has("y") ? o.get("y").getAsInt() : Marker.NO_Y;
 					list.add(new Marker(o.get("x").getAsInt(), o.get("z").getAsInt(), icon, label,
-						o.has("colored") && o.get("colored").getAsBoolean(), death, task, id));
+						o.has("colored") && o.get("colored").getAsBoolean(), death, task, id, note, y));
 				}
 			}
 		} catch (Exception e) {
@@ -409,11 +445,13 @@ public final class AtlasStorage {
 				JsonObject o = new JsonObject();
 				o.addProperty("x", m.x());
 				o.addProperty("z", m.z());
+				if (m.hasY()) o.addProperty("y", m.y());
 				o.addProperty("icon", m.icon().toString());
 				o.addProperty("label", m.label());
 				if (m.colored()) o.addProperty("colored", true);
 				if (m.death()) o.addProperty("death", true);
 				if (m.isTodo()) o.addProperty("task", m.task().id());
+				if (m.hasNote()) o.addProperty("note", m.note());
 				o.addProperty("id", m.id().toString());
 				array.add(o);
 			}

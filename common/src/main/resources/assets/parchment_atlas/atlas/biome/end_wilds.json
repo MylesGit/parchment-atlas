@@ -1,0 +1,13 @@
+{
+  "color": "#C7D18E",
+  "textures": {
+    "parchment_atlas:biome/end/wilds/end_wilds_1": 1,
+    "parchment_atlas:biome/end/wilds/end_wilds_2": 1,
+    "parchment_atlas:biome/end/wilds/end_wilds_3": 1,
+    "parchment_atlas:biome/end/wilds/end_wilds_4": 1,
+    "parchment_atlas:biome/end/wilds/end_wilds_5": 1,
+    "parchment_atlas:biome/end/wilds/end_wilds_6": 1,
+    "parchment_atlas:biome/end/wilds/end_wilds_7": 1,
+    "parchment_atlas:biome/end/wilds/end_wilds_8": 1
+  }
+}

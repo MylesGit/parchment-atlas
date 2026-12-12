@@ -1,0 +1,13 @@
+{
+  "color": "#7E9FB8",
+  "textures": {
+    "parchment_atlas:biome/end/lake/end_lake_1": 1,
+    "parchment_atlas:biome/end/lake/end_lake_2": 1,
+    "parchment_atlas:biome/end/lake/end_lake_3": 1,
+    "parchment_atlas:biome/end/lake/end_lake_4": 1,
+    "parchment_atlas:biome/end/lake/end_lake_5": 1,
+    "parchment_atlas:biome/end/lake/end_lake_6": 1,
+    "parchment_atlas:biome/end/lake/end_lake_7": 1,
+    "parchment_atlas:biome/end/lake/end_lake_8": 1
+  }
+}

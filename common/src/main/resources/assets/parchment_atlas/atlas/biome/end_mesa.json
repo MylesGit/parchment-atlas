@@ -1,0 +1,13 @@
+{
+  "color": "#A8A87A",
+  "textures": {
+    "parchment_atlas:biome/end/mesa/end_mesa_1": 1,
+    "parchment_atlas:biome/end/mesa/end_mesa_2": 1,
+    "parchment_atlas:biome/end/mesa/end_mesa_3": 1,
+    "parchment_atlas:biome/end/mesa/end_mesa_4": 1,
+    "parchment_atlas:biome/end/mesa/end_mesa_5": 1,
+    "parchment_atlas:biome/end/mesa/end_mesa_6": 1,
+    "parchment_atlas:biome/end/mesa/end_mesa_7": 1,
+    "parchment_atlas:biome/end/mesa/end_mesa_8": 1
+  }
+}

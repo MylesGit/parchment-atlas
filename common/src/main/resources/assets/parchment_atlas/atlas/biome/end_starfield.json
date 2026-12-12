@@ -1,0 +1,13 @@
+{
+  "color": "#9FC7C9",
+  "textures": {
+    "parchment_atlas:biome/end/starfield/end_starfield_1": 1,
+    "parchment_atlas:biome/end/starfield/end_starfield_2": 1,
+    "parchment_atlas:biome/end/starfield/end_starfield_3": 1,
+    "parchment_atlas:biome/end/starfield/end_starfield_4": 1,
+    "parchment_atlas:biome/end/starfield/end_starfield_5": 1,
+    "parchment_atlas:biome/end/starfield/end_starfield_6": 1,
+    "parchment_atlas:biome/end/starfield/end_starfield_7": 1,
+    "parchment_atlas:biome/end/starfield/end_starfield_8": 1
+  }
+}

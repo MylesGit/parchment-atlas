@@ -1,0 +1,13 @@
+{
+  "color": "#C6B0C4",
+  "textures": {
+    "parchment_atlas:biome/end/mushroom/end_mushroom_1": 1,
+    "parchment_atlas:biome/end/mushroom/end_mushroom_2": 1,
+    "parchment_atlas:biome/end/mushroom/end_mushroom_3": 1,
+    "parchment_atlas:biome/end/mushroom/end_mushroom_4": 1,
+    "parchment_atlas:biome/end/mushroom/end_mushroom_5": 1,
+    "parchment_atlas:biome/end/mushroom/end_mushroom_6": 1,
+    "parchment_atlas:biome/end/mushroom/end_mushroom_7": 1,
+    "parchment_atlas:biome/end/mushroom/end_mushroom_8": 1
+  }
+}

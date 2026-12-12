@@ -1,0 +1,13 @@
+{
+  "color": "#6E4A7E",
+  "textures": {
+    "parchment_atlas:biome/end/chorus_forest/end_chorus_forest_1": 1,
+    "parchment_atlas:biome/end/chorus_forest/end_chorus_forest_2": 1,
+    "parchment_atlas:biome/end/chorus_forest/end_chorus_forest_3": 1,
+    "parchment_atlas:biome/end/chorus_forest/end_chorus_forest_4": 1,
+    "parchment_atlas:biome/end/chorus_forest/end_chorus_forest_5": 1,
+    "parchment_atlas:biome/end/chorus_forest/end_chorus_forest_6": 1,
+    "parchment_atlas:biome/end/chorus_forest/end_chorus_forest_7": 1,
+    "parchment_atlas:biome/end/chorus_forest/end_chorus_forest_8": 1
+  }
+}

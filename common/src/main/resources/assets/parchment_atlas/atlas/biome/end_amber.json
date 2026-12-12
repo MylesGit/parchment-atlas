@@ -1,0 +1,13 @@
+{
+  "color": "#D9A24E",
+  "textures": {
+    "parchment_atlas:biome/end/amber/end_amber_1": 1,
+    "parchment_atlas:biome/end/amber/end_amber_2": 1,
+    "parchment_atlas:biome/end/amber/end_amber_3": 1,
+    "parchment_atlas:biome/end/amber/end_amber_4": 1,
+    "parchment_atlas:biome/end/amber/end_amber_5": 1,
+    "parchment_atlas:biome/end/amber/end_amber_6": 1,
+    "parchment_atlas:biome/end/amber/end_amber_7": 1,
+    "parchment_atlas:biome/end/amber/end_amber_8": 1
+  }
+}

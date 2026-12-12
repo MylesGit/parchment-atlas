@@ -1,0 +1,13 @@
+{
+  "color": "#8E8090",
+  "textures": {
+    "parchment_atlas:biome/end/cracked/end_cracked_1": 1,
+    "parchment_atlas:biome/end/cracked/end_cracked_2": 1,
+    "parchment_atlas:biome/end/cracked/end_cracked_3": 1,
+    "parchment_atlas:biome/end/cracked/end_cracked_4": 1,
+    "parchment_atlas:biome/end/cracked/end_cracked_5": 1,
+    "parchment_atlas:biome/end/cracked/end_cracked_6": 1,
+    "parchment_atlas:biome/end/cracked/end_cracked_7": 1,
+    "parchment_atlas:biome/end/cracked/end_cracked_8": 1
+  }
+}

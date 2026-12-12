@@ -46,11 +46,25 @@ class MarkerShareTest {
 
 	@Test
 	void markerFilesRoundTripWithoutDeaths() {
-		Marker home = new Marker(10, 20, HOUSE, "Home", true).withTask(Marker.Task.OPEN);
+		Marker home = new Marker(10, 20, HOUSE, "Home", true).withTask(Marker.Task.OPEN).withNote("Bring a bucket");
 		Marker death = new Marker(5, 5, HOUSE, "", false, true);
 		JsonObject json = MarkerShare.toJson(Map.of(OVERWORLD, List.of(home, death)));
 		Map<Identifier, List<Marker>> read = MarkerShare.fromJson(JsonParser.parseString(json.toString()).getAsJsonObject());
 		assertEquals(List.of(home), read.get(OVERWORLD), "same marker, same id; deaths stay private");
+	}
+
+	@Test
+	void heightsRoundTripAndOldMarkersHaveNone() {
+		Marker cave = new Marker(10, 20, HOUSE, "Cave", false).withY(-40);
+		Marker old = new Marker(1, 2, HOUSE, "Old", false);
+		JsonObject json = MarkerShare.toJson(Map.of(OVERWORLD, List.of(cave, old)));
+		List<Marker> read = MarkerShare.fromJson(JsonParser.parseString(json.toString()).getAsJsonObject()).get(OVERWORLD);
+		assertEquals(List.of(cave, old), read);
+		assertEquals(-40, read.getFirst().y());
+		assertTrue(!read.get(1).hasY(), "markers from before heights were kept have none");
+		// Moving a marker drops its height (the ground there is looked up again); editing it in place keeps it.
+		assertTrue(!cave.edited(11, 20, HOUSE, "Cave", false, Marker.Task.NONE).hasY());
+		assertEquals(-40, cave.edited(10, 20, HOUSE, "Cave!", false, Marker.Task.NONE).y());
 	}
 
 	@Test
@@ -59,6 +73,7 @@ class MarkerShareTest {
 		List<Marker> read = MarkerShare.fromJson(JsonParser.parseString(bare).getAsJsonObject()).get(OVERWORLD);
 		assertEquals(1, read.size());
 		assertEquals("", read.getFirst().label());
+		assertEquals("", read.getFirst().note(), "no note");
 	}
 
 	@Test

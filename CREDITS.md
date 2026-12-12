@@ -26,6 +26,10 @@ Textures created by Hunternif and lumiscosity, via Antique Atlas 4, unless liste
 - The `_colored` versions of the marker icons (`<path>_colored.png`) are new for Parchment Atlas (MylesGit).
 - Bookmark icons `gui/icons/marker_list`, `gui/icons/ruler`, `gui/icons/settings`, `gui/icons/undo`, `gui/icons/redo` are new for Parchment Atlas
   (MylesGit), drawn in the Antique Atlas palette.
+- `gui/compass_rose`, `gui/player_ink` and `gui/player_halo` are new for Parchment Atlas (MylesGit), drawn in the
+  Antique Atlas palette.
+- The setup previews `gui/guide/day`, `gui/guide/night` and `gui/guide/biomes` are pictures of the map as this mod
+  draws it, made from the Antique Atlas 4 tile textures (Hunternif, lumiscosity).
 
 The per-texture attribution guide from Antique Atlas 4 follows, unchanged:
 

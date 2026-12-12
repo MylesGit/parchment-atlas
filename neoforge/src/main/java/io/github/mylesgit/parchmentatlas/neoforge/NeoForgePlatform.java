@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.mylesgit.parchmentatlas.Platform;
 import java.nio.file.Path;
 import net.minecraft.client.KeyMapping;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
 
 /** {@link Platform} on NeoForge. */
@@ -21,5 +22,10 @@ public class NeoForgePlatform implements Platform {
 	@Override
 	public InputConstants.Key boundKey(KeyMapping mapping) {
 		return mapping.getKey();
+	}
+
+	@Override
+	public boolean isModLoaded(String modId) {
+		return ModList.get().isLoaded(modId);
 	}
 }

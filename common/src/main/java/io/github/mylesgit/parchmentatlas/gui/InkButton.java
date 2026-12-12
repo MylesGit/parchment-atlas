@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Component;
 public class InkButton extends Button {
 	private final boolean checkbox;
 	private boolean checked;
+	private boolean danger;
 
 	public InkButton(int x, int y, int width, int height, Component message, OnPress onPress, boolean checkbox) {
 		super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
@@ -26,6 +27,20 @@ public class InkButton extends Button {
 
 	public void setChecked(boolean checked) {
 		this.checked = checked;
+	}
+
+	/**
+	 * Draws the button as plain red ink with no box (underlined while hovered or focused), for actions like Delete
+	 * that shouldn't look as important as the button next to them. Returns this button.
+	 */
+	public InkButton danger() {
+		this.danger = true;
+		return this;
+	}
+
+	/** The red of destructive actions, the same as Delete in the map's right-click menu. */
+	public static int dangerInk() {
+		return Theme.dark() ? 0xFFFF8A80 : 0xFF861A14;
 	}
 
 	@Override
@@ -44,6 +59,14 @@ public class InkButton extends Button {
 			g.fill(bx + box - 1, by, bx + box, by + box, ink);
 			if (checked) g.fill(bx + 2, by + 2, bx + box - 2, by + box - 2, ink);
 			g.text(font, getMessage(), bx + box + 4, y0 + (getHeight() - 8) / 2, ink, false);
+			return;
+		}
+		if (danger) {
+			int red = active ? dangerInk() : ink;
+			Component text = getMessage();
+			int w = font.width(text), tx = x0 + (getWidth() - w) / 2, ty = y0 + (getHeight() - 8) / 2;
+			g.text(font, text, tx, ty, red, false);
+			if (lit) g.fill(tx, ty + 9, tx + w, ty + 10, red);
 			return;
 		}
 		g.fill(x0, y0, x1, y1, lit ? Theme.selected() : Theme.hover());

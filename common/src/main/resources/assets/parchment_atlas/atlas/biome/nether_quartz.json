@@ -1,0 +1,13 @@
+{
+  "color": "#8E6A62",
+  "textures": {
+    "parchment_atlas:biome/nether/quartz/nether_quartz_1": 1,
+    "parchment_atlas:biome/nether/quartz/nether_quartz_2": 1,
+    "parchment_atlas:biome/nether/quartz/nether_quartz_3": 1,
+    "parchment_atlas:biome/nether/quartz/nether_quartz_4": 1,
+    "parchment_atlas:biome/nether/quartz/nether_quartz_5": 1,
+    "parchment_atlas:biome/nether/quartz/nether_quartz_6": 1,
+    "parchment_atlas:biome/nether/quartz/nether_quartz_7": 1,
+    "parchment_atlas:biome/nether/quartz/nether_quartz_8": 1
+  }
+}

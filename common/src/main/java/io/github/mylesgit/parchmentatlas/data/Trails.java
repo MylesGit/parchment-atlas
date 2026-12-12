@@ -95,6 +95,15 @@ public final class Trails {
 		dirty = false;
 	}
 
+	void markDirty() {
+		dirty = true;
+	}
+
+	/** A copy, e.g. to put back after Clear Trails. */
+	public Trails copy() {
+		return fromJson(toJson());
+	}
+
 	public void clear() {
 		trips.clear();
 		newTripPending = true;

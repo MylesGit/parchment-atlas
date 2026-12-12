@@ -1,0 +1,13 @@
+{
+  "color": "#5E3B2C",
+  "textures": {
+    "parchment_atlas:biome/nether/swamp/nether_swamp_1": 1,
+    "parchment_atlas:biome/nether/swamp/nether_swamp_2": 1,
+    "parchment_atlas:biome/nether/swamp/nether_swamp_3": 1,
+    "parchment_atlas:biome/nether/swamp/nether_swamp_4": 1,
+    "parchment_atlas:biome/nether/swamp/nether_swamp_5": 1,
+    "parchment_atlas:biome/nether/swamp/nether_swamp_6": 1,
+    "parchment_atlas:biome/nether/swamp/nether_swamp_7": 1,
+    "parchment_atlas:biome/nether/swamp/nether_swamp_8": 1
+  }
+}

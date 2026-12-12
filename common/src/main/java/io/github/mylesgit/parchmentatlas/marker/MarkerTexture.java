@@ -1,5 +1,6 @@
 package io.github.mylesgit.parchmentatlas.marker;
 
+import io.github.mylesgit.parchmentatlas.gui.IconOutline;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -29,6 +30,22 @@ public record MarkerTexture(Identifier id, Identifier texture, @Nullable Identif
 
 	public boolean hasColored() {
 		return colored != null;
+	}
+
+	/**
+	 * Draws the icon's paper halo (its shape grown a little, in {@code color}) where {@link #draw} would put the
+	 * icon, so the icon stands clear of dense forest or water. Draw it first.
+	 */
+	public void drawHalo(GuiGraphicsExtractor g, float x, float y, float scale, boolean useColored, int color) {
+		Identifier image = useColored && colored != null ? colored : texture;
+		Identifier halo = Theme.outline(image, width, height);
+		if (halo == null) return;
+		int grow = IconOutline.GROW, w = width + 2 * grow, h = height + 2 * grow;
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		g.pose().scale(scale, scale);
+		g.blit(RenderPipelines.GUI_TEXTURED, halo, offsetX - grow, offsetY - grow, 0.0F, 0.0F, w, h, w, h, color);
+		g.pose().popMatrix();
 	}
 
 	/** Draws the icon centered-ish on (x, y) at the given scale: its colored version if asked for and it has one. */

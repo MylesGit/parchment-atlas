@@ -1,0 +1,13 @@
+{
+  "color": "#7A4B2C",
+  "textures": {
+    "parchment_atlas:biome/nether/grass/nether_grass_1": 1,
+    "parchment_atlas:biome/nether/grass/nether_grass_2": 1,
+    "parchment_atlas:biome/nether/grass/nether_grass_3": 1,
+    "parchment_atlas:biome/nether/grass/nether_grass_4": 1,
+    "parchment_atlas:biome/nether/grass/nether_grass_5": 1,
+    "parchment_atlas:biome/nether/grass/nether_grass_6": 1,
+    "parchment_atlas:biome/nether/grass/nether_grass_7": 1,
+    "parchment_atlas:biome/nether/grass/nether_grass_8": 1
+  }
+}
