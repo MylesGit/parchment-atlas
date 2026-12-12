@@ -1853,8 +1853,9 @@ public class AtlasScreen extends Screen {
 			xs[i] = positions.get(groupable.get(i))[0];
 			ys[i] = positions.get(groupable.get(i))[1];
 		}
-		// Icons reach about 9 texture pixels from their middle, plus their 2-pixel paper halo.
-		groups = MarkerGroups.group(xs, ys, 11 * scale, count -> {
+		// Icons reach about 9 texture pixels from their middle, plus their 2-pixel paper halo. A group keeps half an
+		// icon clear round it, so a marker left out of it never looks like it was meant to be in it.
+		groups = MarkerGroups.group(xs, ys, 11 * scale, 8 * scale, count -> {
 			int w = font.width(countBadgeText(count)) + 4;
 			return new double[]{5 * scale - 1.5, -14 * scale - 1.5, 5 * scale + w + 1.5, -14 * scale + 10.5};
 		});

@@ -9,8 +9,8 @@ import java.util.function.IntFunction;
 /**
  * Groups map points whose icons would overlap on screen, so a cluster of markers draws as one icon with a count.
  * Each point's icon covers a square {@code half} either side of it; a group is drawn at the middle of its points
- * ({@link #center}) and also covers its count badge. Grouping repeats until nothing drawn, group or single icon,
- * overlaps anything else. Only what overlaps a group as drawn joins it, so a line of markers doesn't chain into one
+ * ({@link #center}) and also covers its count badge, plus a clear margin so a lone icon never sits against it.
+ * Grouping repeats until nothing drawn, group or single icon, overlaps anything else. Only what overlaps a group as drawn joins it, so a line of markers doesn't chain into one
  * group across the map.
  */
 final class MarkerGroups {
@@ -21,16 +21,17 @@ final class MarkerGroups {
 	 * Indices of the points in each group, in input order; points alone get a group of one.
 	 *
 	 * @param half  how far an icon reaches from its point in each direction
+	 * @param gap   how much clear space a group keeps round its icon and badge
 	 * @param badge for a group of the given size, where its count badge reaches relative to its point:
 	 *              {left, top, right, bottom}
 	 */
-	static List<int[]> group(double[] xs, double[] ys, double half, IntFunction<double[]> badge) {
+	static List<int[]> group(double[] xs, double[] ys, double half, double gap, IntFunction<double[]> badge) {
 		List<int[]> groups = new ArrayList<>();
 		for (int i = 0; i < xs.length; i++) groups.add(new int[]{i});
 		// A merged group's middle moves and it gains a badge, which can make it overlap an icon it was clear of, so
 		// pass again until a pass merges nothing.
 		while (true) {
-			List<int[]> merged = pass(groups, xs, ys, half, badge);
+			List<int[]> merged = pass(groups, xs, ys, half, gap, badge);
 			if (merged.size() == groups.size()) return merged;
 			groups = merged;
 		}
@@ -47,7 +48,7 @@ final class MarkerGroups {
 	}
 
 	/** What a group covers as drawn: {left, top, right, bottom}. */
-	static double[] box(int[] group, double[] xs, double[] ys, double half, IntFunction<double[]> badge) {
+	static double[] box(int[] group, double[] xs, double[] ys, double half, double gap, IntFunction<double[]> badge) {
 		double[] c = center(group, xs, ys);
 		double[] box = {c[0] - half, c[1] - half, c[0] + half, c[1] + half};
 		if (group.length > 1) {
@@ -56,6 +57,10 @@ final class MarkerGroups {
 			box[1] = Math.min(box[1], c[1] + b[1]);
 			box[2] = Math.max(box[2], c[0] + b[2]);
 			box[3] = Math.max(box[3], c[1] + b[3]);
+			box[0] -= gap;
+			box[1] -= gap;
+			box[2] += gap;
+			box[3] += gap;
 		}
 		return box;
 	}
@@ -64,14 +69,14 @@ final class MarkerGroups {
 		return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 	}
 
-	private static List<int[]> pass(List<int[]> groups, double[] xs, double[] ys, double half, IntFunction<double[]> badge) {
+	private static List<int[]> pass(List<int[]> groups, double[] xs, double[] ys, double half, double gap, IntFunction<double[]> badge) {
 		int n = groups.size();
 		double[][] boxes = new double[n][];
 		double[] cx = new double[n], cy = new double[n];
 		// Cells as wide as the widest box, so two boxes that overlap are always in neighboring cells.
 		double size = 2 * half;
 		for (int i = 0; i < n; i++) {
-			boxes[i] = box(groups.get(i), xs, ys, half, badge);
+			boxes[i] = box(groups.get(i), xs, ys, half, gap, badge);
 			cx[i] = (boxes[i][0] + boxes[i][2]) / 2;
 			cy[i] = (boxes[i][1] + boxes[i][3]) / 2;
 			size = Math.max(size, Math.max(boxes[i][2] - boxes[i][0], boxes[i][3] - boxes[i][1]));
