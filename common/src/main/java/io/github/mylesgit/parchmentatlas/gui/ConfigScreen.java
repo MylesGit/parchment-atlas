@@ -40,7 +40,7 @@ public class ConfigScreen extends Screen {
 	/** The settings (AtlasConfig field names) on each tab, for its Reset button. Keep in step with {@link #settings}. */
 	private static final Map<Tab, List<String>> TAB_FIELDS = Map.of(
 		Tab.GENERAL, List.of("bookSize", "autosaveMinutes", "showScaleBar", "edgeCoordinates", "atlasSounds", "showCursorInfo"),
-		Tab.MAP, List.of("darkMode", "biomeColors", "biomeBlend", "portalOverlay", "mapLettering", "tornEdge"),
+		Tab.MAP, List.of("darkMode", "biomeColors", "biomeBlend", "portalOverlay", "mapLettering", "tornEdge", "bookCrease"),
 		Tab.MARKERS, List.of("markerSize", "deathMarkers", "markerLabels", "chatLinks"),
 		Tab.TRAILS, List.of("trails", "trailColor", "trailLength"),
 		Tab.MINIMAP, List.of("minimap", "minimapShape", "minimapSize", "minimapZoom", "minimapCorner", "minimapCoordinates", "minimapRotate"));
@@ -136,6 +136,8 @@ public class ConfigScreen extends Screen {
 			d -> c.mapLettering = !c.mapLettering, "gui.parchment_atlas.settings.map_lettering.tooltip", Tab.MAP));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.torn_edge", onOff(c.tornEdge)),
 			d -> c.tornEdge = !c.tornEdge, "gui.parchment_atlas.settings.torn_edge.tooltip", Tab.MAP));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.book_crease", onOff(c.bookCrease)),
+			d -> c.bookCrease = !c.bookCrease, "gui.parchment_atlas.settings.book_crease.tooltip", Tab.MAP));
 		BooleanSupplier minimapOn = () -> c.minimap;
 		String needsMinimap = "gui.parchment_atlas.settings.minimap.needs_minimap";
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap", onOff(c.minimap)),

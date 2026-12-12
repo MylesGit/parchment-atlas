@@ -83,6 +83,8 @@ public final class AtlasConfig {
 	public boolean seenGuide = false;
 	/** The edge of the explored map drawn as torn paper. */
 	public boolean tornEdge = true;
+	/** The book's fold (the shading down the spine) drawn over the map, as if the atlas lay open. */
+	public boolean bookCrease = true;
 	public boolean minimap = false;
 	public MinimapShape minimapShape = MinimapShape.SQUARE;
 	/** Index into {@link #MINIMAP_SIZES}. */

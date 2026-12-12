@@ -107,6 +107,7 @@ Settings are on five tabs, with *Reset This Tab* at the bottom (it asks for a se
 | Map | Portal Overlay | on / off (also toggled with `P` in the atlas) |
 | Map | Map Lettering | Atlas (marker names and the scale bar in small capitals with a paper halo), Minecraft (Minecraft's font on a parchment backing) |
 | Map | Torn Edge | on / off: the edge of the explored map drawn as torn paper |
+| Map | Book Crease | on / off: the fold down the middle of the book shaded over the map |
 | Markers | Marker Size | Small, Normal, Large |
 | Markers | Marker Labels | Off, Zoomed In, Always: marker names under their icons |
 | Markers | Death Markers | Off, Latest, Every Death |

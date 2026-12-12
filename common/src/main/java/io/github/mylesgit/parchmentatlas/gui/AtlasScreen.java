@@ -1314,12 +1314,12 @@ public class AtlasScreen extends Screen {
 		g.pose().scale(bookScale, bookScale);
 		try {
 			// Plain paper, the map, then the page's binder shading on top, so the spine fold and page edges show
-			// over a colored map just as they show through an ink-only one.
+			// over a colored map just as they show through an ink-only one. Book Crease off leaves the map flat.
 			boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, Theme.dark());
 			g.fill(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH, sky ? BiomeColors.END_SKY : BookRenderer.plainPaper());
 			drawTiles(g, atlas);
 			if (portalOverlayShown()) drawPortalOverlay(g, storage, dimension);
-			BookRenderer.drawShade(g, 0, 0, bookW, bookH);
+			if (AtlasConfig.get().bookCrease) BookRenderer.drawShade(g, 0, 0, bookW, bookH);
 			if (hoveredBiome != null) drawBiomeHighlight(g, hoveredBiome.biome());
 			drawCompass(g);
 			if (AtlasConfig.get().edgeCoordinates) drawEdgeTicks(g);

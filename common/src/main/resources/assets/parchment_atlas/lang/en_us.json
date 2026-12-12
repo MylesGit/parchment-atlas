@@ -413,6 +413,8 @@
   "gui.parchment_atlas.settings.map_lettering.tooltip": "Atlas: marker names and the scale bar are lettered onto the map in small capitals with a paper halo, like an old map. Names with letters it doesn't have (accents, other scripts) use Minecraft's font.\nMinecraft: they use Minecraft's font on a parchment backing.",
   "gui.parchment_atlas.settings.torn_edge": "Torn Edge: %s",
   "gui.parchment_atlas.settings.torn_edge.tooltip": "Draws the edge of your explored map as torn paper, with a soft shadow on the page beyond, so unexplored gaps stand out. Exported maps use it too.",
+  "gui.parchment_atlas.settings.book_crease": "Book Crease: %s",
+  "gui.parchment_atlas.settings.book_crease.tooltip": "Shades the fold down the middle of the book over the map, as if the atlas lay open. Turn it off for a flat map with nothing darkening the middle.",
   "gui.parchment_atlas.settings.minimap": "Minimap: %s",
   "gui.parchment_atlas.settings.minimap.tooltip": "A small parchment map in a corner of the screen while you play, drawn like the atlas. Hidden while a screen is open and with F1. You can also give it a key in Controls (Show/Hide Minimap).",
   "gui.parchment_atlas.settings.minimap.needs_minimap": "Turn the minimap on first.",
