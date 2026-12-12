@@ -67,6 +67,11 @@ public final class AtlasConfig {
 	 * the Nether at 8x, so you can see where a portal on one side comes out on the other.
 	 */
 	public boolean portalOverlay = false;
+	/**
+	 * Markers can't be dragged: a drag that starts on one moves the map instead, and a click still opens it. Switched
+	 * with the padlock bookmark or K in the atlas.
+	 */
+	public boolean markersLocked = false;
 	/** Trail lines of where you've walked: 0 off (and not recorded), 1 this session, 2 the last three sessions. */
 	public int trails = 1;
 	/** Trail line color: 0 the theme's ink (dark on parchment, light at night), else 1 + an index into Marker.COLORS. */
