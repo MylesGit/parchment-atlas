@@ -9,7 +9,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.Locale;
 
 /**
  * Works out which world the client is in, so each world gets its own atlas folder:
@@ -17,38 +16,70 @@ import java.util.Locale;
  * <li>Singleplayer: the world's save-folder name, which is unique even when two worlds share a display name.</li>
  * <li>Multiplayer: the server address plus the world's hashed seed (which the server sends to every client), so a
  *     server with several worlds (lobby + survival, or a network that moves you between servers) keeps separate
- *     maps. Servers that hide the seed fall back to one map per address.</li>
+ *     maps. Servers that hide the seed fall back to one map per address. The address is tidied first (see
+ *     {@link WorldMatcher#normalizeAddress}): no default port, and none at all for LAN worlds, whose port changes
+ *     every time they're opened.</li>
  * </ul>
- * Both details are read by name via reflection: 26.x runs with Mojang's names, and if a name ever changes the mod
+ * Which folder is actually used is decided by {@link WorldAtlases}, which also finds the world under an old address.
+ * Details are read by name via reflection: 26.x runs with Mojang's names, and if a name ever changes the mod
  * falls back to the previous behavior instead of failing to load.
  */
 public final class WorldIdentity {
 	private WorldIdentity() {
 	}
 
-	/** The atlas folder name for the world {@code level} belongs to. */
+	/** The atlas folder name for the world {@code level} belongs to (before any matching with other atlases). */
 	public static String folderName(Minecraft client, @Nullable ClientLevel level) {
-		String name = null;
+		return identify(client, level).folder();
+	}
+
+	/** Who the world {@code level} belongs to: kind, tidied address or save folder, seed, a name, and its folder. */
+	public static WorldMatcher.Identity identify(Minecraft client, @Nullable ClientLevel level) {
 		try {
+			Long seed = level == null ? null : hashedSeed(level);
+			String seedSuffix = seed != null && seed != 0 ? "_w" + Long.toHexString(seed) : "";
 			MinecraftServer server = client.getSingleplayerServer();
 			if (server != null) {
+				String levelName = server.getWorldData().getLevelName();
 				String folder = saveFolder(server);
-				name = "singleplayer_" + (folder != null ? folder : server.getWorldData().getLevelName());
-			} else {
-				ServerData data = client.getCurrentServer();
-				String address = data != null ? data.ip : "unknown_server";
-				Long seed = level == null ? null : hashedSeed(level);
-				name = "server_" + address + (seed != null && seed != 0 ? "_w" + Long.toHexString(seed) : "");
+				String key = folder != null ? folder : levelName;
+				return new WorldMatcher.Identity(WorldMatcher.Kind.SINGLEPLAYER, key, seed, levelName,
+					sanitize("singleplayer_" + key), null);
 			}
+			ServerData data = client.getCurrentServer();
+			String raw = data != null ? data.ip : "unknown_server";
+			boolean lan = data != null && isLan(data);
+			String address = WorldMatcher.normalizeAddress(raw, lan);
+			if (address.isEmpty()) address = "unknown_server";
+			String name = data != null && data.name != null && !data.name.isBlank() ? data.name : address;
+			String folder = sanitize((lan ? "lan_" : "server_") + address + seedSuffix);
+			String legacy = sanitize("server_" + raw + seedSuffix);
+			return new WorldMatcher.Identity(lan ? WorldMatcher.Kind.LAN : WorldMatcher.Kind.SERVER, address, seed, name,
+				folder, legacy.equals(folder) ? null : legacy);
 		} catch (Exception e) {
 			ParchmentAtlas.LOGGER.warn("[Parchment Atlas] Couldn't work out the world name, using a shared folder", e);
+			return new WorldMatcher.Identity(WorldMatcher.Kind.SERVER, "unknown_world", null, "unknown_world", "unknown_world", null);
 		}
-		return sanitize(name == null ? "unknown_world" : name);
 	}
 
 	static String sanitize(String name) {
-		String safe = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]+", "_");
-		return safe.length() > 80 ? safe.substring(0, 80) : safe;
+		return WorldMatcher.sanitize(name);
+	}
+
+	/** Whether the server list entry is a LAN world (ServerData.isLan(), or its type() named LAN). */
+	private static boolean isLan(ServerData data) {
+		try {
+			Method isLan = findMethod(data.getClass(), "isLan");
+			if (isLan != null) return Boolean.TRUE.equals(isLan.invoke(data));
+			Method type = findMethod(data.getClass(), "type");
+			if (type != null) {
+				Object t = type.invoke(data);
+				return t instanceof Enum<?> e && e.name().equals("LAN");
+			}
+		} catch (Exception e) {
+			ParchmentAtlas.LOGGER.debug("[Parchment Atlas] Couldn't tell whether the server is a LAN world", e);
+		}
+		return false;
 	}
 
 	/** The world's folder under saves/, e.g. "New World (1)", or null if it can't be read. */

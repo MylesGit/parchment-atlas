@@ -61,6 +61,7 @@ public final class MarkerShare {
 				JsonObject o = new JsonObject();
 				o.addProperty("x", m.x());
 				o.addProperty("z", m.z());
+				if (m.hasY()) o.addProperty("y", m.y());
 				o.addProperty("icon", m.icon().toString());
 				o.addProperty("label", m.label());
 				if (m.colored()) o.addProperty("colored", true);
@@ -103,7 +104,7 @@ public final class MarkerShare {
 					Marker.Task task = o.has("task") ? Marker.Task.byId(o.get("task").getAsString()) : Marker.Task.NONE;
 					list.add(new Marker(o.get("x").getAsInt(), o.get("z").getAsInt(), icon, label,
 						o.has("colored") && o.get("colored").getAsBoolean(), false, task, id != null ? id : UUID.randomUUID(),
-						o.has("note") ? o.get("note").getAsString() : ""));
+						o.has("note") ? o.get("note").getAsString() : "", o.has("y") ? o.get("y").getAsInt() : Marker.NO_Y));
 				} catch (RuntimeException ignored) {
 					// not a marker: skip it
 				}

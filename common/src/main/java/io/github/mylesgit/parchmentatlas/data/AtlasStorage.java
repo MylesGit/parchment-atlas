@@ -121,12 +121,38 @@ public final class AtlasStorage {
 		return sorted;
 	}
 
-	/** Storage for the world {@code level} belongs to (see {@link WorldIdentity}). */
+	/** The folder every world's atlas folder is in: {@code .minecraft/parchment_atlas/}. */
+	public static Path root() {
+		return Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID);
+	}
+
+	/** Storage for the world {@code level} belongs to, in its own folder (see {@link WorldIdentity}). */
 	public static AtlasStorage forWorld(Minecraft client, @Nullable ClientLevel level) {
-		Path root = Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID);
-		String name = WorldIdentity.folderName(client, level);
-		Path folder = root.resolve(name);
-		return new AtlasStorage(name, folder);
+		return open(WorldIdentity.folderName(client, level));
+	}
+
+	/** Storage in the atlas folder {@code name} under {@link #root()}; see {@link WorldAtlases} for how it's picked. */
+	public static AtlasStorage open(String name) {
+		return new AtlasStorage(name, root().resolve(name));
+	}
+
+	/**
+	 * Adds another atlas's explored chunks and markers that this one doesn't have (its trails stay where they are),
+	 * like dropping a shared map onto the atlas. Returns what was added, so it can be taken back out.
+	 */
+	public MapShare.Added mergeFrom(AtlasStorage other) {
+		Map<Identifier, DimensionAtlas> maps = new HashMap<>();
+		for (Identifier dimension : other.mappedDimensions()) {
+			DimensionAtlas atlas = other.getDimension(dimension);
+			if (atlas.size() > 0) maps.put(dimension, atlas);
+		}
+		return MapShare.merge(this, new MapShare.Shared(maps, other.markersSnapshot()));
+	}
+
+	/** Puts back trails taken earlier with {@link Trails#copy} (Clear Trails' undo). */
+	public void restoreTrails(Trails saved) {
+		trails = saved;
+		trails.markDirty();
 	}
 
 	/** The folder name identifying this world (changes when the client moves to another world). */
@@ -281,8 +307,9 @@ public final class AtlasStorage {
 					}
 					Marker.Task task = o.has("task") ? Marker.Task.byId(o.get("task").getAsString()) : Marker.Task.NONE;
 					String note = o.has("note") ? o.get("note").getAsString() : "";
+					int y = o.has("y") ? o.get("y").getAsInt() : Marker.NO_Y;
 					list.add(new Marker(o.get("x").getAsInt(), o.get("z").getAsInt(), icon, label,
-						o.has("colored") && o.get("colored").getAsBoolean(), death, task, id, note));
+						o.has("colored") && o.get("colored").getAsBoolean(), death, task, id, note, y));
 				}
 			}
 		} catch (Exception e) {
@@ -418,6 +445,7 @@ public final class AtlasStorage {
 				JsonObject o = new JsonObject();
 				o.addProperty("x", m.x());
 				o.addProperty("z", m.z());
+				if (m.hasY()) o.addProperty("y", m.y());
 				o.addProperty("icon", m.icon().toString());
 				o.addProperty("label", m.label());
 				if (m.colored()) o.addProperty("colored", true);

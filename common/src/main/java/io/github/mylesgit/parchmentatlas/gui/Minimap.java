@@ -58,7 +58,7 @@ public final class Minimap {
 		Screen screen = minecraft.gui.screen();
 		if (player == null || minecraft.level == null || (screen != null && !(screen instanceof ChatScreen))
 			|| minecraft.gameRenderer.gameRenderState().guiRenderState.isHudHidden
-			|| minecraft.gui.hud.getDebugOverlay().showDebugScreen()) return;
+			|| minecraft.debugEntries.isOverlayVisible()) return;
 		AtlasStorage storage = ParchmentAtlas.storage();
 		DimensionAtlas atlas = ParchmentAtlas.currentDimension();
 		if (storage == null || atlas == null) return;
@@ -69,7 +69,10 @@ public final class Minimap {
 		boolean top = config.minimapCorner == AtlasConfig.MinimapCorner.TOP_LEFT || config.minimapCorner == AtlasConfig.MinimapCorner.TOP_RIGHT;
 		int labelH = config.minimapCoordinates ? PLATE_BELOW : 0;
 		int x0 = left ? EDGE + RIM : screenW - EDGE - RIM - size;
-		int y0 = top ? EDGE + RIM : screenH - EDGE - RIM - size - labelH;
+		// Debug entries set to "always on" (F3 + F5) show at the top of the screen without F3: the minimap moves
+		// below them rather than hiding or sitting under their text. Most entries are one line each.
+		int debugLines = top ? Math.min(10, minecraft.debugEntries.getCurrentlyEnabled().size()) : 0;
+		int y0 = top ? EDGE + RIM + (debugLines > 0 ? debugLines * 9 + 4 : 0) : screenH - EDGE - RIM - size - labelH;
 		boolean round = config.minimapShape == AtlasConfig.MinimapShape.CIRCLE;
 
 		float partial = delta.getGameTimeDeltaPartialTick(false);

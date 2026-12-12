@@ -54,6 +54,20 @@ class MarkerShareTest {
 	}
 
 	@Test
+	void heightsRoundTripAndOldMarkersHaveNone() {
+		Marker cave = new Marker(10, 20, HOUSE, "Cave", false).withY(-40);
+		Marker old = new Marker(1, 2, HOUSE, "Old", false);
+		JsonObject json = MarkerShare.toJson(Map.of(OVERWORLD, List.of(cave, old)));
+		List<Marker> read = MarkerShare.fromJson(JsonParser.parseString(json.toString()).getAsJsonObject()).get(OVERWORLD);
+		assertEquals(List.of(cave, old), read);
+		assertEquals(-40, read.getFirst().y());
+		assertTrue(!read.get(1).hasY(), "markers from before heights were kept have none");
+		// Moving a marker drops its height (the ground there is looked up again); editing it in place keeps it.
+		assertTrue(!cave.edited(11, 20, HOUSE, "Cave", false, Marker.Task.NONE).hasY());
+		assertEquals(-40, cave.edited(10, 20, HOUSE, "Cave!", false, Marker.Task.NONE).y());
+	}
+
+	@Test
 	void bareFilesAndBadEntriesAreRead() {
 		String bare = "{\"minecraft:overworld\": [{\"x\": 1, \"z\": 2, \"icon\": \"parchment_atlas:custom/house\"}, {\"x\": \"oops\"}, 7]}";
 		List<Marker> read = MarkerShare.fromJson(JsonParser.parseString(bare).getAsJsonObject()).get(OVERWORLD);

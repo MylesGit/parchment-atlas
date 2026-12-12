@@ -61,6 +61,14 @@ public class MarkerEditScreen extends Screen {
 	private @Nullable StyleButton defaultStyle, coloredStyle;
 	private @Nullable InkButton todoBox;
 	private @Nullable Layout layout;
+	/** The player's height for "mark where I'm standing" ({@link Marker#NO_Y} otherwise): the marker keeps it. */
+	private int standingY = Marker.NO_Y;
+
+	/** For "mark where I'm standing": the new marker gets the height you're at, not the ground above a cave. */
+	public MarkerEditScreen standingAt(int y) {
+		this.standingY = y;
+		return this;
+	}
 
 	public MarkerEditScreen(AtlasScreen parent, Identifier dimension, int x, int z, @Nullable Marker existing) {
 		super(Component.translatable(existing == null ? "gui.parchment_atlas.marker.title" : "gui.parchment_atlas.marker.edit_title"));
@@ -294,9 +302,11 @@ public class MarkerEditScreen extends Screen {
 			Marker saved;
 			if (existing != null) {
 				saved = existing.edited(x, z, icon, label.strip(), style, task).withNote(note.strip());
+				if (!saved.hasY()) saved = saved.withY(MarkerHeight.ground(dimension, x, z));
 				storage.history().edit(storage, dimension, existing, saved);
 			} else {
-				saved = new Marker(x, z, icon, label.strip(), style).withTask(task).withNote(note.strip());
+				saved = new Marker(x, z, icon, label.strip(), style).withTask(task).withNote(note.strip())
+					.withY(standingY != Marker.NO_Y ? standingY : MarkerHeight.ground(dimension, x, z));
 				storage.history().add(storage, dimension, saved);
 			}
 			AtlasSounds.mark();

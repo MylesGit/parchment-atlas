@@ -74,6 +74,8 @@ public class ConfigScreen extends Screen {
 	private boolean resetArmed;
 	/** Clear Trails asks for a second click too. */
 	private boolean clearTrailsArmed;
+	/** The trails Clear Trails just erased, so the same button can put them back. */
+	private io.github.mylesgit.parchmentatlas.data.@Nullable Trails clearedTrails;
 	/** Where Export Markers wrote its file: clicking it again opens the folder. */
 	private java.nio.file.@Nullable Path exportedFolder;
 	private java.nio.file.@Nullable Path sharedMapFolder;
@@ -202,6 +204,7 @@ public class ConfigScreen extends Screen {
 			for (Setting s : settings) if (s.tab() == tab) n++;
 			if (tab == Tab.TRAILS || tab == Tab.MARKERS || tab == Tab.GENERAL) n++; // Clear Trails, Export Markers, Run Setup Again
 			if (tab == Tab.MARKERS) n++; // Share Map
+			if (tab == Tab.GENERAL) n++; // World Atlases
 			max = Math.max(max, n);
 		}
 		return max;
@@ -257,7 +260,10 @@ public class ConfigScreen extends Screen {
 			addExportMarkers(x0, y);
 			addShareMap(x0, y + ROW_H);
 		}
-		if (currentTab == Tab.GENERAL) addRunSetup(x0, y);
+		if (currentTab == Tab.GENERAL) {
+			addRunSetup(x0, y);
+			addWorldAtlases(x0, y + ROW_H);
+		}
 
 		int bottomY = panelY + panelH - BookRenderer.PAGE_INSET_BOTTOM - 20;
 		int half = (PAGE_W - TAB_GAP) / 2;
@@ -280,27 +286,45 @@ public class ConfigScreen extends Screen {
 	}
 
 	/**
-	 * Clear Trails: erases the trails of the world you're in, after a second click (like Reset). Grayed out with no
-	 * world open, e.g. from the mod list on the title screen.
+	 * Clear Trails: erases the trails of the world you're in, after a second click (like Reset). Then the button
+	 * offers to put them back until the settings close. Grayed out with no world open, e.g. from the mod list on the
+	 * title screen.
 	 */
 	private void addClearTrails(int x, int y) {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		boolean inWorld = storage != null && minecraft.level != null;
 		InkButton clear = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.clear_trails"), b -> {
+			AtlasStorage s = ParchmentAtlas.storage();
+			if (s == null) return;
+			if (clearedTrails != null) {
+				s.restoreTrails(clearedTrails);
+				clearedTrails = null;
+				b.setMessage(Component.translatable("gui.parchment_atlas.settings.clear_trails_restored"));
+				b.active = false;
+				return;
+			}
 			if (!clearTrailsArmed) {
 				clearTrailsArmed = true;
 				b.setMessage(Component.translatable("gui.parchment_atlas.settings.clear_trails_confirm"));
 				return;
 			}
-			AtlasStorage s = ParchmentAtlas.storage();
-			if (s != null) s.trails().clear();
-			b.setMessage(Component.translatable("gui.parchment_atlas.settings.clear_trails_done"));
-			b.active = false;
+			clearedTrails = s.trails().copy();
+			s.trails().clear();
+			b.setMessage(Component.translatable("gui.parchment_atlas.settings.clear_trails_undo"));
+			tips.put(b, Component.translatable("gui.parchment_atlas.settings.clear_trails_undo.tooltip"));
 		}, false);
 		clear.active = inWorld;
 		tips.put(clear, (Component.translatable(inWorld
 			? "gui.parchment_atlas.settings.clear_trails.tooltip" : "gui.parchment_atlas.settings.clear_trails.no_world")));
 		addRenderableWidget(clear);
+	}
+
+	/** World Atlases: every atlas saved on this computer, to switch, merge or rename. */
+	private void addWorldAtlases(int x, int y) {
+		InkButton atlases = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.world_atlases"),
+			b -> minecraft.gui.setScreen(new WorldAtlasesScreen(this)), false);
+		tips.put(atlases, Component.translatable("gui.parchment_atlas.settings.world_atlases.tooltip"));
+		addRenderableWidget(atlases);
 	}
 
 	/**
@@ -403,6 +427,21 @@ public class ConfigScreen extends Screen {
 		}
 	}
 
+	/** The last thing done was a key press, not a mouse move: the focused button shows its tooltip. */
+	private boolean keyboardFocus;
+
+	@Override
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		keyboardFocus = true;
+		return super.keyPressed(event);
+	}
+
+	@Override
+	public void mouseMoved(double mouseX, double mouseY) {
+		keyboardFocus = false;
+		super.mouseMoved(mouseX, mouseY);
+	}
+
 	/** Right-click, or Shift-click, on a setting steps it back. */
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
@@ -473,10 +512,13 @@ public class ConfigScreen extends Screen {
 		}
 		// The hovered button's tooltip, wrapped like Minecraft's. Bounds are checked by hand so a grayed-out setting
 		// still says why it doesn't apply.
+		// With the keyboard (Tab, arrows) or a controller, the focused button's tooltip shows below it instead.
 		for (java.util.Map.Entry<Button, Component> tip : tips.entrySet()) {
 			Button b = tip.getKey();
-			if (b.visible && mouseX >= b.getX() && mouseX < b.getX() + b.getWidth() && mouseY >= b.getY() && mouseY < b.getY() + b.getHeight()) {
-				ParchmentTooltip.draw(g, font, font.split(tip.getValue(), 170), mouseX, mouseY, width, height);
+			boolean over = b.visible && mouseX >= b.getX() && mouseX < b.getX() + b.getWidth() && mouseY >= b.getY() && mouseY < b.getY() + b.getHeight();
+			if (over || keyboardFocus && b.visible && b.isFocused()) {
+				int tx = over ? mouseX : b.getX() + b.getWidth() / 2, ty = over ? mouseY : b.getY() + b.getHeight();
+				ParchmentTooltip.draw(g, font, font.split(tip.getValue(), 170), tx, ty, width, height);
 				break;
 			}
 		}

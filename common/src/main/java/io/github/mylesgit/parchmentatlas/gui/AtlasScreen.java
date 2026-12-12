@@ -5,6 +5,7 @@ import io.github.mylesgit.parchmentatlas.data.MarkerHistory;
 import io.github.mylesgit.parchmentatlas.data.MapShare;
 import io.github.mylesgit.parchmentatlas.data.MarkerShare;
 import io.github.mylesgit.parchmentatlas.data.Trails;
+import io.github.mylesgit.parchmentatlas.data.WorldAtlases;
 import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.Set;
@@ -206,6 +207,16 @@ public class AtlasScreen extends Screen {
 	private int helpLinkX0, helpLinkX1, helpLinkY;
 	private long undoNoticeUntil;
 	private @Nullable Component undoMessage;
+	/**
+	 * "This looks like a world you've mapped before": an atlas offered for this world while its own is new (see
+	 * {@link ParchmentAtlas#suggestion}), asked in a panel where the notice strip goes until the player answers.
+	 */
+	private WorldAtlases.@Nullable Entry match;
+	private @Nullable InkButton matchUse, matchFresh, matchAll;
+	/** The question's panel in screen space ({x, y, w, h}; 0 width when hidden). */
+	private int[] matchBox = new int[4];
+	/** The last thing done was a key press (not a mouse move): show the focused button's tooltip. */
+	private boolean keyboardFocus;
 
 	public AtlasScreen() {
 		super(Component.translatable("gui.parchment_atlas.title"));
@@ -262,6 +273,7 @@ public class AtlasScreen extends Screen {
 		searchBox.setResponder(text -> listScroll = 0);
 		searchBox.visible = listOpen;
 		addRenderableWidget(searchBox);
+		addMatchButtons();
 
 		// Died since the atlas was last open: say where the skull went, and take you there on a click.
 		ParchmentAtlas.DeathNotice death = ParchmentAtlas.takeDeathNotice();
@@ -326,7 +338,116 @@ public class AtlasScreen extends Screen {
 	private void notice(Component message, @Nullable Runnable onClick, long millis) {
 		undoMessage = message;
 		noticeClick = onClick;
-		undoNoticeUntil = System.currentTimeMillis() + millis;
+		// Options > Accessibility > Notification Time stretches or shortens every notice.
+		undoNoticeUntil = System.currentTimeMillis() + Math.round(millis * VanillaOptions.notificationTime());
+	}
+
+	// ---- "Use that atlas?" ---------------------------------------------------------------------------------------
+
+	private void addMatchButtons() {
+		match = ParchmentAtlas.suggestion();
+		matchUse = matchFresh = matchAll = null;
+		matchBox = new int[4];
+		if (match == null) return;
+		matchUse = addRenderableWidget(new InkButton(0, 0, 10, 18, Component.translatable("gui.parchment_atlas.match.use"), b -> useMatch(), false));
+		matchFresh = addRenderableWidget(new InkButton(0, 0, 10, 18, Component.translatable("gui.parchment_atlas.match.fresh"), b -> declineMatch(), false));
+		matchAll = addRenderableWidget(new InkButton(0, 0, 10, 18, Component.translatable("gui.parchment_atlas.match.all"),
+			b -> minecraft.gui.setScreen(new WorldAtlasesScreen(this)), false));
+		for (InkButton b : matchButtons()) b.visible = false;
+	}
+
+	private List<InkButton> matchButtons() {
+		List<InkButton> list = new ArrayList<>(3);
+		if (matchUse != null) list.add(matchUse);
+		if (matchFresh != null) list.add(matchFresh);
+		if (matchAll != null) list.add(matchAll);
+		return list;
+	}
+
+	/** Whether the question is up: there's an atlas to offer and nothing else (setup, shortcuts, a menu) is in front. */
+	private boolean matchShown() {
+		return match != null && matchUse != null && setup == null && !helpOpen && rowMenu == null;
+	}
+
+	private void useMatch() {
+		WorldAtlases.Entry entry = match;
+		if (entry == null) return;
+		closeMatch();
+		if (ParchmentAtlas.useAtlas(entry.folder())) {
+			AtlasSounds.turnPage();
+			notice(Component.translatable("gui.parchment_atlas.match.used", entry.displayName()), () -> {
+				if (ParchmentAtlas.undoUseAtlas()) {
+					AtlasSounds.turnBack();
+					notice(Component.translatable("gui.parchment_atlas.match.undone"), false, 4000);
+				}
+			}, UNDO_NOTICE_MILLIS);
+		}
+	}
+
+	private void declineMatch() {
+		ParchmentAtlas.declineSuggestion();
+		closeMatch();
+	}
+
+	private void closeMatch() {
+		match = null;
+		for (InkButton b : matchButtons()) removeWidget(b);
+		matchUse = matchFresh = matchAll = null;
+		matchBox = new int[4];
+		setFocused(null);
+	}
+
+	/**
+	 * The question's panel: parchment at the bottom middle of the visible map, two lines of text over three buttons.
+	 * Drawn in screen space (not scaled with the book) so its text matches the buttons'.
+	 */
+	private void drawMatch(GuiGraphicsExtractor g) {
+		List<InkButton> buttons = matchButtons();
+		boolean shown = matchShown();
+		for (InkButton b : buttons) b.visible = shown;
+		matchBox = new int[4];
+		if (!shown || match == null) return;
+		Component question = Component.translatable("gui.parchment_atlas.match.question");
+		Component which = Component.translatable("gui.parchment_atlas.match.atlas", match.displayName(), match.place(), match.markers());
+		int buttonW = 0;
+		for (InkButton b : buttons) buttonW = Math.max(buttonW, font.width(b.getMessage()) + 14);
+		int gap = 6;
+		int innerW = Math.max(Math.max(font.width(question), font.width(which)), buttons.size() * buttonW + (buttons.size() - 1) * gap);
+		int w = innerW + 16, h = 52;
+		int cx = (toScreenX(visibleMapLeft()) + toScreenX(MAP_X + mapW)) / 2;
+		int x = cx - w / 2;
+		int y = toScreenY(MAP_Y + mapH) - 8 - h;
+		g.fill(x + 1, y + 1, x + w + 2, y + h + 2, 0x40000000);
+		g.fill(x - 1, y - 1, x + w + 1, y + h + 1, Theme.panelBorder());
+		g.fill(x, y, x + w, y + h, Theme.panel());
+		g.text(font, question, x + (w - font.width(question)) / 2, y + 6, Theme.inkSoft(), false);
+		g.text(font, which, x + (w - font.width(which)) / 2, y + 17, Theme.ink(), false);
+		int rowW = buttons.size() * buttonW + (buttons.size() - 1) * gap;
+		int bx = x + (w - rowW) / 2;
+		for (InkButton b : buttons) {
+			b.setX(bx);
+			b.setY(y + h - 6 - 18);
+			b.setWidth(buttonW);
+			bx += buttonW + gap;
+		}
+		matchBox = new int[]{x, y, w, h};
+	}
+
+	private boolean inMatch(double sx, double sy) {
+		return matchBox[2] > 0 && sx >= matchBox[0] && sx < matchBox[0] + matchBox[2] && sy >= matchBox[1] && sy < matchBox[1] + matchBox[3];
+	}
+
+	/** The tooltip of the question's button under the mouse, or focused from the keyboard. */
+	private @Nullable Component matchTooltip(int mouseX, int mouseY) {
+		if (!matchShown() || match == null) return null;
+		for (InkButton b : matchButtons()) {
+			boolean over = mouseX >= b.getX() && mouseX < b.getX() + b.getWidth() && mouseY >= b.getY() && mouseY < b.getY() + b.getHeight();
+			if (!over && !(b.isFocused() && keyboardFocus)) continue;
+			if (b == matchUse) return Component.translatable("gui.parchment_atlas.match.use.tooltip", match.markers());
+			if (b == matchFresh) return Component.translatable("gui.parchment_atlas.match.fresh.tooltip");
+			return Component.translatable("gui.parchment_atlas.match.all.tooltip");
+		}
+		return null;
 	}
 
 	/** Opens the marker editor at your own position (switching to your dimension's map first if needed). */
@@ -335,7 +456,8 @@ public class AtlasScreen extends Screen {
 		LocalPlayer player = minecraft.player;
 		if (own == null || player == null) return;
 		if (!viewingOwnDimension()) switchTo(own);
-		minecraft.gui.setScreen(new MarkerEditScreen(this, own, Mth.floor(player.getX()), Mth.floor(player.getZ()), null));
+		minecraft.gui.setScreen(new MarkerEditScreen(this, own, Mth.floor(player.getX()), Mth.floor(player.getZ()), null)
+			.standingAt(Mth.floor(player.getY())));
 	}
 
 	/** Copies "x z" to the clipboard, for pasting into chat. */
@@ -611,7 +733,34 @@ public class AtlasScreen extends Screen {
 			{"undo", "undo"}},
 		{{"list"}, {"l", "list"}, {"ctrl_f", "search"}, {"type_coords", "go_to"}, {"paste_shared", "add_shared"}, {"list_keys", "list_keys"},
 			{"shift_enter", "row_menu"}, {"tab", "list_tabs"}},
+		// Keys set in Options > Controls: "@" means the key is read from the player's own binding.
+		{{"game"}, {"@open", "open_atlas"}, {"@minimap", "minimap"}, {"@minimap_zoom", "minimap_zoom"}},
 	};
+
+	/** A shortcut's keys: from the lang file, or for "@" entries the player's current binding in Controls. */
+	private static Component helpKey(String id) {
+		if (!id.startsWith("@")) return Component.translatable("gui.parchment_atlas.help.key." + id);
+		return switch (id) {
+			case "@open" -> boundKeyName(ParchmentAtlas.openKey);
+			case "@minimap" -> boundKeyName(ParchmentAtlas.minimapKey);
+			default -> {
+				boolean in = isBound(ParchmentAtlas.minimapZoomInKey), out = isBound(ParchmentAtlas.minimapZoomOutKey);
+				if (!in && !out) yield Component.translatable("gui.parchment_atlas.help.key.unbound");
+				yield Component.translatable("gui.parchment_atlas.help.key.pair", boundKeyName(ParchmentAtlas.minimapZoomInKey),
+					boundKeyName(ParchmentAtlas.minimapZoomOutKey));
+			}
+		};
+	}
+
+	private static boolean isBound(net.minecraft.client.KeyMapping mapping) {
+		return !Platform.get().boundKey(mapping).equals(InputConstants.UNKNOWN);
+	}
+
+	/** The key a key mapping is bound to, as Controls names it, or "Not set (Options > Controls)". */
+	static Component boundKeyName(net.minecraft.client.KeyMapping mapping) {
+		if (!isBound(mapping)) return Component.translatable("gui.parchment_atlas.help.key.unbound");
+		return Platform.get().boundKey(mapping).getDisplayName();
+	}
 
 	/** Lines a section takes in the shortcut list: its heading, its shortcuts, and a gap before the next one. */
 	private static int sectionLines(String[][] section) {
@@ -629,7 +778,7 @@ public class AtlasScreen extends Screen {
 		for (String[][] section : SHORTCUTS) {
 			total += sectionLines(section);
 			for (int i = 1; i < section.length; i++) {
-				keyW = Math.max(keyW, font.width(Component.translatable("gui.parchment_atlas.help.key." + section[i][0])));
+				keyW = Math.max(keyW, font.width(helpKey(section[i][0])));
 				actionW = Math.max(actionW, font.width(Component.translatable("gui.parchment_atlas.help.action." + section[i][1])));
 			}
 		}
@@ -683,7 +832,7 @@ public class AtlasScreen extends Screen {
 			row++;
 			for (int i = 1; i < section.length; i++, row++) {
 				int cy = pad + 14 + row * lineH;
-				g.text(font, Component.translatable("gui.parchment_atlas.help.key." + section[i][0]), cx, cy, Theme.ink(), false);
+				g.text(font, helpKey(section[i][0]), cx, cy, Theme.ink(), false);
 				g.text(font, Component.translatable("gui.parchment_atlas.help.action." + section[i][1]), cx + keyW + 8, cy, Theme.inkSoft(), false);
 			}
 		}
@@ -1211,6 +1360,7 @@ public class AtlasScreen extends Screen {
 		drawTabCaption(g);
 		if (helpOpen) drawHelp(g);
 
+		drawMatch(g);
 		super.extractRenderState(g, mouseX, mouseY, delta);
 		drawSetup(g, mouseX, mouseY);
 		if (listOpen && searchBox != null && searchBox.getValue().isEmpty() && !searchBox.isFocused()) {
@@ -1223,7 +1373,12 @@ public class AtlasScreen extends Screen {
 		}
 
 		List<Identifier> tabs = tabs();
-		if (hoveredZoom != 0) {
+		Component matchTip = matchTooltip(mouseX, mouseY);
+		if (matchTip != null) {
+			ParchmentTooltip.draw(g, font, font.split(matchTip, 200), mouseX, mouseY, width, height);
+		} else if (inMatch(mouseX, mouseY)) {
+			// Nothing under the question's panel gets a tooltip.
+		} else if (hoveredZoom != 0) {
 			ParchmentTooltip.draw(g, font, Component.translatable(hoveredZoom > 0 ? "gui.parchment_atlas.zoom_in" : "gui.parchment_atlas.zoom_out"), mouseX, mouseY, width, height);
 		} else if (helpLinkHovered) {
 			ParchmentTooltip.draw(g, font, Component.translatable("gui.parchment_atlas.help.link_tooltip"), mouseX, mouseY, width, height);
@@ -1250,6 +1405,11 @@ public class AtlasScreen extends Screen {
 	}
 
 	private List<FormattedCharSequence> markerTooltip(Marker marker) {
+		return markerTooltip(marker, viewedDimension());
+	}
+
+	/** A marker's tooltip; {@code dimension} is the one it's in (for "40 blocks below you"). */
+	private List<FormattedCharSequence> markerTooltip(Marker marker, @Nullable Identifier dimension) {
 		MarkerTexture icon = MarkerTextures.get(marker.icon());
 		List<FormattedCharSequence> lines = new ArrayList<>();
 		Component label = marker.labelComponent();
@@ -1262,6 +1422,8 @@ public class AtlasScreen extends Screen {
 			long away = Math.round(Math.hypot(marker.x() + 0.5 - player.getX(), marker.z() + 0.5 - player.getZ()));
 			lines.add(Component.translatable("gui.parchment_atlas.marker.away", formatBlocks(away)).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		}
+		Component height = MarkerHeight.relative(marker, dimension);
+		if (height != null) lines.add(height.copy().withColor(Theme.tooltipSoft()).getVisualOrderText());
 		if (marker.isTodo()) {
 			lines.add(Component.translatable(marker.task() == Marker.Task.OPEN ? "gui.parchment_atlas.marker.task_open_hint" : "gui.parchment_atlas.marker.task_done_hint")
 				.withColor(Theme.tooltipSoft()).getVisualOrderText());
@@ -1332,7 +1494,7 @@ public class AtlasScreen extends Screen {
 		Component message = noticeMessage(storage);
 		noticeShown = message;
 		noticeBox = new int[4];
-		if (message == null) return;
+		if (message == null || matchShown()) return; // the "Use that atlas?" panel stands where the strip goes
 		int left = visibleMapLeft() + 6, right = MAP_X + mapW - 6;
 		List<FormattedCharSequence> lines = font.split(message, Math.max(40, right - left - 16));
 		int textW = 0;
@@ -1601,7 +1763,7 @@ public class AtlasScreen extends Screen {
 
 	/** A list row's marker: its full name and place, which dimension if not this one, and what clicking does. */
 	private List<FormattedCharSequence> rowTooltip(Marker marker, @Nullable Identifier dimension) {
-		List<FormattedCharSequence> lines = new ArrayList<>(markerTooltip(marker));
+		List<FormattedCharSequence> lines = new ArrayList<>(markerTooltip(marker, dimension != null ? dimension : viewedDimension()));
 		if (dimension != null && !dimension.equals(viewedDimension())) {
 			lines.add(1, Component.translatable("gui.parchment_atlas.list.in_dimension", dimensionName(dimension)).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		}
@@ -2483,7 +2645,7 @@ public class AtlasScreen extends Screen {
 				g.fill(x + 6, ry + 5, x + 18, ry + 15, Theme.inkSoft());
 				g.fill(x + 7, ry + 6, x + 17, ry + 14, color == 0 ? BookRenderer.plainPaper() : ARGB.opaque(color));
 				String distance = blocksText(Math.round(b.distance()));
-				drawRowText(g, biomeName(b.biome()).getString(), distance, -1, x, ry, w, hovered, false);
+				drawRowText(g, biomeName(b.biome()).getString(), distance, -1, x, ry, w, hovered || listScroll + r == listSelected, false);
 				continue;
 			}
 			Marker m = listEntries.get(listScroll + r);
@@ -2497,12 +2659,13 @@ public class AtlasScreen extends Screen {
 			if (m.isTodo()) drawTaskBadge(g, x + 15, ry + 2, m.task());
 			Identifier rowDim = listScroll + r < listEntryDims.size() ? listEntryDims.get(listScroll + r) : viewedDimension();
 			boolean here = rowDim == null || rowDim.equals(viewedDimension());
+			// An arrow after the distance when the marker is well above or below you.
 			String distance = here
-				? blocksText(Math.round(Math.hypot(m.x() - origin[0], m.z() - origin[1])))
+				? blocksText(Math.round(Math.hypot(m.x() - origin[0], m.z() - origin[1]))) + MarkerHeight.arrow(m, viewedDimension())
 				: dimensionName(rowDim).getString();
 			// An arrow shows which way it lies on the map (north is up), from you or from the map's middle.
 			int direction = here ? MapText.direction(m.x() - origin[0], m.z() - origin[1]) : -1;
-			drawRowText(g, displayName(m), m.note(), distance, direction, x, ry, w, m == hoveredRow, m.task() == Marker.Task.DONE);
+			drawRowText(g, displayName(m), m.note(), distance, direction, x, ry, w, m == hoveredRow || listScroll + r == listSelected, m.task() == Marker.Task.DONE);
 		}
 		// Scrollbar: drag the thumb, or click the track to jump there.
 		if (listSize() > rows) {
@@ -2632,6 +2795,12 @@ public class AtlasScreen extends Screen {
 		// The search box handles its own clicks.
 		if (listOpen && searchBox != null && searchBox.isMouseOver(event.x(), event.y())) {
 			return super.mouseClicked(event, doubleClick);
+		}
+		// The "Use that atlas?" panel: its buttons take the click; the rest of it covers the map.
+		if (matchShown() && inMatch(event.x(), event.y())) {
+			keyboardFocus = false;
+			super.mouseClicked(event, doubleClick);
+			return true;
 		}
 		setFocused(null);
 
@@ -2862,12 +3031,12 @@ public class AtlasScreen extends Screen {
 					exportFolder = null;
 					exportMessage = Component.translatable("gui.parchment_atlas.export.failed", String.valueOf(result.error()));
 				}
-				exportMessageUntil = System.currentTimeMillis() + EXPORT_MESSAGE_MILLIS;
+				exportMessageUntil = System.currentTimeMillis() + Math.round((EXPORT_MESSAGE_MILLIS) * VanillaOptions.notificationTime());
 			});
 		if (!started) {
 			exportFolder = null;
 			exportMessage = Component.translatable("gui.parchment_atlas.export.nothing");
-			exportMessageUntil = System.currentTimeMillis() + EXPORT_MESSAGE_MILLIS;
+			exportMessageUntil = System.currentTimeMillis() + Math.round((EXPORT_MESSAGE_MILLIS) * VanillaOptions.notificationTime());
 		}
 	}
 
@@ -2898,8 +3067,8 @@ public class AtlasScreen extends Screen {
 			if (!movingMarker) {
 				minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, pressed.x(), pressed.z(), pressed));
 			} else if (moveX != pressed.x() || moveZ != pressed.z()) {
-				storage.history().edit(storage, dimension, pressed,
-					pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.colored(), pressed.task()));
+				Marker moved = pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.colored(), pressed.task());
+				storage.history().edit(storage, dimension, pressed, moved.withY(MarkerHeight.ground(dimension, moveX, moveZ)));
 				notice(Component.translatable("gui.parchment_atlas.moved", displayName(pressed)), false, 4000);
 			}
 			movingMarker = false;
@@ -2994,6 +3163,24 @@ public class AtlasScreen extends Screen {
 			} else if (event.isEscape()) rowMenu = null;
 			else return true; // other keys wait until the menu is closed
 			return true;
+		}
+		// The "Use that atlas?" panel from the keyboard: Tab steps through its buttons, Enter or Space presses one.
+		if (matchShown()) {
+			List<InkButton> buttons = matchButtons();
+			int at = buttons.indexOf(getFocused());
+			if (key == InputConstants.KEY_TAB) {
+				int next = at < 0 ? 0 : (at + (event.hasShiftDown() ? buttons.size() - 1 : 1)) % buttons.size();
+				setFocused(buttons.get(next));
+				keyboardFocus = true;
+				return true;
+			}
+			if (at >= 0 && (enter || key == InputConstants.KEY_SPACE)) {
+				InkButton b = buttons.get(at);
+				if (b == matchUse) useMatch();
+				else if (b == matchFresh) declineMatch();
+				else minecraft.gui.setScreen(new WorldAtlasesScreen(this));
+				return true;
+			}
 		}
 		if (searchBox != null && searchBox.isFocused()) {
 			// Enter on typed coordinates ("120 -45") jumps there; Shift+Enter on a shared marker adds it.
@@ -3162,6 +3349,7 @@ public class AtlasScreen extends Screen {
 	@Override
 	public void mouseMoved(double mouseX, double mouseY) {
 		keyboardAim = false;
+		keyboardFocus = false;
 		super.mouseMoved(mouseX, mouseY);
 	}
 

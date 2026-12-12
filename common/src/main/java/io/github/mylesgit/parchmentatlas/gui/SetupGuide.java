@@ -29,7 +29,7 @@ final class SetupGuide {
 	private static final int THUMB_TEX_W = 192, THUMB_TEX_H = 66, THUMB_SCALE = 3, THUMB_W = 48, THUMB_H = 22;
 	private static final int CARD_W = 246;
 	private static final int ROW_H = 26, ROW_GAP = 4, TOGGLE_H = 24, BLEND_H = 20, FOOTER_H = 17;
-	private static final String[] TIPS = {"markers", "left", "right", "keys"};
+	private static final String[] TIPS = {"open", "markers", "left", "right", "keys"};
 	private static final String K = "gui.parchment_atlas.setup.";
 
 	private final Font font;
@@ -274,7 +274,9 @@ final class SetupGuide {
 			if (choice.chosen()) g.fill(x + 8, y + 10, x + 13, y + 15, ink);
 			int textRoom = w - 21 - (thumbs ? THUMB_W + 8 : 4);
 			g.text(font, Component.translatable(K + choice.key()), x + 21, y + 4, ink, false);
-			g.text(font, Component.literal(fit(Component.translatable(K + choice.key() + ".desc").getString(), textRoom)), x + 21, y + 14, soft, false);
+			// Full ink on a lit row: the softer ink is too faint on its darker shading.
+			g.text(font, Component.literal(fit(Component.translatable(K + choice.key() + ".desc").getString(), textRoom)), x + 21, y + 14,
+				lit || hovered ? ink : soft, false);
 			if (thumbs) {
 				int tx = x + w - 3 - THUMB_W, ty = y + 2;
 				if (choice.thumb() != null) {
@@ -343,9 +345,18 @@ final class SetupGuide {
 		return list.size() * TOGGLE_H - 4;
 	}
 
+	/** A tip's text; the keys tip names the player's own bindings from Options > Controls. */
+	private static Component tipText(String tip) {
+		if (tip.equals("open")) {
+			return Component.translatable(K + "tips.open", AtlasScreen.boundKeyName(io.github.mylesgit.parchmentatlas.ParchmentAtlas.openKey),
+				AtlasScreen.boundKeyName(io.github.mylesgit.parchmentatlas.ParchmentAtlas.minimapKey));
+		}
+		return Component.translatable(K + "tips." + tip);
+	}
+
 	private int tipsHeight(int w) {
 		int h = 0;
-		for (String tip : TIPS) h += font.split(Component.translatable(K + "tips." + tip), w - 10).size() * 10 + 4;
+		for (String tip : TIPS) h += font.split(tipText(tip), w - 10).size() * 10 + 4;
 		return h - 4;
 	}
 
@@ -354,7 +365,7 @@ final class SetupGuide {
 		int y0 = y;
 		for (String tip : TIPS) {
 			g.fill(x + 1, y + 3, x + 4, y + 6, ink);
-			for (FormattedCharSequence line : font.split(Component.translatable(K + "tips." + tip), w - 10)) {
+			for (FormattedCharSequence line : font.split(tipText(tip), w - 10)) {
 				g.text(font, line, x + 10, y, ink, false);
 				y += 10;
 			}

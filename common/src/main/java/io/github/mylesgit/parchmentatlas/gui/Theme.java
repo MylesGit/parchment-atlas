@@ -53,9 +53,13 @@ public final class Theme {
 		return dark() ? 0xFFE8DAC0 : 0xFF3B2412;
 	}
 
-	/** Secondary text (distances, coordinates, hints) on pages and panels. */
+	/**
+	 * Secondary text (distances, coordinates, hints) on pages and panels. Full ink when the game's High Contrast
+	 * setting is on.
+	 */
 	public static int inkSoft() {
-		return dark() ? 0xFFCBBBA0 : 0xFF5E4127;
+		if (VanillaOptions.highContrast()) return ink();
+		return dark() ? 0xFFCBBBA0 : 0xFF553A22;
 	}
 
 	/** The marker list panel. */
@@ -63,8 +67,10 @@ public final class Theme {
 		return dark() ? 0xF2282320 : 0xF2E7CC99;
 	}
 
+	/** Outlines of panels and buttons: at least 3:1 against the paper, and full ink with High Contrast on. */
 	public static int panelBorder() {
-		return dark() ? 0xFF6B5A44 : 0xFF7A5A3A;
+		if (VanillaOptions.highContrast()) return ink();
+		return dark() ? 0xFF85715A : 0xFF7A5A3A;
 	}
 
 	/** Behind small labels drawn over the map (scale bar, ruler distance). */

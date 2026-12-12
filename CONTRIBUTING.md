@@ -59,6 +59,7 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `SurfaceColorsTest` | measured biome colors: when they're trusted, repaints, saving |
 | `DimensionAtlasTest` | the map file format |
 | `WorldIdentityTest` | per-world folder names |
+| `WorldMatcherTest`, `WorldAtlasesTest` | finding a world's atlas again under a new address, port, seed or save folder; World Atlases' list, Use and Merge bookkeeping |
 | `SheetMasksTest` | reading outlines from tile art (shores, ponds, beaches) |
 | `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
 | `ThemeTest` | the binder shading laid over the colored map |
@@ -72,7 +73,7 @@ the art are tested too. Rendering, screens and chunk scanning need the game; che
 |---|---|
 | `ParchmentAtlas` | the shared core the loader entry points call: keybind, events (chunk loads, joining and leaving worlds, deaths), autosave |
 | `Platform` | what differs per loader (folders, bound keys); implemented in `fabric/` and `neoforge/` |
-| `data` | what gets saved: `AtlasStorage` (per world), `DimensionAtlas` (explored chunks), `Marker`, `SurfaceColors` (measured biome colors), `Trails` (where you've walked), `BiomeFinder` (explored biomes split into areas, for the list's Biomes tab), `MarkerHistory` (undo and redo of marker changes), `ChunkScanner` (biome and height of a chunk), `WorldIdentity` (which folder a world uses) |
+| `data` | what gets saved: `AtlasStorage` (per world), `DimensionAtlas` (explored chunks), `Marker`, `SurfaceColors` (measured biome colors), `Trails` (where you've walked), `BiomeFinder` (explored biomes split into areas, for the list's Biomes tab), `MarkerHistory` (undo and redo of marker changes), `ChunkScanner` (biome and height of a chunk), `WorldIdentity` (who the world is: address, seed, save folder), `WorldMatcher` and `WorldAtlases` (which atlas folder a world uses, and the World Atlases list), `WorldInfo` (each atlas folder's `world.json`) |
 | `tiles` | the Antique Atlas tiling: tile sheets and their rules, the biome → tiles mapping, autotiling, and `BiomeLookalike` for modded biomes |
 | `render` | the map image: `RegionPainter` paints 16×16-tile regions, `MapTileCache` paints them in the background and uploads them, `BiomeColors` and `SheetMasks` do the colored style, `BlockColorSampler` measures block colors, `MapExporter` writes PNGs |
 | `gui` | the atlas screen, marker editor, settings screen, book drawing, `Theme` (night theme, binder shading), `CoordinateQuery` (reading "x z" typed in search), `MarkerGroups` (which markers overlap on screen), and `PortalOverlay` (the 8:1 scale math for the portal planning overlay; the overlay keeps its own `MapTileCache` so toggling it never repaints the main map) |
@@ -90,9 +91,10 @@ Each world's folder in `.minecraft/parchment_atlas/` holds:
 | File | Format version |
 |---|---|
 | `map_<dimension>.dat` | `DimensionAtlas.FORMAT` |
-| `markers.json` | `AtlasStorage.MARKERS_FORMAT` (a marker's optional `"task"` is `"open"` or `"done"`; an optional `"note"` is a line of text) |
+| `markers.json` | `AtlasStorage.MARKERS_FORMAT` (a marker's optional `"task"` is `"open"` or `"done"`; an optional `"note"` is a line of text; an optional `"y"` is the height it marks) |
 | `colors_<dimension>.json` | `SurfaceColors.FORMAT` |
 | `trails.json` | `Trails.FORMAT` (rebuilt empty if unreadable: trails are a convenience) |
+| `world.json` | `WorldInfo.FORMAT`: the atlas's name and every address and seed it was used under, so a world is found again under a new address; `"mergedInto"` names the atlas a world was switched to. Ignored if unreadable: the folder name still works |
 | `dimensions.json` | `AtlasStorage.DIMENSIONS_FORMAT` (the dimensions that get a tab; map file names can't be read back into ids) |
 
 When you change a file's layout, bump its version and teach the loader to read the previous one, so players keep

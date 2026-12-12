@@ -5,7 +5,11 @@ import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.ChunkScanner;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.data.TileKey;
+import io.github.mylesgit.parchmentatlas.data.MapShare;
+import io.github.mylesgit.parchmentatlas.data.WorldAtlases;
 import io.github.mylesgit.parchmentatlas.data.WorldIdentity;
+import io.github.mylesgit.parchmentatlas.data.WorldMatcher;
+import com.google.gson.JsonObject;
 import io.github.mylesgit.parchmentatlas.gui.AtlasScreen;
 import io.github.mylesgit.parchmentatlas.gui.AtlasSounds;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
@@ -28,6 +32,8 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.file.Path;
+
 /**
  * The mod's shared core. Everything in this mod runs on the client: chunks are mapped as the client receives them,
  * and the map and markers are saved in the game folder, never sent to a server.
@@ -47,6 +53,23 @@ public class ParchmentAtlas {
 	private static @Nullable AtlasStorage storage;
 	/** The level object the current storage was chosen for; a different one means the world may have changed. */
 	private static @Nullable ClientLevel storageLevel;
+	/** Who the world the current storage was picked for is (address, seed, ...); null before joining. */
+	private static WorldMatcher.@Nullable Identity identity;
+	/**
+	 * An atlas that looks like this world's (same seed, or same address) while this world's own atlas is new: the
+	 * atlas asks "Use that atlas?" until the player answers. Null when there's nothing to ask.
+	 */
+	private static @Nullable String suggestion;
+	/** The last "Use that atlas", so its notice can take it back. */
+	private static @Nullable Adopted lastAdopted;
+
+	/** {@code fromStorage} is kept in memory, so undoing right away doesn't read files a background save is writing. */
+	private record Adopted(AtlasStorage fromStorage, String into, @Nullable JsonObject intoBefore) {
+		String from() {
+			return fromStorage.key();
+		}
+	}
+
 	/** Pre-rendered map for the dimension last viewed; kept between openings of the atlas. */
 	private static @Nullable MapTileCache mapCache;
 	/** A second cache for the portal overlay (the other dimension's map), so the main map's cache isn't thrown away. */
@@ -121,6 +144,9 @@ public class ParchmentAtlas {
 	public static void onJoin(Minecraft client) {
 		saveAndClose();
 		storageLevel = null;
+		identity = null;
+		suggestion = null;
+		lastAdopted = null;
 		BiomeTileProviders.clearFallbacks();
 		ensureStorage(client, client.level);
 	}
@@ -221,7 +247,7 @@ public class ParchmentAtlas {
 		if (setting == AtlasConfig.DeathMarkers.OFF) return;
 		if (setting == AtlasConfig.DeathMarkers.LATEST) storage.removeDeathMarkers();
 		// Blank label: it's shown as "Died here" in whatever language the game is in when you look at it.
-		Marker marker = new Marker(death.pos().getX(), death.pos().getZ(), id("custom/skull"), "", false, true);
+		Marker marker = new Marker(death.pos().getX(), death.pos().getZ(), id("custom/skull"), "", false, true).withY(death.pos().getY());
 		storage.addMarker(death.dimension().identifier(), marker);
 		pendingDeath = new DeathNotice(death.dimension().identifier(), marker);
 	}
@@ -229,18 +255,98 @@ public class ParchmentAtlas {
 	/**
 	 * Makes sure the open atlas belongs to the world {@code level} is in. Cheap when nothing changed: the world is
 	 * only re-identified when the client's level object changes (joining, changing dimension, or a server network
-	 * sending you to another world).
+	 * sending you to another world), and the atlas folders are only looked through when the world is a different one.
 	 */
 	private static void ensureStorage(Minecraft client, @Nullable ClientLevel level) {
 		if (level == null || (level == storageLevel && storage != null)) return;
 		storageLevel = level;
-		String key = WorldIdentity.folderName(client, level);
-		if (storage != null && storage.key().equals(key)) return; // same world, e.g. a new dimension
+		WorldMatcher.Identity id = WorldIdentity.identify(client, level);
+		if (storage != null && id.equals(identity)) return; // same world, e.g. a new dimension
+		identity = id;
+		Path root = AtlasStorage.root();
+		String folder = id.folder();
+		String suggested = null;
+		try {
+			WorldMatcher.Resolution resolution = WorldMatcher.resolve(id, WorldAtlases.scan(root));
+			folder = resolution.folder();
+			suggested = resolution.suggestion();
+			WorldAtlases.recordUse(root, id, folder, suggested != null);
+		} catch (Exception e) {
+			LOGGER.warn("[Parchment Atlas] Couldn't look through the saved atlases; using this world's own folder", e);
+		}
+		suggestion = suggested;
+		lastAdopted = null;
+		if (storage != null && storage.key().equals(folder)) return;
 		saveAndClose();
-		storage = AtlasStorage.forWorld(client, level);
+		storage = AtlasStorage.open(folder);
 		deathKnown = false;
 		pendingDeath = null;
 		LOGGER.info("[Parchment Atlas] Using atlas folder {}", storage.folder());
+	}
+
+	/** The atlas offered for this world ("This looks like a world you've mapped before"), or null. */
+	public static WorldAtlases.@Nullable Entry suggestion() {
+		if (suggestion == null || storage == null) return null;
+		WorldAtlases.Entry entry = WorldAtlases.entry(AtlasStorage.root(), suggestion);
+		if (entry == null) suggestion = null;
+		return entry;
+	}
+
+	/** "Start fresh": keep this world's own atlas, and don't offer that one again. */
+	public static void declineSuggestion() {
+		if (storage != null && suggestion != null) WorldAtlases.decline(AtlasStorage.root(), storage.key(), suggestion);
+		suggestion = null;
+	}
+
+	/**
+	 * "Use that atlas" (or World Atlases' "Use for this world"): from now on this world opens the atlas in folder
+	 * {@code into}. What was explored and marked in the atlas you had open is added to it first, so nothing is lost,
+	 * and that atlas stays on disk. Returns false if there's no world open or it's the atlas already in use.
+	 */
+	public static boolean useAtlas(String into) {
+		AtlasStorage from = storage;
+		WorldMatcher.Identity id = identity;
+		if (from == null || id == null || into.equals(from.key())) return false;
+		Path root = AtlasStorage.root();
+		from.save();
+		AtlasStorage target = AtlasStorage.open(into);
+		target.mergeFrom(from);
+		JsonObject before = WorldAtlases.adopt(root, id, from.key(), into);
+		lastAdopted = new Adopted(from, into, before);
+		suggestion = null;
+		replaceStorage(target);
+		LOGGER.info("[Parchment Atlas] This world now uses atlas folder {}", target.folder());
+		return true;
+	}
+
+	/** Takes back the last {@link #useAtlas}: this world opens its own atlas again. Returns false if there's none. */
+	public static boolean undoUseAtlas() {
+		Adopted adopted = lastAdopted;
+		if (adopted == null || storage == null || !storage.key().equals(adopted.into())) return false;
+		WorldAtlases.undoAdopt(AtlasStorage.root(), adopted.from(), adopted.into(), adopted.intoBefore());
+		lastAdopted = null;
+		replaceStorage(adopted.fromStorage());
+		return true;
+	}
+
+	/**
+	 * World Atlases' "Merge into this world": adds the chunks and markers of the atlas in {@code folder} that this
+	 * world's atlas doesn't have. That atlas is left as it was. Returns what was added, or null with no world open.
+	 */
+	public static MapShare.@Nullable Added mergeIntoCurrent(String folder) {
+		if (storage == null || folder.equals(storage.key())) return null;
+		MapShare.Added added = storage.mergeFrom(AtlasStorage.open(folder));
+		storage.save();
+		return added;
+	}
+
+	/** Swaps the open atlas for another (saving the old one), keeping the world and the player's state. */
+	private static void replaceStorage(AtlasStorage next) {
+		ClientLevel level = storageLevel;
+		saveAndClose();
+		storage = next;
+		storageLevel = level;
+		next.save();
 	}
 
 	private static void saveAndClose() {

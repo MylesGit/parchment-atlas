@@ -22,7 +22,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The atlas reopens where you last looked in this world instead of always on you; a notice says so, and `Space` (or clicking the notice) brings you back.
 - The minimap shows your nearest markers past its edge on the rim, with a small pointer showing which way each one lies.
 - The round minimap scrolls as smoothly as the square one, with no lines across it. Its map is put together into one image with the circle cut out, inside the same pixel-edged leather ring as before.
-- The minimap hides while the F3 debug screen is open, and stays up while you type in chat.
+- The minimap hides while the F3 debug screen is open, and stays up while you type in chat. Debug lines set to *Always On* (F3 + F5) no longer hide it: it moves down below them.
 - Two new keys, unbound by default, zoom the minimap in and out (Controls → Miscellaneous).
 - Exported maps match the atlas: marker icons on their paper halo, the ink player arrow, and the compass rose in the corner.
 - In the Night theme the torn edge of the explored map has a deeper shadow and a brighter rim, so it no longer fades into the dark page.
@@ -41,6 +41,15 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Modded End biomes get their own art instead of all looking like vanilla End islands: weeping trees for End forests, wide mushroom caps, crystal shards, cracked and corrupted ground, grass tufts and coral reefs, plus looks for jungles, amber flames, floating spires, spiky ice stars, bare dust dunes, terraced springs, obsidian graveyards, lush grassland, dry shrubland, cactus oases, dark chorus forests, lakes and layered mesas. Each has eight variants and is picked from the biome's name, so they work for any End mod; Enderscape, BetterEnd, Biomes O' Plenty, Nullscape and End's Phantasm were checked biome by biome against the real thing. End cave biomes no longer draw as open void.
 - Modded Nether biomes that used to fall back to crimson forest or bare wastes get looks of their own: giant mushrooms, mud and lava pools with reeds, Nether grass (sparse where the biome is poor), quartz shards and magma fields. Checked against BetterNether, Cinderscapes, Regions Unexplored, Incendium and Biomes O' Plenty.
 - More Overworld biomes from Regions Unexplored and Wilder Wild are drawn right: grassy steppes and shrublands in hot climates stay grassland instead of desert, burnt woodlands draw as dead woods instead of Nether basalt, arid forests as savanna woods, and magical cave biomes as caves.
+
+- The same world is found again when its address changes. Open to LAN worlds keep one atlas although their port changes every time, `play.example.com` and `play.example.com:25565` are the same server, and an atlas that has been used under one address is found under the others. When a new world looks like one you've mapped before (same world seed, or same server), the atlas asks *Use that atlas?* instead of quietly starting blank: *Use that atlas* opens it from then on (what you explored meanwhile is added to it, and clicking the notice takes it back), *Start fresh* keeps a new one and doesn't ask again.
+- *World Atlases* on the General settings tab lists every atlas on this computer with its name, address, markers and when you last played it. *Use for This World* switches the world you're in to another atlas, *Merge into This World* adds another atlas's markers and map to yours (it asks for a second click, skips markers you already have and keeps the other atlas as it was), and *Rename* gives an atlas your own name. Nothing there deletes an atlas.
+- *Clear Trails* can be undone: after clearing, the same button puts the trails back until you leave the tab.
+- Markers remember their height: where you stood for *mark where I'm standing* and death markers, the ground for markers placed on the map. Tooltips say "40 blocks below you" and the list puts a small arrow after the distance when a marker is well above or below you.
+- The atlas follows the game's accessibility settings: with *High Contrast* on, secondary text and outlines are drawn in full ink, and *Notification Time* stretches or shortens the atlas's notices.
+- Secondary text is a shade darker on the Day paper and button outlines a shade lighter on the Night paper, so every text and outline meets the WCAG contrast minimums (4.5:1 for text, 3:1 for outlines). Rows picked with the keyboard draw their text in full ink.
+- The shortcut list (`?`) has a *Game keys* section with the keys you've set in Controls for opening the atlas, the minimap and minimap zoom, and the setup's last page names them too.
+- With the keyboard (`Tab`) or a controller, the focused button in the settings shows its tooltip, as it does under the mouse.
 
 ## 1.3.1
 
