@@ -93,7 +93,7 @@ public class WorldAtlasesScreen extends Screen {
 		refreshButtons();
 	}
 
-	private @Nullable WorldAtlases.Entry selectedEntry() {
+	private WorldAtlases.@Nullable Entry selectedEntry() {
 		return selected >= 0 && selected < entries.size() ? entries.get(selected) : null;
 	}
 
