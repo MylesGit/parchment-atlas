@@ -22,6 +22,7 @@ Closes #<!-- issue number, if there is one -->
 - [ ] Shared code in `common/` uses only Minecraft, never Fabric or NeoForge (anything loader-specific goes through `Platform`)
 - [ ] Player-facing text is in `lang/en_us.json`, not written in the code, and uses American English
 - [ ] Keys use `InputConstants`, never GLFW codes, and are compared with `if`, not `switch`
+- [ ] Screen changes follow [docs/ui-ux.md](https://github.com/MylesGit/parchment-atlas/blob/main/docs/ui-ux.md)
 - [ ] Screen changes work in both themes (Parchment and Night), on a small window (GUI scale 4 at 720p), and from the keyboard
 - [ ] Save file changes bump that file's version and still read the old format (see *Save files* in [CONTRIBUTING.md](https://github.com/MylesGit/parchment-atlas/blob/main/CONTRIBUTING.md))
 - [ ] New or changed art is licensed CC BY-NC-SA 4.0 and credited in `CREDITS.md`
