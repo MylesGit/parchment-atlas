@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+## 1.4.0
+
 - Tooltips on the atlas, in the marker editor and in the settings are slips of parchment with an ink outline instead of Minecraft's dark purple boxes, and follow the Night theme.
 - Marker names and the scale bar are lettered onto the map in spaced small capitals with a paper halo, the way old maps letter place names over terrain, instead of sitting on paper boxes. Names with letters outside that alphabet (accents, other scripts) keep the game's font. The new *Map Lettering* setting (Map tab) switches back to Minecraft's font.
 - The marker list gives distances in blocks, like tooltips and the scale bar, with a small arrow showing which way each marker lies on the map.
@@ -42,7 +44,6 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Modded Nether biomes that used to fall back to crimson forest or bare wastes get looks of their own: giant mushrooms, mud and lava pools with reeds, Nether grass (sparse where the biome is poor), quartz shards and magma fields. Checked against BetterNether, Cinderscapes, Regions Unexplored, Incendium and Biomes O' Plenty.
 - More Overworld biomes from Regions Unexplored and Wilder Wild are drawn right: grassy steppes and shrublands in hot climates stay grassland instead of desert, burnt woodlands draw as dead woods instead of Nether basalt, arid forests as savanna woods, and magical cave biomes as caves.
 - The new *Book Crease* setting (Map tab) turns off the fold shaded down the middle of the map, for a flat page.
-
 - The same world is found again when its address changes. Open to LAN worlds keep one atlas although their port changes every time, `play.example.com` and `play.example.com:25565` are the same server, and an atlas that has been used under one address is found under the others. When a new world looks like one you've mapped before (same world seed, or same server), the atlas asks *Use that atlas?* instead of quietly starting blank: *Use that atlas* opens it from then on (what you explored meanwhile is added to it, and clicking the notice takes it back), *Start fresh* keeps a new one and doesn't ask again.
 - *World Atlases* on the General settings tab lists every atlas on this computer with its name, address, markers and when you last played it. *Use for This World* switches the world you're in to another atlas, *Merge into This World* adds another atlas's markers and map to yours (it asks for a second click, skips markers you already have and keeps the other atlas as it was), and *Rename* gives an atlas your own name. Nothing there deletes an atlas.
 - *Clear Trails* can be undone: after clearing, the same button puts the trails back until you leave the tab.
@@ -51,6 +52,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Secondary text is a shade darker on the Day paper and button outlines a shade lighter on the Night paper, so every text and outline meets the WCAG contrast minimums (4.5:1 for text, 3:1 for outlines). Rows picked with the keyboard draw their text in full ink.
 - The shortcut list (`?`) has a *Game keys* section with the keys you've set in Controls for opening the atlas, the minimap and minimap zoom, and the setup's last page names them too.
 - With the keyboard (`Tab`) or a controller, the focused button in the settings shows its tooltip, as it does under the mouse.
+- Zoomed out, a group of markers is drawn as just its count on an ink tag, centered on the markers it holds, instead of the first marker's icon half hidden under the count. Markers whose icons would touch a group, or sit right against it, join it, so none is left drawn beside one.
 
 ## 1.3.1
 
