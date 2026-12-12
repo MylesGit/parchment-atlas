@@ -1867,7 +1867,8 @@ public class AtlasScreen extends Screen {
 				members.add(visible.get(groupable.get(k)));
 				newGroupedIds.add(visible.get(groupable.get(k)).id());
 			}
-			double[] at = positions.get(groupable.get(group[0]));
+			// Drawn at the middle of its markers, which is where grouping measured it from.
+			double[] at = MarkerGroups.center(group, xs, ys);
 			newGroups.add(new MarkerGroup(members, at[0], at[1]));
 		}
 		markerGroups = newGroups;
