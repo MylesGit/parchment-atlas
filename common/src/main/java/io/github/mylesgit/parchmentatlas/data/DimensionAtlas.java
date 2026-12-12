@@ -187,11 +187,47 @@ public final class DimensionAtlas {
 
 	/** Cheap: copies the palette names and the chunk table's arrays; iterating it is left to the save thread. */
 	public Snapshot snapshotForSave() {
-		String[] names = new String[palette.size()];
-		for (int i = 0; i < names.length; i++) names[i] = palette.get(i).serialize();
+		Snapshot snapshot = snapshot();
 		dirty = false;
 		saveFailed.set(false);
+		return snapshot;
+	}
+
+	/** A copy of the data, e.g. for a shared map file; unlike {@link #snapshotForSave} it leaves the dirty flag alone. */
+	public Snapshot snapshot() {
+		String[] names = new String[palette.size()];
+		for (int i = 0; i < names.length; i++) names[i] = palette.get(i).serialize();
 		return new Snapshot(names, chunks.clone());
+	}
+
+	/**
+	 * Copies in every chunk of {@code other} that isn't explored here yet; chunks you have keep your own tile.
+	 * Returns the packed positions (see {@link #pack}) of the chunks added, for {@link #remove}.
+	 */
+	public long[] addMissing(DimensionAtlas other) {
+		it.unimi.dsi.fastutil.longs.LongArrayList added = new it.unimi.dsi.fastutil.longs.LongArrayList();
+		other.forEachChunk((x, z, key) -> {
+			if (isExplored(x, z)) return;
+			put(x, z, key);
+			added.add(pack(x, z));
+		});
+		return added.toLongArray();
+	}
+
+	/** Forgets the chunks at these packed positions (see {@link #addMissing}). */
+	public void remove(long[] positions) {
+		boolean removed = false;
+		for (long pos : positions) {
+			if (chunks.remove(pos) < 0) continue;
+			removed = true;
+			changedAreas.add(pack((int) (pos >> 32) >> CHANGE_CELL_SHIFT, (int) pos >> CHANGE_CELL_SHIFT));
+		}
+		if (!removed) return;
+		dirty = true;
+		version++;
+		minX = minZ = Integer.MAX_VALUE;
+		maxX = maxZ = Integer.MIN_VALUE;
+		for (long pos : chunks.keySet()) grow((int) (pos >> 32), (int) pos);
 	}
 
 	/** Call (from any thread) when writing a snapshot failed, so the data is saved again later. */

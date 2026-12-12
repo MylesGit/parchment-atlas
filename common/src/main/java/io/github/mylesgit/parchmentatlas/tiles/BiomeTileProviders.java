@@ -81,8 +81,8 @@ public final class BiomeTileProviders {
 			if (holder.isEmpty()) return Optional.empty();
 			List<String> tags = holder.get().tags().map(tag -> tag.location().toString()).toList();
 			String vanilla = BiomeLookalike.choose(id.toString(), tags, climate(holder.get().value()));
-			Identifier result = Identifier.withDefaultNamespace(vanilla);
-			if (!providers.containsKey(result)) result = PLAINS;
+			Identifier result = vanilla.indexOf(':') >= 0 ? Identifier.tryParse(vanilla) : Identifier.withDefaultNamespace(vanilla);
+			if (result == null || !providers.containsKey(result)) result = PLAINS;
 			ParchmentAtlas.LOGGER.info("[Parchment Atlas] Drawing biome {} like {}. A resource pack can give it its own tiles with atlas/biome/{}.json", id, result, id.getPath());
 			return Optional.of(result);
 		}).orElse(null);

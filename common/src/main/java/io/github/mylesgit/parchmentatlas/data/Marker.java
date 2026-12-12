@@ -15,8 +15,9 @@ import java.util.UUID;
  * @param death placed automatically where the player died (replaced or kept per the death marker setting)
  * @param task  whether this marker is a to-do ("come back with silk touch"), and if so whether it's done
  * @param id    permanent identity, so edits and deletes always hit this marker even if another looks identical
+ * @param note  an optional line of text ("3 diamonds left"), shown in the marker's tooltip and the list; may be blank
  */
-public record Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death, Task task, UUID id) {
+public record Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death, Task task, UUID id, String note) {
 	/** To-do state. Saved by name in markers.json ({@code "task": "open"}); absent means {@link #NONE}. */
 	public enum Task {
 		NONE, OPEN, DONE;
@@ -41,6 +42,10 @@ public record Marker(int x, int z, Identifier icon, String label, boolean colore
 		0xB02E26, 0xF9801D, 0xFED83D, 0x5E7C16, 0x3AB3DA, 0x3C44AA, 0x8932B8, 0xF9FFFE, 0x474F52, 0x835432
 	};
 
+	public Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death, Task task, UUID id) {
+		this(x, z, icon, label, colored, death, task, id, "");
+	}
+
 	public Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death) {
 		this(x, z, icon, label, colored, death, Task.NONE, UUID.randomUUID());
 	}
@@ -49,13 +54,21 @@ public record Marker(int x, int z, Identifier icon, String label, boolean colore
 		this(x, z, icon, label, colored, false);
 	}
 
-	/** Same marker (same id), new contents. */
+	/** Same marker (same id), new contents; the note stays. */
 	public Marker edited(int newX, int newZ, Identifier newIcon, String newLabel, boolean newColored, Task newTask) {
-		return new Marker(newX, newZ, newIcon, newLabel, newColored, death, newTask, id);
+		return new Marker(newX, newZ, newIcon, newLabel, newColored, death, newTask, id, note);
 	}
 
 	public Marker withTask(Task newTask) {
-		return new Marker(x, z, icon, label, colored, death, newTask, id);
+		return new Marker(x, z, icon, label, colored, death, newTask, id, note);
+	}
+
+	public Marker withNote(String newNote) {
+		return new Marker(x, z, icon, label, colored, death, task, id, newNote);
+	}
+
+	public boolean hasNote() {
+		return !note.isBlank();
 	}
 
 	public boolean isTodo() {

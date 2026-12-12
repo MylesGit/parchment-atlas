@@ -11,6 +11,8 @@ import io.github.mylesgit.parchmentatlas.render.RegionPainter;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
@@ -19,6 +21,7 @@ import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -27,9 +30,15 @@ import java.util.List;
  * The loader registers {@link #extract} as a HUD layer.
  */
 public final class Minimap {
-	private static final Identifier PLAYER = ParchmentAtlas.id("textures/gui/player.png");
 	private static final int EDGE = 4;
-	private static final int LABEL_H = 11;
+	/** The leather rim around the map, like the book's cover: dark edge, leather, a tooled line, dark inner edge. */
+	private static final int RIM = 5;
+	/** How far the coordinates plate hangs below the rim. */
+	private static final int PLATE_BELOW = 12;
+	private static final int LEATHER_EDGE = 0xFF1C0F00, LEATHER_LIGHT = 0xFF75321E, LEATHER = 0xFF5F2513, LEATHER_DARK = 0xFF4C1A0B,
+		TOOLING = 0xFF6E2F1A, GOLD = 0xFFE9C77B, GOLD_SHADOW = 0xFF2A1206;
+	/** The rim markers' pointers: the red of the player arrow's heart. */
+	private static final int POINTER = 0xFFB02E26;
 	/** Marker icons are drawn at this fraction of their texture size (times the Marker Size setting). */
 	private static final float MARKER_SCALE = 0.4F;
 	/** How far beyond the visible area map regions are painted ahead of time, in blocks. */
@@ -43,9 +52,13 @@ public final class Minimap {
 		if (!config.minimap) return;
 		Minecraft minecraft = Minecraft.getInstance();
 		LocalPlayer player = minecraft.player;
-		// F1 hides the HUD; the game notes it on the frame's GUI state before the HUD layers draw.
-		if (player == null || minecraft.level == null || minecraft.gui.screen() != null
-			|| minecraft.gameRenderer.gameRenderState().guiRenderState.isHudHidden) return;
+		// F1 hides the HUD; the game notes it on the frame's GUI state before the HUD layers draw. The F3 screen
+		// fills the corners with text, so the minimap steps aside for it too. Other screens cover the game, except
+		// chat, which is typed over it.
+		Screen screen = minecraft.gui.screen();
+		if (player == null || minecraft.level == null || (screen != null && !(screen instanceof ChatScreen))
+			|| minecraft.gameRenderer.gameRenderState().guiRenderState.isHudHidden
+			|| minecraft.gui.hud.getDebugOverlay().showDebugScreen()) return;
 		AtlasStorage storage = ParchmentAtlas.storage();
 		DimensionAtlas atlas = ParchmentAtlas.currentDimension();
 		if (storage == null || atlas == null) return;
@@ -54,37 +67,53 @@ public final class Minimap {
 		int screenW = minecraft.getWindow().getGuiScaledWidth(), screenH = minecraft.getWindow().getGuiScaledHeight();
 		boolean left = config.minimapCorner == AtlasConfig.MinimapCorner.TOP_LEFT || config.minimapCorner == AtlasConfig.MinimapCorner.BOTTOM_LEFT;
 		boolean top = config.minimapCorner == AtlasConfig.MinimapCorner.TOP_LEFT || config.minimapCorner == AtlasConfig.MinimapCorner.TOP_RIGHT;
-		int labelH = config.minimapCoordinates ? LABEL_H : 0;
-		int x0 = left ? EDGE : screenW - EDGE - size;
-		int y0 = top ? EDGE : screenH - EDGE - size - labelH;
+		int labelH = config.minimapCoordinates ? PLATE_BELOW : 0;
+		int x0 = left ? EDGE + RIM : screenW - EDGE - RIM - size;
+		int y0 = top ? EDGE + RIM : screenH - EDGE - RIM - size - labelH;
 		boolean round = config.minimapShape == AtlasConfig.MinimapShape.CIRCLE;
 
 		float partial = delta.getGameTimeDeltaPartialTick(false);
 		double px = Mth.lerp(partial, player.xo, player.getX());
 		double pz = Mth.lerp(partial, player.zo, player.getZ());
 		double blocksPerPixel = AtlasConfig.MINIMAP_ZOOMS[config.minimapZoom];
-		View view = new View(x0, y0, size, round, px, pz, blocksPerPixel);
+		int gs = Math.max(1, (int) Math.round(minecraft.getWindow().getGuiScale()));
+		// Turning with you: the map is rotated so the way you face points up (north-up is no turn at all).
+		float yaw = Mth.lerp(partial, player.yRotO, player.getYRot());
+		double turn = config.minimapRotate ? Math.PI - Math.toRadians(yaw) : 0;
+		View view = new View(x0, y0, size, round, px, pz, blocksPerPixel, gs, turn);
 
+		drawRim(g, view);
 		drawPaper(g, view);
 		drawTiles(g, view, atlas);
 		drawMarkers(g, view, storage, ParchmentAtlas.dimensionId(minecraft.level));
-		drawPlayer(g, view, player.getYRot());
-		drawFrame(g, view);
+		drawPlayer(g, view, config.minimapRotate ? 180.0F : yaw);
+		drawNorth(g, view);
 		if (config.minimapCoordinates) {
+			// The coordinates on a leather plate hanging under the rim, lettered in gold like the book's spine.
 			String text = Mth.floor(player.getX()) + ", " + Mth.floor(player.getY()) + ", " + Mth.floor(player.getZ());
 			int w = minecraft.font.width(text);
-			int lx = x0 + (size - w) / 2, ly = y0 + size + 2;
-			g.fill(lx - 3, ly - 1, lx + w + 3, ly + LABEL_H - 2, Theme.labelBacking());
-			g.text(minecraft.font, Component.literal(text), lx, ly, Theme.ink(), false);
+			int lx = x0 + (size - w) / 2, top0 = y0 + size + 3, bottom = top0 + 13;
+			g.fill(lx - 7, top0, lx + w + 7, bottom + 1, LEATHER_EDGE);
+			g.fill(lx - 6, top0, lx + w + 6, bottom, LEATHER);
+			g.fill(lx - 6, bottom - 1, lx + w + 6, bottom, LEATHER_DARK);
+			gold(g, minecraft, text, lx, top0 + 3);
 		}
+	}
+
+	/** Gold lettering with a dark shadow, as tooled into leather. */
+	private static void gold(GuiGraphicsExtractor g, Minecraft minecraft, String text, int x, int y) {
+		Component c = Component.literal(text);
+		g.text(minecraft.font, c, x + 1, y + 1, GOLD_SHADOW, false);
+		g.text(minecraft.font, c, x, y, GOLD, false);
 	}
 
 	/**
 	 * Where the minimap is and what it shows.
 	 *
 	 * @param blocksPerPixel world blocks per GUI pixel
+	 * @param turn           how far the map is turned clockwise, in radians (0: north up)
 	 */
-	record View(int x0, int y0, int size, boolean round, double centerX, double centerZ, double blocksPerPixel) {
+	record View(int x0, int y0, int size, boolean round, double centerX, double centerZ, double blocksPerPixel, int gs, double turn) {
 		double cx() {
 			return x0 + size / 2.0;
 		}
@@ -105,6 +134,14 @@ public final class Minimap {
 			return cy() + (worldZ - centerZ) / blocksPerPixel;
 		}
 
+		/** Where a world point is on screen, with the map's turn: {x, y}. ({@link #screenX} and Y leave the turn out.) */
+		double[] toScreen(double worldX, double worldZ) {
+			double dx = (worldX - centerX) / blocksPerPixel, dz = (worldZ - centerZ) / blocksPerPixel;
+			if (turn == 0) return new double[]{cx() + dx, cy() + dz};
+			double cos = Math.cos(turn), sin = Math.sin(turn);
+			return new double[]{cx() + dx * cos - dz * sin, cy() + dx * sin + dz * cos};
+		}
+
 		/** Whether a point is inside the map, at least {@code inset} pixels from its edge. */
 		boolean contains(double sx, double sy, double inset) {
 			if (round) return Math.hypot(sx - cx(), sy - cy()) <= radius() - inset;
@@ -112,12 +149,13 @@ public final class Minimap {
 		}
 
 		/**
-		 * The left and right edge (whole GUI pixels, right exclusive) of a circle of this radius round the map's
-		 * middle on one screen row, or null if the row misses it. The paper, the map art and the ring all cut the
-		 * circle from this, on fixed screen rows, so the edge stays put while the map scrolls under it.
+		 * The one circle every layer of a round map is cut from: for a circle of radius {@code r} round the map's
+		 * middle, the left and right edge (whole GUI pixels, right exclusive) on one GUI row, or null if the row
+		 * misses it. The leather rings, the paper and the map art all use this, so their edges meet exactly and stay
+		 * put while the map scrolls under them.
 		 */
-		int @Nullable [] chord(double r, int screenRow) {
-			double dy = screenRow + 0.5 - cy();
+		int @Nullable [] chord(double r, int row) {
+			double dy = row + 0.5 - cy();
 			if (Math.abs(dy) >= r) return null;
 			double hw = Math.sqrt(r * r - dy * dy);
 			int left = (int) Math.round(cx() - hw), right = (int) Math.round(cx() + hw);
@@ -126,21 +164,30 @@ public final class Minimap {
 	}
 
 	private static void drawPaper(GuiGraphicsExtractor g, View v) {
-		int paper = Theme.panel() | 0xFF000000;
+		int paper = paper();
 		if (!v.round()) {
 			g.fill(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size(), paper);
 			return;
 		}
-		for (int y = v.y0(); y < v.y0() + v.size(); y++) {
-			int[] c = v.chord(v.radius(), y);
-			if (c != null) g.fill(c[0], y, c[1], y + 1, paper);
+		fillDisc(g, v, v.radius(), paper);
+	}
+
+	private static int paper() {
+		return Theme.panel() | 0xFF000000;
+	}
+
+	/** A filled circle of radius {@code r} round the map's middle, one fill per GUI row cut from {@link View#chord}. */
+	private static void fillDisc(GuiGraphicsExtractor g, View v, double r, int color) {
+		for (int y = (int) Math.floor(v.cy() - r) - 1; y <= (int) Math.ceil(v.cy() + r); y++) {
+			int[] c = v.chord(r, y);
+			if (c != null) g.fill(c[0], y, c[1], y + 1, color);
 		}
 	}
 
 	/**
 	 * The map art from the atlas's region cache. A square map draws one quad per region (a 96-pixel map shows two
-	 * to four) clipped to its box. A round one cuts each region into screen rows that end exactly where the paper
-	 * and ring do, with no scissor, so its edge stays put however the map moves.
+	 * to four) clipped to its box. A round one puts the same regions together into one image with the circle cut
+	 * out ({@link MinimapCanvas}) and draws that as a single quad.
 	 */
 	private static void drawTiles(GuiGraphicsExtractor g, View v, DimensionAtlas atlas) {
 		MapTileCache cache = ParchmentAtlas.mapCache(atlas);
@@ -148,15 +195,13 @@ public final class Minimap {
 		int step = Math.max(1, (int) v.blocksPerPixel());
 		float pixelsPerTexel = (float) (step / v.blocksPerPixel());
 		int regionBlocks = RegionPainter.REGION_TILES * step * 16;
-		double reach = v.radius() * v.blocksPerPixel();
+		// A turned square map shows its corners from farther out, up to the half-diagonal.
+		double reach = v.radius() * v.blocksPerPixel() * (v.turn() != 0 && !v.round() ? Math.sqrt(2) : 1);
 		int minRX = Math.floorDiv(Mth.floor(v.centerX() - reach), regionBlocks), maxRX = Math.floorDiv(Mth.floor(v.centerX() + reach), regionBlocks);
 		int minRZ = Math.floorDiv(Mth.floor(v.centerZ() - reach), regionBlocks), maxRZ = Math.floorDiv(Mth.floor(v.centerZ() + reach), regionBlocks);
 		// The first region starts on a whole screen pixel, so the art doesn't shimmer as it scrolls by fractions,
 		// and the rest follow at whole-pixel steps from it, so neighbors meet without a hairline gap between them.
-		double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
-		// A round map cuts the art into whole GUI-pixel rows and columns, so there the regions start on whole GUI
-		// pixels: a region border that fell inside a row would make that row show part of the wrong image.
-		double snap = v.round() ? 1 : guiScale;
+		double snap = v.gs();
 		float originX = (float) (Math.round(v.screenX((double) minRX * regionBlocks) * snap) / snap);
 		float originY = (float) (Math.round(v.screenY((double) minRZ * regionBlocks) * snap) / snap);
 		int regionPixels = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
@@ -165,8 +210,25 @@ public final class Minimap {
 		double ahead = reach + PREFETCH_BLOCKS;
 		for (int rz = Math.floorDiv(Mth.floor(v.centerZ() - ahead), regionBlocks); rz <= Math.floorDiv(Mth.floor(v.centerZ() + ahead), regionBlocks); rz++) {
 			for (int rx = Math.floorDiv(Mth.floor(v.centerX() - ahead), regionBlocks); rx <= Math.floorDiv(Mth.floor(v.centerX() + ahead), regionBlocks); rx++) {
-				if (rx < minRX || rx > maxRX || rz < minRZ || rz > maxRZ) cache.get(step, rx, rz);
+				if (rx < minRX || rx > maxRX || rz < minRZ || rz > maxRZ) {
+					// The round map reads the pixels, so it asks for those, and they're kept ready too.
+					if (v.round()) cache.pixels(step, rx, rz);
+					else cache.get(step, rx, rz);
+				}
 			}
+		}
+		if (v.round()) {
+			int gs = v.gs(), columns = maxRX - minRX + 1;
+			int[][] regions = new int[columns * (maxRZ - minRZ + 1)][];
+			for (int rz = minRZ; rz <= maxRZ; rz++) {
+				for (int rx = minRX; rx <= maxRX; rx++) regions[(rz - minRZ) * columns + rx - minRX] = cache.pixels(step, rx, rz);
+			}
+			int scale = Math.round(pixelsPerTexel * gs);
+			// The same whole-screen-pixel origin as the square map, counted from the map's corner.
+			int ox = (int) Math.round(v.screenX((double) minRX * regionBlocks) * gs) - v.x0() * gs;
+			int oy = (int) Math.round(v.screenY((double) minRZ * regionBlocks) * gs) - v.y0() * gs;
+			MinimapCanvas.draw(g, v, regions, columns, ox, oy, scale, paper(), v.turn());
+			return;
 		}
 		List<Identifier> textures = new ArrayList<>();
 		List<float[]> origins = new ArrayList<>();
@@ -179,31 +241,16 @@ public final class Minimap {
 			}
 		}
 		if (textures.isEmpty()) return;
-		if (!v.round()) {
-			g.enableScissor(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size());
-			drawRegions(g, textures, origins, pixelsPerTexel);
-			g.disableScissor();
-			return;
+		g.enableScissor(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size());
+		g.pose().pushMatrix();
+		if (v.turn() != 0) {
+			g.pose().translate((float) v.cx(), (float) v.cy());
+			g.pose().rotate((float) v.turn());
+			g.pose().translate((float) -v.cx(), (float) -v.cy());
 		}
-		// Round: each region is cut into one quad per screen row, as wide as the circle is on that row (the same
-		// rounding the paper and ring use). Everything is in whole GUI pixels, so each row shows exactly one row of
-		// the image. Passing the texture size times the zoom makes one GUI pixel cover the right amount of image
-		// without scaling the pose.
-		int span = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
-		for (int i = 0; i < textures.size(); i++) {
-			float left = origins.get(i)[0], top = origins.get(i)[1];
-			int rowFrom = Math.max(v.y0(), Math.round(top)), rowTo = Math.min(v.y0() + v.size(), Math.round(top + span));
-			int colFrom = Math.round(left), colTo = Math.round(left + span);
-			for (int y = rowFrom; y < rowTo; y++) {
-				int[] c = v.chord(v.radius(), y);
-				if (c == null) continue;
-				int xa = Math.max(c[0], colFrom), xb = Math.min(c[1], colTo);
-				if (xb <= xa) continue;
-				float u = Mth.clamp(xa - left, 0, span - (xb - xa));
-				float tv = Mth.clamp(y - top, 0, span - 1);
-				g.blit(RenderPipelines.GUI_TEXTURED, textures.get(i), xa, y, u, tv, xb - xa, 1, span, span);
-			}
-		}
+		drawRegions(g, textures, origins, pixelsPerTexel);
+		g.pose().popMatrix();
+		g.disableScissor();
 	}
 
 	private static void drawRegions(GuiGraphicsExtractor g, List<Identifier> textures, List<float[]> origins, float pixelsPerTexel) {
@@ -217,50 +264,93 @@ public final class Minimap {
 		}
 	}
 
+	/** How many markers past the edge get a place on the rim: the nearest ones. */
+	private static final int RIM_MARKERS = 4;
+	/** How far in from the edge their icons sit, in GUI pixels. */
+	private static final int RIM_INSET = 9;
+
+	/**
+	 * Markers on the map, then the nearest few past its edge, each on the rim with a small pointer showing which
+	 * way it lies.
+	 */
 	private static void drawMarkers(GuiGraphicsExtractor g, View v, AtlasStorage storage, Identifier dimension) {
+		float scale = MARKER_SCALE * AtlasConfig.get().markerSize.factor;
+		List<Marker> far = new ArrayList<>();
 		for (Marker m : storage.getMarkers(dimension)) {
-			double sx = v.screenX(m.x() + 0.5), sy = v.screenY(m.z() + 0.5);
-			if (!v.contains(sx, sy, 4)) continue;
-			MarkerTextures.get(m.icon()).draw(g, (float) sx, (float) sy, MARKER_SCALE * AtlasConfig.get().markerSize.factor, m.colored(), 1.0F);
+			double[] at = v.toScreen(m.x() + 0.5, m.z() + 0.5);
+			double sx = at[0], sy = at[1];
+			if (!v.contains(sx, sy, 4)) {
+				far.add(m);
+				continue;
+			}
+			MarkerTextures.get(m.icon()).draw(g, (float) sx, (float) sy, scale, m.colored(), 1.0F);
+		}
+		far.sort(Comparator.comparingDouble(m -> Math.hypot(m.x() + 0.5 - v.centerX(), m.z() + 0.5 - v.centerZ())));
+		int halo = Theme.halo();
+		for (int i = 0; i < Math.min(RIM_MARKERS, far.size()); i++) {
+			Marker m = far.get(i);
+			double[] on = v.toScreen(m.x() + 0.5, m.z() + 0.5);
+			double dx = on[0] - v.cx(), dy = on[1] - v.cy();
+			double[] at = MapText.rimPoint(dx, dy, v.radius() - RIM_INSET, v.round());
+			float ix = (float) (v.cx() + at[0]), iy = (float) (v.cy() + at[1]);
+			// The thin paper outline the atlas uses round its icons, so it reads over the map without a big disc.
+			MarkerTextures.get(m.icon()).drawHalo(g, ix, iy, scale * 0.85F, m.colored(), halo);
+			MarkerTextures.get(m.icon()).draw(g, ix, iy, scale * 0.85F, m.colored(), 1.0F);
+			// The pointer: a red arrowhead just outside the icon, on a paper outline so it shows over any terrain.
+			g.pose().pushMatrix();
+			g.pose().translate(ix, iy);
+			g.pose().rotate((float) Math.atan2(dy, dx));
+			for (int k = 0; k < 5; k++) g.fill(6 + k, -3 + Math.max(0, k - 1), 7 + k, 4 - Math.max(0, k - 1), halo);
+			for (int k = 0; k < 3; k++) g.fill(7 + k, -2 + k, 8 + k, 3 - k, POINTER);
+			g.pose().popMatrix();
 		}
 	}
 
 	private static void drawPlayer(GuiGraphicsExtractor g, View v, float yaw) {
-		g.pose().pushMatrix();
-		g.pose().translate((float) v.cx(), (float) v.cy());
-		g.pose().rotate((float) Math.toRadians(180 + yaw));
-		g.pose().translate(-3.5F, -4.0F);
-		g.blit(RenderPipelines.GUI_TEXTURED, PLAYER, 0, 0, 0.0F, 0.0F, 7, 8, 7, 8);
-		g.pose().popMatrix();
+		PlayerArrow.draw(g, (float) v.cx(), (float) v.cy(), yaw, 1.0F, 0xFF);
 	}
 
-	/** A one-pixel border (a ring on a round map) and a small N at the top. */
-	private static void drawFrame(GuiGraphicsExtractor g, View v) {
-		int border = Theme.panelBorder();
+	/**
+	 * The leather rim, drawn before the paper (the paper and the map cover its middle). A round map gets concentric
+	 * rings in whole GUI pixels, cut from the same {@link View#chord}s as the paper and the map, so they meet without
+	 * gaps.
+	 */
+	private static void drawRim(GuiGraphicsExtractor g, View v) {
+		int[] colors = {LEATHER_EDGE, LEATHER_LIGHT, LEATHER, TOOLING, LEATHER_EDGE};
 		if (!v.round()) {
 			int x0 = v.x0(), y0 = v.y0(), x1 = x0 + v.size(), y1 = y0 + v.size();
-			g.fill(x0 - 1, y0 - 1, x1 + 1, y0, border);
-			g.fill(x0 - 1, y1, x1 + 1, y1 + 1, border);
-			g.fill(x0 - 1, y0, x0, y1, border);
-			g.fill(x1, y0, x1 + 1, y1, border);
-		} else {
-			// The ring is the circle one pixel bigger than the map, minus the map's own rows (same rounding).
-			for (int y = v.y0() - 1; y <= v.y0() + v.size(); y++) {
-				int[] outer = v.chord(v.radius() + 1, y);
-				if (outer == null) continue;
-				int[] inner = y >= v.y0() && y < v.y0() + v.size() ? v.chord(v.radius(), y) : null;
-				if (inner == null) {
-					g.fill(outer[0], y, outer[1], y + 1, border);
-					continue;
-				}
-				g.fill(Math.min(outer[0], inner[0] - 1), y, inner[0], y + 1, border);
-				g.fill(inner[1], y, Math.max(outer[1], inner[1] + 1), y + 1, border);
+			// The outer edge with its corner pixels left off, so the rim's corners look rounded.
+			g.fill(x0 - RIM + 1, y0 - RIM, x1 + RIM - 1, y1 + RIM, LEATHER_EDGE);
+			g.fill(x0 - RIM, y0 - RIM + 1, x1 + RIM, y1 + RIM - 1, LEATHER_EDGE);
+			for (int i = 1; i < colors.length; i++) {
+				int out = RIM - i;
+				g.fill(x0 - out, y0 - out, x1 + out, y1 + out, colors[i]);
 			}
+			// Light catches the top and left of the leather, shadow sits along its bottom.
+			g.fill(x0 - RIM + 1, y0 - RIM + 2, x0 - RIM + 2, y1 + RIM - 1, LEATHER_LIGHT);
+			g.fill(x0 - RIM + 1, y1 + RIM - 2, x1 + RIM - 1, y1 + RIM - 1, LEATHER_DARK);
+			return;
 		}
+		for (int i = 0; i < colors.length; i++) fillDisc(g, v, v.radius() + RIM - i, colors[i]);
+	}
+
+	/**
+	 * A gold N on a small leather notch set into the rim: at the top, or, on a map that turns with you, wherever
+	 * north is.
+	 */
+	private static void drawNorth(GuiGraphicsExtractor g, View v) {
 		Minecraft minecraft = Minecraft.getInstance();
-		int nx = (int) Math.round(v.cx()) - minecraft.font.width("N") / 2;
-		int ny = v.y0() + 2;
-		g.fill(nx - 2, ny - 1, nx + minecraft.font.width("N") + 2, ny + 9, Theme.labelBacking());
-		g.text(minecraft.font, Component.literal("N"), nx, ny, Theme.ink(), false);
+		int cx = (int) Math.round(v.cx()), top = v.y0() - 7;
+		if (v.turn() != 0) {
+			// North (straight up the unturned map) turned with the map, out to the rim.
+			double nx = Math.sin(v.turn()), ny = -Math.cos(v.turn());
+			double[] at = MapText.rimPoint(nx, ny, v.radius() + 1, v.round());
+			cx = (int) Math.round(v.cx() + at[0]);
+			top = (int) Math.round(v.cy() + at[1]) - 6;
+		}
+		g.fill(cx - 5, top, cx + 5, top + 12, LEATHER_EDGE);
+		g.fill(cx - 4, top + 1, cx + 4, top + 11, LEATHER);
+		g.fill(cx - 4, top + 1, cx + 4, top + 2, LEATHER_LIGHT);
+		gold(g, minecraft, "N", cx - minecraft.font.width("N") / 2, top + 3);
 	}
 }

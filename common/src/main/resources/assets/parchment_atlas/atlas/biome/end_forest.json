@@ -1,0 +1,13 @@
+{
+  "color": "#C9C98F",
+  "textures": {
+    "parchment_atlas:biome/end/forest/end_forest_1": 1,
+    "parchment_atlas:biome/end/forest/end_forest_2": 1,
+    "parchment_atlas:biome/end/forest/end_forest_3": 1,
+    "parchment_atlas:biome/end/forest/end_forest_4": 1,
+    "parchment_atlas:biome/end/forest/end_forest_5": 1,
+    "parchment_atlas:biome/end/forest/end_forest_6": 1,
+    "parchment_atlas:biome/end/forest/end_forest_7": 1,
+    "parchment_atlas:biome/end/forest/end_forest_8": 1
+  }
+}

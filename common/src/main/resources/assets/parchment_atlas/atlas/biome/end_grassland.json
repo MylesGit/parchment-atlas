@@ -1,0 +1,13 @@
+{
+  "color": "#8FC7B0",
+  "textures": {
+    "parchment_atlas:biome/end/grassland/end_grassland_1": 1,
+    "parchment_atlas:biome/end/grassland/end_grassland_2": 1,
+    "parchment_atlas:biome/end/grassland/end_grassland_3": 1,
+    "parchment_atlas:biome/end/grassland/end_grassland_4": 1,
+    "parchment_atlas:biome/end/grassland/end_grassland_5": 1,
+    "parchment_atlas:biome/end/grassland/end_grassland_6": 1,
+    "parchment_atlas:biome/end/grassland/end_grassland_7": 1,
+    "parchment_atlas:biome/end/grassland/end_grassland_8": 1
+  }
+}

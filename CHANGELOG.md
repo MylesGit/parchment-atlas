@@ -6,6 +6,42 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- Tooltips on the atlas, in the marker editor and in the settings are slips of parchment with an ink outline instead of Minecraft's dark purple boxes, and follow the Night theme.
+- Marker names and the scale bar are lettered onto the map in spaced small capitals with a paper halo, the way old maps letter place names over terrain, instead of sitting on paper boxes. Names with letters outside that alphabet (accents, other scripts) keep the game's font. The new *Map Lettering* setting (Map tab) switches back to Minecraft's font.
+- The marker list gives distances in blocks, like tooltips and the scale bar, with a small arrow showing which way each marker lies on the map.
+- The bookmarks are leather: light tan for the view toggles on the right, darker brown for the tools on the left, and purple still for the Nether portal one. Hovering a bookmark nudges it out a little; it only pulls out fully while it's switched on, so the two no longer look alike. Dimension tabs nudge on hover too.
+- The biome and coordinates readout above the book is a parchment slip with ink text instead of white text on a black box.
+- The minimap has a leather rim like the book's, with a gold N set into the top and your coordinates on a leather plate underneath.
+- In the marker editor, the Colored checkbox is replaced by a small Default / Colored switch beside the name; the icon on the left shows the style in use. Delete is plain red text, so it doesn't look as important as Done.
+- The atlas has an ink compass rose in the map's top-right corner, its north point in red.
+- Ticks with block coordinates run along the map's top and left edges, at round numbers that suit the zoom. The new *Edge Coordinates* setting (General tab) turns them off.
+- Marker icons sit on a thin paper halo, so they stand out over dense forest and water.
+- Your position is an ink arrowhead with a red heart on a paper halo, on the atlas and the minimap, instead of the white arrow.
+- Trails are dashed routes with small arrowheads showing which way you walked, on a paper halo, instead of faint dots.
+- The atlas makes soft book sounds, all Minecraft's own: a page turn when it opens or you change dimension, the book set down when it closes, a cartography scribble when you save a marker. The new *Atlas Sounds* setting (General tab) turns them off.
+- The atlas reopens where you last looked in this world instead of always on you; a notice says so, and `Space` (or clicking the notice) brings you back.
+- The minimap shows your nearest markers past its edge on the rim, with a small pointer showing which way each one lies.
+- The round minimap scrolls as smoothly as the square one, with no lines across it. Its map is put together into one image with the circle cut out, inside the same pixel-edged leather ring as before.
+- The minimap hides while the F3 debug screen is open, and stays up while you type in chat.
+- Two new keys, unbound by default, zoom the minimap in and out (Controls → Miscellaneous).
+- Exported maps match the atlas: marker icons on their paper halo, the ink player arrow, and the compass rose in the corner.
+- In the Night theme the torn edge of the explored map has a deeper shadow and a brighter rim, so it no longer fades into the dark page.
+- Markers can have a note, a line of text under the name in the editor ("3 diamonds left"). It shows in the marker's tooltip and beside its name in the list, and the list's search finds it. Shared marker files carry notes too.
+- New players get a short setup the first time they open the atlas. It goes step by step through paper, map colors (with Biome Blend), lettering, what's drawn on the map and the minimap. Each option has a small preview, and the map behind the card changes as you pick. The card stays in one place on the left page. It ends with tips on getting around. Mouse or keys: arrows pick, Space toggles, Enter goes on, Backspace goes back, Esc skips.
+- *Run Setup Again* on the General settings tab opens the setup any time. Players who already have markers see a one-time notice pointing to it.
+- The settings' *Reset* button resets only the tab you're on; Shift-click its second click to reset every tab.
+- Exported maps include your trails as dashed routes and, with *Edge Coordinates* on, coordinate ticks along the top and left edges.
+- Shared markers in chat, like `Iron Mine (412, -88)`, become links: click one to add it to your atlas, then *Show* opens the atlas on it and *Remove* takes it off again. Only how chat looks to you changes; nothing is sent. The new *Chat Links* setting (Markers tab) turns it off.
+- The minimap can turn with you: the new *Rotation* setting (Minimap tab) has *North Up* and *With You*. When it turns, the gold N moves round the rim to show where north is.
+- *Teleport here* in a marker's menu puts you on the ground at the marker (with `/spreadplayers`, under the roof in the Nether). It works where you could run the command yourself, so with cheats on or as an operator, and only for markers in your dimension; otherwise it's grayed out.
+- *Share Map* on the Markers settings tab saves your explored map of every dimension, with your markers, as one `.atlasmap` file. A friend drops it onto their open atlas to add the parts they haven't explored and the markers they don't have; clicking the notice takes it all back out.
+- Hills and mountains keep their height bands in worlds with taller terrain. The bands stretch with a raised build limit, and by half again with Tectonic or Terralith, so ordinary hills no longer all draw as peaks.
+- Better guesses for big worldgen packs: Biomes O' Plenty's fungal jungle draws as jungle, Terralith's ashen savanna as savanna, gravel and cold deserts as gravelly hills, and magical biomes (Oh The Biomes We've Gone's enchanted tangle, skyris vale) as woods instead of mushroom fields. More Nether and End names are recognized too (weeping valleys, End lakes and grasslands).
+- Sky dimensions such as the Aether draw the gaps between their islands as void, like the End, and don't shade islands as mountain peaks.
+- Modded End biomes get their own art instead of all looking like vanilla End islands: weeping trees for End forests, wide mushroom caps, crystal shards, cracked and corrupted ground, grass tufts and coral reefs, plus looks for jungles, amber flames, floating spires, spiky ice stars, bare dust dunes, terraced springs, obsidian graveyards, lush grassland, dry shrubland, cactus oases, dark chorus forests, lakes and layered mesas. Each has eight variants and is picked from the biome's name, so they work for any End mod; Enderscape, BetterEnd, Biomes O' Plenty, Nullscape and End's Phantasm were checked biome by biome against the real thing. End cave biomes no longer draw as open void.
+- Modded Nether biomes that used to fall back to crimson forest or bare wastes get looks of their own: giant mushrooms, mud and lava pools with reeds, Nether grass (sparse where the biome is poor), quartz shards and magma fields. Checked against BetterNether, Cinderscapes, Regions Unexplored, Incendium and Biomes O' Plenty.
+- More Overworld biomes from Regions Unexplored and Wilder Wild are drawn right: grassy steppes and shrublands in hot climates stay grassland instead of desert, burnt woodlands draw as dead woods instead of Nether basalt, arid forests as savanna woods, and magical cave biomes as caves.
+
 ## 1.3.1
 
 - The mod has its own icon in the mod list: a pixel-art atlas open to a hand-drawn map.

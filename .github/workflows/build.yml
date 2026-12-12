@@ -1,9 +1,11 @@
-# Builds the mod for every supported Minecraft version and loader on each push and pull request, and runs the tests
-# (on the Fabric builds). The built jars are attached to the run.
+# Builds the mod for every supported Minecraft version and loader on each pull request and each push to main, and runs
+# the tests (on the Fabric builds). Pushes to other branches aren't built on their own: their pull request builds them.
+# The built jars are attached to the run.
 name: Build
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:

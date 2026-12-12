@@ -1,0 +1,13 @@
+{
+  "color": "#7E3A30",
+  "textures": {
+    "parchment_atlas:biome/nether/mushroom/nether_mushroom_1": 1,
+    "parchment_atlas:biome/nether/mushroom/nether_mushroom_2": 1,
+    "parchment_atlas:biome/nether/mushroom/nether_mushroom_3": 1,
+    "parchment_atlas:biome/nether/mushroom/nether_mushroom_4": 1,
+    "parchment_atlas:biome/nether/mushroom/nether_mushroom_5": 1,
+    "parchment_atlas:biome/nether/mushroom/nether_mushroom_6": 1,
+    "parchment_atlas:biome/nether/mushroom/nether_mushroom_7": 1,
+    "parchment_atlas:biome/nether/mushroom/nether_mushroom_8": 1
+  }
+}

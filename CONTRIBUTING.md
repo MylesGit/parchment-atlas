@@ -90,7 +90,7 @@ Each world's folder in `.minecraft/parchment_atlas/` holds:
 | File | Format version |
 |---|---|
 | `map_<dimension>.dat` | `DimensionAtlas.FORMAT` |
-| `markers.json` | `AtlasStorage.MARKERS_FORMAT` (a marker's optional `"task"` is `"open"` or `"done"`) |
+| `markers.json` | `AtlasStorage.MARKERS_FORMAT` (a marker's optional `"task"` is `"open"` or `"done"`; an optional `"note"` is a line of text) |
 | `colors_<dimension>.json` | `SurfaceColors.FORMAT` |
 | `trails.json` | `Trails.FORMAT` (rebuilt empty if unreadable: trails are a convenience) |
 | `dimensions.json` | `AtlasStorage.DIMENSIONS_FORMAT` (the dimensions that get a tab; map file names can't be read back into ids) |

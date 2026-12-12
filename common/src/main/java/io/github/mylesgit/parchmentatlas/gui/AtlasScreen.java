@@ -2,6 +2,7 @@ package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.data.BiomeFinder;
 import io.github.mylesgit.parchmentatlas.data.MarkerHistory;
+import io.github.mylesgit.parchmentatlas.data.MapShare;
 import io.github.mylesgit.parchmentatlas.data.MarkerShare;
 import io.github.mylesgit.parchmentatlas.data.Trails;
 import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
@@ -22,6 +23,7 @@ import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.render.MapExporter;
 import io.github.mylesgit.parchmentatlas.render.MapTileCache;
 import io.github.mylesgit.parchmentatlas.render.RegionPainter;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -62,10 +64,11 @@ import java.util.Locale;
 public class AtlasScreen extends Screen {
 	private static final Identifier BOOKMARK_RIGHT = ParchmentAtlas.id("textures/gui/bookmark_right.png");
 	private static final Identifier BOOKMARK_LEFT = ParchmentAtlas.id("textures/gui/bookmark_left.png");
-	private static final Identifier PLAYER = ParchmentAtlas.id("textures/gui/player.png");
+	private static final Identifier COMPASS_ROSE = ParchmentAtlas.id("textures/gui/compass_rose.png");
+	/** Compass rose size in book pixels, and how far its center sits from the map's top-right corner. */
+	private static final int ROSE = 35, ROSE_INSET = 30;
 
 	/** Behind the cursor info above the book, so it reads over any world (snow, sky, lava...). */
-	private static final int STATUS_BACKING = 0xB0000000;
 	/** Page border around the map, in book pixels. */
 	private static final int MAP_X = 17, MAP_Y = 11;
 	private static final int BOOKMARK_W = 24, BOOKMARK_H = 18, BOOKMARK_Y = 18, BOOKMARK_GAP = 2;
@@ -91,14 +94,16 @@ public class AtlasScreen extends Screen {
 	private enum Bookmark {
 		// Right edge: how the map is shown. Adding and deleting markers is done on the map itself (right-click),
 		// and undo/redo live on Ctrl+Z/Ctrl+Y and the notice strip.
-		PLAYER(true, 0, 0x9D9D97, playerIcon(), 7, 8),
-		VISIBILITY(true, 1, 0xFED83D, icon("hide_markers"), 16, 16),
-		PORTALS(true, 2, 0x8932B8, ParchmentAtlas.id("textures/atlas/marker/structure/nether_portal.png"), 16, 16),
+		// Leather in two shades, light tan for these view toggles and darker brown for the tools on the left, so the
+		// ribbons sit with the book's cover. Only the portal one keeps a color of its own: purple means the Nether.
+		PLAYER(true, 0, 0xA08868, playerIcon(), 7, 8),
+		VISIBILITY(true, 1, 0xA08868, icon("hide_markers"), 16, 16),
+		PORTALS(true, 2, 0x7A4A8E, ParchmentAtlas.id("textures/atlas/marker/structure/nether_portal.png"), 16, 16),
 		// Left edge: tools
-		LIST(false, 0, 0x3C44AA, icon("marker_list"), 16, 16),
-		RULER(false, 1, 0x835432, icon("ruler"), 16, 16),
-		EXPORT(false, 2, 0x5E7C16, icon("export"), 16, 16),
-		SETTINGS(false, 3, 0x474F52, icon("settings"), 16, 16);
+		LIST(false, 0, 0x7A5A40, icon("marker_list"), 16, 16),
+		RULER(false, 1, 0x7A5A40, icon("ruler"), 16, 16),
+		EXPORT(false, 2, 0x7A5A40, icon("export"), 16, 16),
+		SETTINGS(false, 3, 0x7A5A40, icon("settings"), 16, 16);
 
 		final boolean right;
 		final int index, tint, iconW, iconH;
@@ -130,8 +135,12 @@ public class AtlasScreen extends Screen {
 	private double centerX, centerZ;
 	/** The dimension shown, or null for the one you're in. Every opening starts on your own dimension. */
 	private @Nullable Identifier viewing;
-	/** Where each dimension's map was left, so switching tabs back and forth keeps your place. */
-	private final Map<Identifier, double[]> tabCenters = new HashMap<>();
+	/**
+	 * Where each dimension's map was left, so switching tabs back and forth keeps your place, and the atlas
+	 * reopens where you last looked (for the world it was left in: see {@link #tabCentersFor}).
+	 */
+	private static final Map<Identifier, double[]> tabCenters = new HashMap<>();
+	private static @Nullable AtlasStorage tabCentersFor;
 	private Mode mode = Mode.NORMAL;
 	private int bookX, bookY;
 	/** Book size in book pixels; the map page is the book minus its border. */
@@ -189,6 +198,10 @@ public class AtlasScreen extends Screen {
 	private boolean keyboardAim;
 	/** The "?" overlay listing every shortcut. */
 	private static boolean helpOpen;
+	/** The first-open setup: picks how the map looks, then a page of tips. Shown once (config {@code seenGuide}). */
+	private @Nullable SetupGuide setup;
+	/** Set by Settings' Run Setup Again: the next atlas init opens the setup. */
+	private static boolean setupRequested;
 	/** The "? Shortcuts" link below the book, in screen space (0 width when not shown). */
 	private int helpLinkX0, helpLinkX1, helpLinkY;
 	private long undoNoticeUntil;
@@ -211,7 +224,31 @@ public class AtlasScreen extends Screen {
 		mapH = bookH - 2 * MAP_Y;
 		setZoom(zoom);
 		LocalPlayer player = minecraft.player;
-		if (player != null && centerX == 0 && centerZ == 0) centerOnPlayer();
+		if (player != null && centerX == 0 && centerZ == 0) {
+			reopen();
+			AtlasStorage storage = ParchmentAtlas.storage();
+			if (!AtlasConfig.get().seenGuide && storage != null) {
+				if (!hasOwnMarkers(storage)) {
+					openSetup();
+				} else {
+					// Players who had the atlas before the setup existed: say once that it's there.
+					AtlasConfig.get().seenGuide = true;
+					AtlasConfig.save();
+					notice(Component.translatable("gui.parchment_atlas.setup.new_notice"), this::openSetup, SETUP_NOTICE_MILLIS);
+				}
+			}
+		}
+		if (setupRequested) {
+			setupRequested = false;
+			openSetup();
+		}
+		if (focusRequest != null) {
+			// Opened from a link in chat: the spot it names, on your own dimension's map.
+			Identifier own = playerDimension();
+			if (own != null && !viewingOwnDimension()) switchTo(own);
+			centerOn(focusRequest[0] + 0.5, focusRequest[1] + 0.5);
+			focusRequest = null;
+		}
 
 		String previousSearch = searchBox == null ? "" : searchBox.getValue();
 		// Ink on parchment like the marker editor's name field: no box, a lighter strip with an underline (drawn in
@@ -256,13 +293,19 @@ public class AtlasScreen extends Screen {
 	private void undo() {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		MarkerHistory.Change change = storage == null ? null : storage.history().undo(storage);
-		if (change != null) afterHistory(change, "gui.parchment_atlas.history.undone");
+		if (change != null) {
+			AtlasSounds.turnBack();
+			afterHistory(change, "gui.parchment_atlas.history.undone");
+		}
 	}
 
 	private void redo() {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		MarkerHistory.Change change = storage == null ? null : storage.history().redo(storage);
-		if (change != null) afterHistory(change, "gui.parchment_atlas.history.redone");
+		if (change != null) {
+			AtlasSounds.turnBack();
+			afterHistory(change, "gui.parchment_atlas.history.redone");
+		}
 	}
 
 	/** Shows what was undone or redone: switches to its dimension and brings the marker into view if needed. */
@@ -332,6 +375,7 @@ public class AtlasScreen extends Screen {
 		if (searchBox != null) searchBox.setValue("");
 		setFocused(null);
 		centerOn(shared.x() + 0.5, shared.z() + 0.5);
+		AtlasSounds.mark();
 		markerNotice("gui.parchment_atlas.marker.added_notice", marker);
 	}
 
@@ -342,13 +386,13 @@ public class AtlasScreen extends Screen {
 
 	// ---- right-click menu (a list row, a marker, or an empty spot on the map) -----------------------------------------
 
-	private enum MenuAction { GO_TO, EDIT, TODO, COPY, SHARE, DELETE, ADD_HERE, MEASURE, EXPORT_VIEW }
+	private enum MenuAction { GO_TO, EDIT, TODO, COPY, SHARE, TELEPORT, DELETE, ADD_HERE, MEASURE, EXPORT_VIEW }
 
 	/** Marker actions for a marker, or spot actions (add, measure, copy) for the empty map at wx, wz. */
 	private record RowMenu(@Nullable Marker marker, Identifier dimension, int x, int y, int wx, int wz, List<MenuAction> actions) {
 	}
 
-	private static final List<MenuAction> MARKER_ACTIONS = List.of(MenuAction.GO_TO, MenuAction.EDIT, MenuAction.TODO, MenuAction.COPY, MenuAction.SHARE, MenuAction.DELETE);
+	private static final List<MenuAction> MARKER_ACTIONS = List.of(MenuAction.GO_TO, MenuAction.EDIT, MenuAction.TODO, MenuAction.COPY, MenuAction.SHARE, MenuAction.TELEPORT, MenuAction.DELETE);
 	private static final List<MenuAction> SPOT_ACTIONS = List.of(MenuAction.ADD_HERE, MenuAction.MEASURE, MenuAction.COPY, MenuAction.EXPORT_VIEW);
 
 	private @Nullable RowMenu rowMenu;
@@ -386,6 +430,7 @@ public class AtlasScreen extends Screen {
 			};
 			case COPY -> "gui.parchment_atlas.menu.copy";
 			case SHARE -> "gui.parchment_atlas.menu.share";
+			case TELEPORT -> "gui.parchment_atlas.menu.teleport";
 			case DELETE -> "gui.parchment_atlas.menu.delete";
 			case ADD_HERE -> "gui.parchment_atlas.menu.add_here";
 			case MEASURE -> "gui.parchment_atlas.menu.measure";
@@ -424,8 +469,9 @@ public class AtlasScreen extends Screen {
 			if (i == hovered || hovered < 0 && i == menuSelected) g.fill(box[0] + 1, ry, box[0] + box[2] - 1, ry + MENU_ROW_H, Theme.hover());
 			MenuAction a = menu.actions().get(i);
 			// A deep red that stays readable (4.5:1) on the parchment even when hovered.
-			int color = a == MenuAction.DELETE ? 0xFF861A14 : Theme.ink();
-			if (a == MenuAction.DELETE && Theme.dark()) color = 0xFFFF8A80;
+			int color = a == MenuAction.DELETE ? InkButton.dangerInk() : Theme.ink();
+			// Teleporting needs cheats (or operator) and the marker in your dimension: grayed out otherwise.
+			if (a == MenuAction.TELEPORT && !Teleport.allowed(menu.dimension())) color = (Theme.inkSoft() & 0x00FFFFFF) | 0x80000000;
 			g.text(font, menuLabel(a, menu), box[0] + 6, ry + 2, color, false);
 		}
 	}
@@ -459,8 +505,18 @@ public class AtlasScreen extends Screen {
 						minecraft.keyboardHandler.setClipboard(text);
 						notice(Component.translatable("gui.parchment_atlas.shared", text), false, 6000);
 					}
+					case TELEPORT -> {
+						if (!Teleport.allowed(menu.dimension())) {
+							notice(Component.translatable(Teleport.ownDimension(menu.dimension())
+								? "gui.parchment_atlas.teleport.needs_cheats" : "gui.parchment_atlas.teleport.other_dimension"), false, 5000);
+							return;
+						}
+						onClose();
+						Teleport.to(m.x(), m.z(), menu.dimension());
+					}
 					case DELETE -> {
 						storage.history().delete(storage, menu.dimension(), m);
+						AtlasSounds.erase();
 						notice(Component.translatable("gui.parchment_atlas.undo.notice", displayName(m)), true, UNDO_NOTICE_MILLIS);
 					}
 					default -> {
@@ -634,6 +690,52 @@ public class AtlasScreen extends Screen {
 		g.pose().popMatrix();
 	}
 
+	private static final long SETUP_NOTICE_MILLIS = 12000;
+
+	private void openSetup() {
+		setup = new SetupGuide(font, this::closeSetup);
+		helpOpen = false;
+		listOpen = false;
+		if (searchBox != null) searchBox.visible = false;
+	}
+
+	private void closeSetup() {
+		setup = null;
+		AtlasConfig.get().seenGuide = true;
+		AtlasConfig.save();
+	}
+
+	/** Set by {@link #openAt}: where the next atlas init centers the map. */
+	private static int @Nullable [] focusRequest;
+
+	private static boolean openRequested;
+
+	/** Opens the atlas at the end of this tick, centered on a spot in your dimension (for links in chat). */
+	public static void openAt(int x, int z) {
+		focusRequest = new int[]{x, z};
+		openRequested = true;
+	}
+
+	/** Whether {@link #openAt} asked for the atlas to open; asking again clears it. */
+	public static boolean takeOpenRequest() {
+		boolean requested = openRequested;
+		openRequested = false;
+		return requested;
+	}
+
+	/** Opens the setup the next time the atlas opens (or now, if Settings was opened from it). */
+	public static void requestSetup() {
+		setupRequested = true;
+	}
+
+	/** The setup's choice steps sit on the left page, inside the map's frame. */
+	private void drawSetup(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+		if (setup == null) return;
+		int dockX = toScreenX(MAP_X) + 4, dockY = toScreenY(MAP_Y) + 4;
+		int dockMaxW = toScreenX(bookW / 2.0) - dockX - 4;
+		setup.draw(g, width, height, dockX, dockY, dockMaxW, mouseX, mouseY);
+	}
+
 	/** The shown dimension's name, right of the dimension tabs (the tabs themselves are icons). */
 	private void drawTabCaption(GuiGraphicsExtractor g) {
 		Identifier viewed = viewedDimension();
@@ -664,6 +766,41 @@ public class AtlasScreen extends Screen {
 		Identifier own = playerDimension();
 		if (own != null && !viewingOwnDimension()) switchTo(own);
 		centerOnPlayer();
+	}
+
+	/**
+	 * A fresh opening: back where you last looked at your own dimension's map in this world, at the zoom you left
+	 * (zoom is kept anyway), with a notice that Space brings you back to yourself. Centered on you the first time.
+	 */
+	private void reopen() {
+		forgetOtherWorlds();
+		Identifier own = playerDimension();
+		double[] saved = own != null ? tabCenters.get(own) : null;
+		if (saved == null) {
+			centerOnPlayer();
+			return;
+		}
+		centerX = saved[0];
+		centerZ = saved[1];
+		LocalPlayer player = minecraft.player;
+		boolean onScreen = player != null && inMap(worldToBookX(player.getX()), worldToBookY(player.getZ()));
+		if (!onScreen) notice(Component.translatable("gui.parchment_atlas.left_off"), this::returnToPlayer, 5000);
+	}
+
+	/** Drops the remembered places if they were left in another world (another save, server or realm). */
+	private static void forgetOtherWorlds() {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		if (tabCentersFor != storage) {
+			tabCenters.clear();
+			tabCentersFor = storage;
+		}
+	}
+
+	/** Notes where the map was left (see {@link #reopen}). */
+	private void rememberView() {
+		forgetOtherWorlds();
+		Identifier viewed = viewedDimension();
+		if (viewed != null) tabCenters.put(viewed, new double[]{centerX, centerZ});
 	}
 
 	private void centerOnPlayer() {
@@ -815,6 +952,7 @@ public class AtlasScreen extends Screen {
 	private void switchTo(Identifier dimension) {
 		Identifier from = viewedDimension();
 		if (dimension.equals(from)) return;
+		AtlasSounds.turnPage();
 		if (from != null) tabCenters.put(from, new double[]{centerX, centerZ});
 		viewing = dimension.equals(playerDimension()) ? null : dimension;
 		mode = Mode.NORMAL;
@@ -882,10 +1020,11 @@ public class AtlasScreen extends Screen {
 		g.pose().scale(bookScale, bookScale);
 		for (int i = 0; i < tabs.size(); i++) {
 			Identifier dimension = tabs.get(i);
-			boolean extended = i == hovered || dimension.equals(viewed);
+			boolean extended = dimension.equals(viewed);
 			int x = tabX(i);
-			// Tabs not in use are tucked further under the book, so the open one clearly hangs lower.
-			int drop = extended ? 0 : -3;
+			// Tabs not in use are tucked further under the book, so the open one clearly hangs lower; hovering one
+			// only nudges it down, like the bookmarks.
+			int drop = extended ? 0 : i == hovered ? -3 + HOVER_NUDGE : -3;
 			// The right-hand bookmark ribbon, turned a quarter clockwise so it hangs below the book.
 			g.pose().pushMatrix();
 			g.pose().translate(x + TAB_W, bookH - 10 + drop);
@@ -906,9 +1045,9 @@ public class AtlasScreen extends Screen {
 		List<FormattedCharSequence> lines = new ArrayList<>();
 		lines.add(dimensionName(dimension).getVisualOrderText());
 		if (dimension.equals(playerDimension())) {
-			lines.add(Component.translatable("gui.parchment_atlas.dimension_tab.here").withColor(0xAAAAAA).getVisualOrderText());
+			lines.add(Component.translatable("gui.parchment_atlas.dimension_tab.here").withColor(Theme.tooltipSoft()).getVisualOrderText());
 		}
-		lines.add(Component.translatable("gui.parchment_atlas.dimension_tab.keys").withColor(0x999999).getVisualOrderText());
+		lines.add(Component.translatable("gui.parchment_atlas.dimension_tab.keys").withColor(Theme.tooltipSoft()).getVisualOrderText());
 		return lines;
 	}
 
@@ -1017,7 +1156,7 @@ public class AtlasScreen extends Screen {
 			rulerBX = bookToWorldX(bx);
 			rulerBZ = bookToWorldZ(by);
 		}
-		boolean playerHovered = !helpOpen && rowMenu == null && inMap(bx, by) && onPlayer(bx, by);
+		boolean playerHovered = !helpOpen && setup == null && rowMenu == null && inMap(bx, by) && onPlayer(bx, by);
 
 		// Map contents, clipped to the page area. The scissor is set while the pose is still identity.
 		g.enableScissor(toScreenX(MAP_X), toScreenY(MAP_Y), toScreenX(MAP_X + mapW), toScreenY(MAP_Y + mapH));
@@ -1033,6 +1172,8 @@ public class AtlasScreen extends Screen {
 			if (portalOverlayShown()) drawPortalOverlay(g, storage, dimension);
 			BookRenderer.drawShade(g, 0, 0, bookW, bookH);
 			if (hoveredBiome != null) drawBiomeHighlight(g, hoveredBiome.biome());
+			drawCompass(g);
+			if (AtlasConfig.get().edgeCoordinates) drawEdgeTicks(g);
 			if (!markersHidden) drawTrails(g, storage, dimension);
 			if (!markersHidden && portalOverlayShown()) hoveredPartnerMarker = drawPartnerMarkers(g, storage, dimension, markers, bx, by);
 			hoveredMarkerGroup = null;
@@ -1055,7 +1196,7 @@ public class AtlasScreen extends Screen {
 		g.pose().scale(bookScale, bookScale);
 		BookRenderer.drawFrame(BookRenderer.of(g), 0, 0, bookW, bookH);
 		if (AtlasConfig.get().showScaleBar) drawScaleBar(g);
-		int hoveredZoom = helpOpen ? 0 : zoomButtonAt(bx, by);
+		int hoveredZoom = helpOpen || setup != null ? 0 : zoomButtonAt(bx, by);
 		drawZoomButtons(g, hoveredZoom);
 		drawZoomLabel(g);
 		drawNotice(g, storage, bx, by);
@@ -1071,6 +1212,7 @@ public class AtlasScreen extends Screen {
 		if (helpOpen) drawHelp(g);
 
 		super.extractRenderState(g, mouseX, mouseY, delta);
+		drawSetup(g, mouseX, mouseY);
 		if (listOpen && searchBox != null && searchBox.getValue().isEmpty() && !searchBox.isFocused()) {
 			g.text(font, Component.translatable(switch (listTab) {
 					case MARKERS -> "gui.parchment_atlas.list.search";
@@ -1082,28 +1224,28 @@ public class AtlasScreen extends Screen {
 
 		List<Identifier> tabs = tabs();
 		if (hoveredZoom != 0) {
-			g.setTooltipForNextFrame(font, Component.translatable(hoveredZoom > 0 ? "gui.parchment_atlas.zoom_in" : "gui.parchment_atlas.zoom_out"), mouseX, mouseY);
+			ParchmentTooltip.draw(g, font, Component.translatable(hoveredZoom > 0 ? "gui.parchment_atlas.zoom_in" : "gui.parchment_atlas.zoom_out"), mouseX, mouseY, width, height);
 		} else if (helpLinkHovered) {
-			g.setTooltipForNextFrame(font, Component.translatable("gui.parchment_atlas.help.link_tooltip"), mouseX, mouseY);
-		} else if (helpOpen) {
-			// No tooltips over the shortcut list.
+			ParchmentTooltip.draw(g, font, Component.translatable("gui.parchment_atlas.help.link_tooltip"), mouseX, mouseY, width, height);
+		} else if (helpOpen || setup != null) {
+			// No tooltips over the shortcut list or the guide.
 		} else if (hoveredBookmark != null) {
-			g.setTooltipForNextFrame(font, bookmarkTitle(hoveredBookmark), mouseX, mouseY);
+			ParchmentTooltip.draw(g, font, bookmarkTitle(hoveredBookmark), mouseX, mouseY, width, height);
 		} else if (hoveredMarkerGroup != null && hoveredMarker == null && mode != Mode.RULER) {
-			g.setTooltipForNextFrame(font, groupTooltip(hoveredMarkerGroup), mouseX, mouseY);
+			ParchmentTooltip.draw(g, font, groupTooltip(hoveredMarkerGroup), mouseX, mouseY, width, height);
 		} else if (hoveredRow != null) {
 			// Long names are cut short in the list; the tooltip has the full name and where it is.
-			g.setTooltipForNextFrame(font, rowTooltip(hoveredRow, listRowDimension(bx, by)), mouseX, mouseY);
+			ParchmentTooltip.draw(g, font, rowTooltip(hoveredRow, listRowDimension(bx, by)), mouseX, mouseY, width, height);
 		} else if (hoveredBiome != null) {
-			g.setTooltipForNextFrame(font, biomeTooltip(hoveredBiome), mouseX, mouseY);
+			ParchmentTooltip.draw(g, font, biomeTooltip(hoveredBiome), mouseX, mouseY, width, height);
 		} else if (hoveredTab >= 0 && hoveredTab < tabs.size()) {
-			g.setTooltipForNextFrame(font, tabTooltip(tabs.get(hoveredTab)), mouseX, mouseY);
+			ParchmentTooltip.draw(g, font, tabTooltip(tabs.get(hoveredTab)), mouseX, mouseY, width, height);
 		} else if (hoveredMarker != null && mode != Mode.RULER) {
-			g.setTooltipForNextFrame(font, markerTooltip(hoveredMarker), mouseX, mouseY);
+			ParchmentTooltip.draw(g, font, markerTooltip(hoveredMarker), mouseX, mouseY, width, height);
 		} else if (playerHovered && mode != Mode.RULER) {
-			g.setTooltipForNextFrame(font, playerTooltip(), mouseX, mouseY);
+			ParchmentTooltip.draw(g, font, playerTooltip(), mouseX, mouseY, width, height);
 		} else if (hoveredPartnerMarker != null) {
-			g.setTooltipForNextFrame(font, partnerMarkerTooltip(hoveredPartnerMarker, dimension), mouseX, mouseY);
+			ParchmentTooltip.draw(g, font, partnerMarkerTooltip(hoveredPartnerMarker, dimension), mouseX, mouseY, width, height);
 		}
 	}
 
@@ -1112,35 +1254,42 @@ public class AtlasScreen extends Screen {
 		List<FormattedCharSequence> lines = new ArrayList<>();
 		Component label = marker.labelComponent();
 		if (label != null) lines.add(label.getVisualOrderText());
-		lines.add(icon.displayName().copy().withColor(0xAAAAAA).getVisualOrderText());
-		lines.add(Component.translatable("gui.parchment_atlas.marker.at", marker.x(), marker.z()).withColor(0x999999).getVisualOrderText());
+		if (marker.hasNote()) lines.addAll(font.split(Component.literal(marker.note()).withStyle(ChatFormatting.ITALIC), 180));
+		lines.add(icon.displayName().copy().withColor(Theme.tooltipSoft()).getVisualOrderText());
+		lines.add(Component.translatable("gui.parchment_atlas.marker.at", marker.x(), marker.z()).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		LocalPlayer player = minecraft.player;
 		if (player != null && viewingOwnDimension()) {
 			long away = Math.round(Math.hypot(marker.x() + 0.5 - player.getX(), marker.z() + 0.5 - player.getZ()));
-			lines.add(Component.translatable("gui.parchment_atlas.marker.away", formatBlocks(away)).withColor(0x999999).getVisualOrderText());
+			lines.add(Component.translatable("gui.parchment_atlas.marker.away", formatBlocks(away)).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		}
 		if (marker.isTodo()) {
 			lines.add(Component.translatable(marker.task() == Marker.Task.OPEN ? "gui.parchment_atlas.marker.task_open_hint" : "gui.parchment_atlas.marker.task_done_hint")
-				.withColor(0x999999).getVisualOrderText());
+				.withColor(Theme.tooltipSoft()).getVisualOrderText());
 		}
 		return lines;
 	}
 
 	/** Biome and coordinates under the cursor, above the book's top-left corner (below the book on tiny screens). */
 	private void drawCursorInfo(GuiGraphicsExtractor g, DimensionAtlas atlas, double bx, double by) {
-		statusY = bookY >= 12 ? bookY - 11 : toScreenY(bookH + TAB_OUT) + 2;
+		statusY = bookY >= 15 ? bookY - 12 : toScreenY(bookH + TAB_OUT) + 4;
 		if (!AtlasConfig.get().showCursorInfo || !inMap(bx, by)) return;
 		int left = bookX, right = toScreenX(bookW);
 		int wx = Mth.floor(bookToWorldX(bx));
 		int wz = Mth.floor(bookToWorldZ(by));
 		TileKey key = atlas.get(wx >> 4, wz >> 4);
-		Component where = Component.translatable("gui.parchment_atlas.coords", wx, wz);
+		Component where = Component.translatable("gui.parchment_atlas.coords", wx, wz).withColor(Theme.tooltipSoft());
 		Component line = key == null
 			? Component.translatable("gui.parchment_atlas.unexplored").append("  ").append(where)
 			: biomeName(key.biome()).copy().append(drawnLike(key.biome())).append("  ").append(where);
 		if (left + font.width(line) <= right) {
-			g.fill(left - 2, statusY - 2, left + font.width(line) + 2, statusY + 10, STATUS_BACKING);
-			g.text(font, line, left, statusY, 0xFFFFFFFF, true);
+			// A slip of parchment like the tooltips: ink outline, paper, lighter top edge, darker bottom edge.
+			int x0 = left - 4, y0 = statusY - 3, x1 = left + font.width(line) + 4, y1 = statusY + 11;
+			g.fill(x0 + 1, y0 + 2, x1 + 1, y1 + 1, 0x40000000);
+			g.fill(x0, y0, x1, y1, Theme.tooltipBorder());
+			g.fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, Theme.tooltipPaper());
+			g.fill(x0 + 1, y0 + 1, x1 - 1, y0 + 2, Theme.tooltipEdgeLight());
+			g.fill(x0 + 1, y1 - 2, x1 - 1, y1 - 1, Theme.tooltipEdgeDark());
+			g.text(font, line, left, statusY, Theme.ink(), false);
 		}
 	}
 
@@ -1239,7 +1388,7 @@ public class AtlasScreen extends Screen {
 	private static Component drawnLike(Identifier biome) {
 		Identifier lookalike = BiomeTileProviders.lookalikeFor(biome);
 		if (lookalike == null) return Component.literal("");
-		return Component.literal(" ").append(Component.translatable("gui.parchment_atlas.drawn_like", biomeName(lookalike)).withColor(0xB8B8B8));
+		return Component.literal(" ").append(Component.translatable("gui.parchment_atlas.drawn_like", biomeName(lookalike)).withColor(Theme.tooltipSoft()));
 	}
 
 	private static Component biomeName(Identifier biome) {
@@ -1273,6 +1422,9 @@ public class AtlasScreen extends Screen {
 		};
 	}
 
+	/** How far a hovered bookmark slides out (a switched-on one is pulled out fully). */
+	private static final int HOVER_NUDGE = 2;
+
 	/** Bookmark tabs on both edges, drawn over the book's cover like Antique Atlas does. */
 	private void drawBookmarks(GuiGraphicsExtractor g, @Nullable Bookmark hovered) {
 		g.pose().pushMatrix();
@@ -1280,8 +1432,10 @@ public class AtlasScreen extends Screen {
 		g.pose().scale(bookScale, bookScale);
 		for (Bookmark b : Bookmark.values()) {
 			if (!available(b)) continue;
-			boolean extended = b == hovered || isActive(b);
-			int x = bookmarkX(b), y = bookmarkY(b);
+			// Pulled all the way out while it's switched on; hovering only nudges it, so "on" never looks like "hovered".
+			boolean extended = isActive(b);
+			int nudge = b == hovered && !extended ? HOVER_NUDGE : 0;
+			int x = bookmarkX(b) + (b.right ? nudge : -nudge), y = bookmarkY(b);
 			g.blit(RenderPipelines.GUI_TEXTURED, b.right ? BOOKMARK_RIGHT : BOOKMARK_LEFT, x, y, 0.0F, extended ? 0.0F : BOOKMARK_H,
 				BOOKMARK_W, BOOKMARK_H, BOOKMARK_W, BOOKMARK_H * 2, ARGB.opaque(b.tint));
 			Identifier icon = b == Bookmark.VISIBILITY && markersHidden ? ParchmentAtlas.id("textures/gui/icons/show_markers.png") : b.icon;
@@ -1449,9 +1603,9 @@ public class AtlasScreen extends Screen {
 	private List<FormattedCharSequence> rowTooltip(Marker marker, @Nullable Identifier dimension) {
 		List<FormattedCharSequence> lines = new ArrayList<>(markerTooltip(marker));
 		if (dimension != null && !dimension.equals(viewedDimension())) {
-			lines.add(1, Component.translatable("gui.parchment_atlas.list.in_dimension", dimensionName(dimension)).withColor(0xAAAAAA).getVisualOrderText());
+			lines.add(1, Component.translatable("gui.parchment_atlas.list.in_dimension", dimensionName(dimension)).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		}
-		lines.add(Component.translatable("gui.parchment_atlas.list.row_hint").withColor(0x999999).getVisualOrderText());
+		lines.add(Component.translatable("gui.parchment_atlas.list.row_hint").withColor(Theme.tooltipSoft()).getVisualOrderText());
 		return lines;
 	}
 
@@ -1463,13 +1617,13 @@ public class AtlasScreen extends Screen {
 		List<FormattedCharSequence> lines = new ArrayList<>();
 		Component label = marker.labelComponent();
 		if (label != null) lines.add(label.getVisualOrderText());
-		lines.add(icon.displayName().copy().withColor(0xAAAAAA).getVisualOrderText());
+		lines.add(icon.displayName().copy().withColor(Theme.tooltipSoft()).getVisualOrderText());
 		Component where = Component.translatable(PortalOverlay.OVERWORLD.equals(partner)
 			? "gui.parchment_atlas.dimension.overworld" : "gui.parchment_atlas.dimension.nether");
 		lines.add(Component.translatable("gui.parchment_atlas.portal_overlay.marker_there", where, marker.x(), marker.z())
-			.withColor(0x999999).getVisualOrderText());
+			.withColor(Theme.tooltipSoft()).getVisualOrderText());
 		lines.add(Component.translatable("gui.parchment_atlas.portal_overlay.marker_here",
-			Mth.floor(marker.x() * factor), Mth.floor(marker.z() * factor)).withColor(0x999999).getVisualOrderText());
+			Mth.floor(marker.x() * factor), Mth.floor(marker.z() * factor)).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		return lines;
 	}
 
@@ -1558,6 +1712,16 @@ public class AtlasScreen extends Screen {
 		groupedIds = newGroupedIds;
 		MarkerGroup hoveredGroup = hovered == null && inMap(mouseBookX, mouseBookY) ? groupAt(mouseBookX, mouseBookY) : null;
 
+		// Paper halos first, all of them, so one icon's halo never covers its neighbour.
+		int halo = Theme.halo() & 0xFFFFFF | 0xD0 << 24;
+		for (int i : singles) {
+			Marker marker = visible.get(i);
+			MarkerTextures.get(marker.icon()).drawHalo(g, (float) positions.get(i)[0], (float) positions.get(i)[1], scale, marker.colored(), halo);
+		}
+		for (MarkerGroup group : markerGroups) {
+			Marker first = group.members().getFirst();
+			MarkerTextures.get(first.icon()).drawHalo(g, (float) group.x(), (float) group.y(), scale, first.colored(), halo);
+		}
 		for (int i : singles) {
 			Marker marker = visible.get(i);
 			double mx = positions.get(i)[0], my = positions.get(i)[1];
@@ -1586,10 +1750,16 @@ public class AtlasScreen extends Screen {
 
 	private @Nullable MarkerGroup hoveredMarkerGroup;
 
-	/** A marker's name centered under it, on a parchment backing, shortened to keep the map readable. */
+	/**
+	 * A marker's name centered under it, shortened to keep the map readable. Lettered onto the map in spaced small
+	 * capitals with a paper halo; names with letters that lettering doesn't cover go on a parchment backing in the
+	 * game's font.
+	 */
 	private void drawMarkerLabel(GuiGraphicsExtractor g, Marker marker, double cx, double top) {
 		String name = marker.label();
 		int max = 90;
+		int ink = marker.task() == Marker.Task.DONE ? Theme.inkSoft() : Theme.ink();
+		if (MapLabels.draw(g, MapLettering.fit(name, max), cx, top, ink)) return;
 		if (font.width(Component.literal(name)) > max) {
 			while (name.length() > 1 && font.width(Component.literal(name + "…")) > max) name = name.substring(0, name.length() - 1);
 			name += "…";
@@ -1613,11 +1783,11 @@ public class AtlasScreen extends Screen {
 		List<FormattedCharSequence> lines = new ArrayList<>();
 		lines.add(Component.translatable("gui.parchment_atlas.group.title", group.members().size()).getVisualOrderText());
 		int shown = Math.min(8, group.members().size());
-		for (int i = 0; i < shown; i++) lines.add(Component.literal("• " + displayName(group.members().get(i))).withColor(0xAAAAAA).getVisualOrderText());
+		for (int i = 0; i < shown; i++) lines.add(Component.literal("• " + displayName(group.members().get(i))).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		if (group.members().size() > shown) {
-			lines.add(Component.translatable("gui.parchment_atlas.group.more", group.members().size() - shown).withColor(0xAAAAAA).getVisualOrderText());
+			lines.add(Component.translatable("gui.parchment_atlas.group.more", group.members().size() - shown).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		}
-		lines.add(Component.translatable("gui.parchment_atlas.group.click").withColor(0x999999).getVisualOrderText());
+		lines.add(Component.translatable("gui.parchment_atlas.group.click").withColor(Theme.tooltipSoft()).getVisualOrderText());
 		return lines;
 	}
 
@@ -1697,11 +1867,71 @@ public class AtlasScreen extends Screen {
 		lines.add(Component.translatable("gui.parchment_atlas.player.title").getVisualOrderText());
 		Component facing = Component.translatable("gui.parchment_atlas.player.facing." + MapText.facing(player.getYRot()));
 		lines.add(Component.translatable("gui.parchment_atlas.player.at", Mth.floor(player.getX()), Mth.floor(player.getZ()), facing)
-			.withColor(0xAAAAAA).getVisualOrderText());
+			.withColor(Theme.tooltipSoft()).getVisualOrderText());
 		if (playerOffMap()) {
-			lines.add(Component.translatable("gui.parchment_atlas.player.off_map").withColor(0x999999).getVisualOrderText());
+			lines.add(Component.translatable("gui.parchment_atlas.player.off_map").withColor(Theme.tooltipSoft()).getVisualOrderText());
 		}
 		return lines;
+	}
+
+	/**
+	 * Ink ticks with lettered coordinates along the map's top and left edges (beside the list when it's open), every
+	 * round number of blocks that keeps them well apart at this zoom. Corners stay clear for the compass, the scale
+	 * bar and the notice strip.
+	 */
+	private void drawEdgeTicks(GuiGraphicsExtractor g) {
+		double ppb = pixelsPerBlock();
+		long step = MapText.tickStep(ppb, 64);
+		int left = listOpen ? listX() + listW() : MAP_X;
+		int halo = Theme.halo(), ink = Theme.ink(), soft = Theme.inkSoft();
+		// Along the top: x coordinates.
+		long firstX = Math.floorDiv((long) Math.ceil(bookToWorldX(left)), step) * step;
+		for (long wx = firstX; ; wx += step) {
+			int x = (int) Math.round(worldToBookX(wx));
+			if (x > MAP_X + mapW - ROSE_INSET - 36) break;
+			if (x < left + 22) continue;
+			g.fill(x - 1, MAP_Y, x + 2, MAP_Y + 5, halo);
+			g.fill(x, MAP_Y, x + 1, MAP_Y + 4, ink);
+			drawTickLabel(g, formatBlocks(wx), x + 0.5, MAP_Y + 7, true, soft);
+		}
+		// Down the left: z coordinates.
+		long firstZ = Math.floorDiv((long) Math.ceil(bookToWorldZ(MAP_Y)), step) * step;
+		for (long wz = firstZ; ; wz += step) {
+			int y = (int) Math.round(worldToBookY(wz));
+			if (y > MAP_Y + mapH - 34) break;
+			if (y < MAP_Y + 22) continue;
+			g.fill(left, y - 1, left + 5, y + 2, halo);
+			g.fill(left, y, left + 4, y + 1, ink);
+			drawTickLabel(g, formatBlocks(wz), left + 7, y - 4, false, soft);
+		}
+	}
+
+	/** A tick's number: lettered when Map Lettering is on, otherwise in the game's font on a parchment backing. */
+	private void drawTickLabel(GuiGraphicsExtractor g, String text, double x, int top, boolean centered, int color) {
+		if (centered ? MapLabels.draw(g, text, x, top, color) : MapLabels.drawAt(g, text, x, top, color)) return;
+		Component label = Component.literal(text);
+		int w = font.width(label), x0 = (int) Math.round(centered ? x - w / 2.0 : x);
+		g.fill(x0 - 2, top - 1, x0 + w + 1, top + 9, Theme.labelBacking());
+		g.text(font, label, x0, top, color, false);
+	}
+
+	/**
+	 * An ink compass rose in the map's top-right corner, north point in red, on a faint paper disc so it reads over
+	 * the map. North is always up on the atlas, so it never turns.
+	 */
+	private void drawCompass(GuiGraphicsExtractor g) {
+		int cx = MAP_X + mapW - ROSE_INSET, cy = MAP_Y + ROSE_INSET + 4;
+		int disc = Theme.halo() & 0xFFFFFF | 0x90 << 24, radius = ROSE / 2 + 3;
+		for (int dy = -radius; dy <= radius; dy++) {
+			int half = (int) Math.round(Math.sqrt(radius * radius - dy * dy + 0.25));
+			g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, disc);
+		}
+		g.blit(RenderPipelines.GUI_TEXTURED, Theme.texture(COMPASS_ROSE, Theme.Kind.INK), cx - ROSE / 2, cy - ROSE / 2, 0.0F, 0.0F, ROSE, ROSE, ROSE, ROSE);
+		int top = cy - ROSE / 2 - 10;
+		if (!MapLabels.draw(g, "N", cx + 0.5, top, Theme.ink())) {
+			Component n = Component.literal("N");
+			g.text(font, n, cx + 1 - font.width(n) / 2, top - 1, Theme.ink(), false);
+		}
 	}
 
 	private void drawPlayer(GuiGraphicsExtractor g) {
@@ -1712,13 +1942,7 @@ public class AtlasScreen extends Screen {
 		boolean offMap = playerOffMap();
 		// Snap the arrow to 16 directions, like a compass rose.
 		float yaw = Math.round(player.getYRot() / 22.5F) * 22.5F;
-		g.pose().pushMatrix();
-		g.pose().translate(px, py);
-		g.pose().scale(1.25F, 1.25F);
-		g.pose().rotate((float) Math.toRadians(180 + yaw));
-		g.pose().translate(-3.5F, -4.0F);
-		g.blit(RenderPipelines.GUI_TEXTURED, PLAYER, 0, 0, 0.0F, 0.0F, 7, 8, 7, 8, offMap ? 0x80FFFFFF : 0xFFFFFFFF);
-		g.pose().popMatrix();
+		PlayerArrow.draw(g, px, py, yaw, 1.0F, offMap ? 0x80 : 0xFF);
 	}
 
 	// ---- scale bar and ruler --------------------------------------------------------------------------------------
@@ -1754,8 +1978,24 @@ public class AtlasScreen extends Screen {
 		int blocks = scaleBarBlocks(pixelsPerBlock());
 		int length = (int) Math.round(blocks * pixelsPerBlock());
 		int x0 = scaleBarX(), y = MAP_Y + mapH - 10;
-		// Parchment backing so the bar stays readable over dark forests and oceans.
 		Component label = scaleBarLabel();
+		String text = label.getString();
+		if (MapLabels.letters(text)) {
+			// Lettered like the marker names: the bar and its ends get the same paper halo as the letters.
+			int halo = Theme.halo();
+			g.fill(x0 - 2, y - 1, x0 + length + 2, y + 2, halo);
+			g.fill(x0 - 1, y - 2, x0 + length + 1, y + 3, halo);
+			g.fill(x0 - 2, y - 4, x0 + 3, y + 2, halo);
+			g.fill(x0 + length - 3, y - 4, x0 + length + 2, y + 2, halo);
+			g.fill(x0 + length / 2 - 1, y - 3, x0 + length / 2 + 2, y + 1, halo);
+			g.fill(x0, y, x0 + length, y + 1, Theme.ink());
+			g.fill(x0, y - 3, x0 + 1, y + 2, Theme.ink());
+			g.fill(x0 + length - 1, y - 3, x0 + length, y + 2, Theme.ink());
+			g.fill(x0 + length / 2, y - 2, x0 + length / 2 + 1, y + 1, Theme.ink());
+			MapLabels.drawAt(g, text, x0, y - 11, Theme.ink());
+			return;
+		}
+		// Parchment backing so the bar stays readable over dark forests and oceans.
 		g.fill(x0 - 3, y - 13, scaleBarRight(), y + 5, Theme.labelBacking());
 		g.fill(x0, y, x0 + length, y + 1, Theme.ink());
 		g.fill(x0, y - 3, x0 + 1, y + 2, Theme.ink());
@@ -1860,7 +2100,7 @@ public class AtlasScreen extends Screen {
 			List<Marker> entries = new ArrayList<>();
 			for (Marker m : markers) {
 				if (listTab == ListTab.TODO && !m.isTodo()) continue;
-				if (query.isEmpty() || displayName(m).toLowerCase(Locale.ROOT).contains(query)) entries.add(m);
+				if (matches(m, query)) entries.add(m);
 			}
 			Comparator<Marker> byDistance = Comparator.comparingDouble(m -> Math.hypot(m.x() - origin[0], m.z() - origin[1]));
 			Comparator<Marker> openFirst = Comparator.comparingInt(m -> m.task() == Marker.Task.DONE ? 1 : 0);
@@ -1875,7 +2115,7 @@ public class AtlasScreen extends Screen {
 					List<Marker> found = new ArrayList<>();
 					for (Marker m : storage.getMarkers(other)) {
 						if (listTab == ListTab.TODO && !m.isTodo()) continue;
-						if (query.isEmpty() || displayName(m).toLowerCase(Locale.ROOT).contains(query)) found.add(m);
+						if (matches(m, query)) found.add(m);
 					}
 					found.sort(listTab == ListTab.TODO ? openFirst.thenComparing(MarkerSortName.INSTANCE) : MarkerSortName.INSTANCE);
 					entries.addAll(found);
@@ -2028,12 +2268,12 @@ public class AtlasScreen extends Screen {
 		List<FormattedCharSequence> lines = new ArrayList<>();
 		lines.add(biomeName(r.biome()).getVisualOrderText());
 		lines.add(Component.translatable(r.areas().size() == 1 ? "gui.parchment_atlas.list.biome_chunks_one_area" : "gui.parchment_atlas.list.biome_chunks",
-			formatBlocks(r.chunkCount()), r.areas().size()).withColor(0xAAAAAA).getVisualOrderText());
+			formatBlocks(r.chunkCount()), r.areas().size()).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		if (r.biome().equals(biomeCycle) && biomeCycleTargets.size() > 1) {
-			lines.add(Component.translatable("gui.parchment_atlas.list.biome_area", biomeCycleIndex + 1, biomeCycleTargets.size()).withColor(0xAAAAAA).getVisualOrderText());
+			lines.add(Component.translatable("gui.parchment_atlas.list.biome_area", biomeCycleIndex + 1, biomeCycleTargets.size()).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		}
 		lines.add(Component.translatable(r.areas().size() == 1 ? "gui.parchment_atlas.list.biome_click_one" : "gui.parchment_atlas.list.biome_click")
-			.withColor(0x999999).getVisualOrderText());
+			.withColor(Theme.tooltipSoft()).getVisualOrderText());
 		return lines;
 	}
 
@@ -2084,8 +2324,10 @@ public class AtlasScreen extends Screen {
 	// ---- trails -----------------------------------------------------------------------------------------------------
 
 	/**
-	 * Dotted lines where you've walked in this dimension; older sessions fainter. The trail reaches back as far as the
-	 * Trail Length setting allows, measured in blocks walked from your latest step, and fades out toward that end.
+	 * Dashed routes where you've walked in this dimension, with small arrowheads pointing the way you went; older
+	 * sessions fainter. The trail reaches back as far as the Trail Length setting allows, measured in blocks walked
+	 * from your latest step, and fades out toward that end. Every dash sits on a thin paper halo so the route reads
+	 * over forest and water.
 	 */
 	private void drawTrails(GuiGraphicsExtractor g, AtlasStorage storage, Identifier dimension) {
 		int setting = AtlasConfig.get().trails;
@@ -2094,33 +2336,57 @@ public class AtlasScreen extends Screen {
 		List<Trails.Trip> trips = storage.trails().trips();
 		int first = Math.max(0, setting == 1 ? trips.size() - 1 : 0);
 		int base = AtlasConfig.get().trailColor == 0 ? Theme.ink() : Marker.COLORS[AtlasConfig.get().trailColor - 1];
+		List<Stroke> strokes = new ArrayList<>();
 		// Newest line first, adding up how far behind your latest step each line ends (walking in every dimension counts).
 		double behind = 0;
 		for (int t = trips.size() - 1; t >= first && behind < reach; t--) {
 			int age = trips.size() - 1 - t;
-			int alpha = age == 0 ? 0xC8 : age == 1 ? 0x80 : 0x50;
+			int alpha = age == 0 ? 0xE6 : age == 1 ? 0xA0 : 0x70;
 			List<Trails.Line> lines = trips.get(t).lines();
 			for (int l = lines.size() - 1; l >= 0 && behind < reach; l--) {
 				Trails.Line line = lines.get(l);
 				double length = line.length();
-				if (line.dimension().equals(dimension)) drawDotted(g, line, base & 0xFFFFFF, alpha, behind, length, reach);
+				if (line.dimension().equals(dimension)) addDashes(strokes, line, alpha, behind, length, reach);
 				behind += length;
 			}
 		}
+		// Halos first, all of them, so no halo covers another line's ink where trails cross.
+		int dot = trailWidth(), halo = Theme.halo() & 0xFFFFFF, ink = base & 0xFFFFFF;
+		for (Stroke stroke : strokes) drawStroke(g, stroke, dot, true, halo | (stroke.alpha() * 0xB0 / 255) << 24);
+		for (Stroke stroke : strokes) drawStroke(g, stroke, dot, false, ink | stroke.alpha() << 24);
+	}
+
+	/** One dash of a trail, or one arm of an arrowhead: a straight stroke from (x, y), {@code length} long at {@code angle}. */
+	private record Stroke(float x, float y, float angle, float length, int alpha) {
+	}
+
+	/** Trail line thickness in book pixels: thinner when zoomed far out, where a whole trip shrinks to a few pixels. */
+	private int trailWidth() {
+		return pixelsPerBlock() >= 0.5 ? 2 : 1;
+	}
+
+	private static void drawStroke(GuiGraphicsExtractor g, Stroke stroke, int dot, boolean halo, int color) {
+		int length = Math.max(1, Math.round(stroke.length()));
+		g.pose().pushMatrix();
+		g.pose().translate(stroke.x(), stroke.y());
+		g.pose().rotate(stroke.angle());
+		g.pose().translate(0, -dot / 2.0F);
+		if (halo) g.fill(-1, -1, length + 1, dot + 1, color);
+		else g.fill(0, 0, length, dot, color);
+		g.pose().popMatrix();
 	}
 
 	/**
-	 * Draws one line as dots. {@code endBehind} is how far (in blocks walked) the line's last point is behind your
-	 * latest step; dots fade with that distance, up to {@code reach}.
+	 * Adds one line's dashes and arrowheads. {@code endBehind} is how far (in blocks walked) the line's last point
+	 * is behind your latest step; dashes fade with that distance, up to {@code reach}.
 	 */
-	private void drawDotted(GuiGraphicsExtractor g, Trails.Line line, int rgb, int alpha, double endBehind, double lineLength, double reach) {
+	private void addDashes(List<Stroke> out, Trails.Line line, int alpha, double endBehind, double lineLength, double reach) {
 		if (line.size() < 2) return;
-		// Bigger dots unless zoomed far out, where a whole trip shrinks to a few pixels.
-		int dot = pixelsPerBlock() >= 0.5 ? 2 : 1;
-		final double gap = dot * 2.5;
-		double left = MAP_X - 2, right = MAP_X + mapW + 2, top = MAP_Y - 2, bottom = MAP_Y + mapH + 2;
+		int dot = trailWidth();
+		final double dash = dot == 2 ? 5 : 3, period = dash + (dot == 2 ? 3 : 2), arrowEvery = 48;
+		double left = MAP_X - 4, right = MAP_X + mapW + 4, top = MAP_Y - 4, bottom = MAP_Y + mapH + 4;
 		double px = worldToBookX(line.x(0) + 0.5), py = worldToBookY(line.z(0) + 0.5);
-		double since = 0; // distance along the line since the last dot, on screen
+		double along = 0; // distance drawn along the line so far, on screen
 		double walked = 0; // blocks from the line's start to the current piece's start
 		for (int i = 1; i < line.size(); i++) {
 			double qx = worldToBookX(line.x(i) + 0.5), qy = worldToBookY(line.z(i) + 0.5);
@@ -2130,20 +2396,31 @@ public class AtlasScreen extends Screen {
 			double length = Math.hypot(qx - px, qy - py);
 			boolean offscreen = (px < left && qx < left) || (px > right && qx > right) || (py < top && qy < top) || (py > bottom && qy > bottom);
 			boolean faded = startBehind - blocks >= reach; // even this piece's newer end is past the trail's reach
-			if (offscreen || faded || length == 0) {
-				since += length;
-			} else {
-				// The first dot here keeps the spacing from the last dot on the previous piece.
-				double d = Math.max(0, gap - since);
-				for (; d <= length; d += gap) {
-					int a = Math.round(alpha * Trails.fade(startBehind - blocks * d / length, reach));
+			if (!offscreen && !faded && length > 0) {
+				float angle = (float) Math.atan2(qy - py, qx - px);
+				double ux = (qx - px) / length, uy = (qy - py) / length;
+				// Dashes keep their rhythm from one piece to the next.
+				double d = -(along % period);
+				for (; d < length; d += period) {
+					double s0 = Math.max(0, d), s1 = Math.min(length, d + dash);
+					if (s1 - s0 < 0.5) continue;
+					int a = Math.round(alpha * Trails.fade(startBehind - blocks * (s0 + s1) / 2 / length, reach));
 					if (a < 8) continue;
-					int ix = (int) Math.round(px + (qx - px) * d / length - dot / 2.0);
-					int iy = (int) Math.round(py + (qy - py) * d / length - dot / 2.0);
-					g.fill(ix, iy, ix + dot, iy + dot, rgb | a << 24);
+					out.add(new Stroke((float) (px + ux * s0), (float) (py + uy * s0), angle, (float) (s1 - s0), a));
 				}
-				since = length - (d - gap);
+				// An arrowhead every so often, pointing the way you walked.
+				if (dot == 2) {
+					double next = arrowEvery - (along % arrowEvery);
+					for (double k = next; k < length; k += arrowEvery) {
+						int a = Math.round(alpha * Trails.fade(startBehind - blocks * k / length, reach));
+						if (a < 8) continue;
+						float tx = (float) (px + ux * k), ty = (float) (py + uy * k);
+						out.add(new Stroke(tx, ty, angle + (float) (Math.PI * 0.75), 4, a));
+						out.add(new Stroke(tx, ty, angle - (float) (Math.PI * 0.75), 4, a));
+					}
+				}
 			}
+			along += length;
 			px = qx;
 			py = qy;
 		}
@@ -2205,8 +2482,8 @@ public class AtlasScreen extends Screen {
 				int color = BiomeTileProviders.colorFor(b.biome());
 				g.fill(x + 6, ry + 5, x + 18, ry + 15, Theme.inkSoft());
 				g.fill(x + 7, ry + 6, x + 17, ry + 14, color == 0 ? BookRenderer.plainPaper() : ARGB.opaque(color));
-				String distance = formatBlocks(Math.round(b.distance())) + "m";
-				drawRowText(g, biomeName(b.biome()).getString(), distance, x, ry, w, hovered, false);
+				String distance = blocksText(Math.round(b.distance()));
+				drawRowText(g, biomeName(b.biome()).getString(), distance, -1, x, ry, w, hovered, false);
 				continue;
 			}
 			Marker m = listEntries.get(listScroll + r);
@@ -2219,10 +2496,13 @@ public class AtlasScreen extends Screen {
 				m.colored(), m.task() == Marker.Task.DONE ? 0.55F : 1.0F);
 			if (m.isTodo()) drawTaskBadge(g, x + 15, ry + 2, m.task());
 			Identifier rowDim = listScroll + r < listEntryDims.size() ? listEntryDims.get(listScroll + r) : viewedDimension();
-			String distance = rowDim == null || rowDim.equals(viewedDimension())
-				? formatBlocks(Math.round(Math.hypot(m.x() - origin[0], m.z() - origin[1]))) + "m"
+			boolean here = rowDim == null || rowDim.equals(viewedDimension());
+			String distance = here
+				? blocksText(Math.round(Math.hypot(m.x() - origin[0], m.z() - origin[1])))
 				: dimensionName(rowDim).getString();
-			drawRowText(g, displayName(m), distance, x, ry, w, m == hoveredRow, m.task() == Marker.Task.DONE);
+			// An arrow shows which way it lies on the map (north is up), from you or from the map's middle.
+			int direction = here ? MapText.direction(m.x() - origin[0], m.z() - origin[1]) : -1;
+			drawRowText(g, displayName(m), m.note(), distance, direction, x, ry, w, m == hoveredRow, m.task() == Marker.Task.DONE);
 		}
 		// Scrollbar: drag the thumb, or click the track to jump there.
 		if (listSize() > rows) {
@@ -2261,19 +2541,85 @@ public class AtlasScreen extends Screen {
 		g.fill(x + w - 2, ry, x + w - 1, ry + LIST_ROW_H, Theme.ink());
 	}
 
-	/** A row's name (shortened with "…" to fit, struck through when done) and its distance on the right. */
-	private void drawRowText(GuiGraphicsExtractor g, String name, String distance, int x, int ry, int w, boolean hovered, boolean done) {
-		int distanceW = font.width(distance);
+	/** "1,234 blocks", as the list writes distances (the same unit as tooltips and the scale bar). */
+	private static String blocksText(long blocks) {
+		return Component.translatable("gui.parchment_atlas.blocks", formatBlocks(blocks)).getString();
+	}
+
+	/**
+	 * A row's name (shortened with "…" to fit, struck through when done) and its distance on the right, followed by
+	 * an arrow toward it when direction is one of {@link MapText#direction}'s eight (-1 for none).
+	 */
+	private void drawRowText(GuiGraphicsExtractor g, String name, String distance, int direction, int x, int ry, int w, boolean hovered, boolean done) {
+		drawRowText(g, name, "", distance, direction, x, ry, w, hovered, done);
+	}
+
+	/**
+	 * A list row's name, then distance and direction. A marker with a note gets it on a second, smaller line under the
+	 * name, after a little page mark, so it reads as a note and not as part of the name.
+	 */
+	private void drawRowText(GuiGraphicsExtractor g, String name, String note, String distance, int direction, int x, int ry, int w,
+			boolean hovered, boolean done) {
+		int arrowW = direction >= 0 ? ARROW + 3 : 0;
+		int distanceW = font.width(distance) + arrowW;
 		int maxNameW = w - 26 - distanceW - 8;
-		if (font.width(Component.literal(name)) > maxNameW) {
-			while (name.length() > 1 && font.width(Component.literal(name + "…")) > maxNameW) name = name.substring(0, name.length() - 1);
-			name += "…";
-		}
+		boolean withNote = !note.isBlank();
+		int nameY = withNote ? ry + 2 : ry + 6;
+		name = fitText(name, maxNameW);
 		int nameColor = done && !hovered ? Theme.inkSoft() : Theme.ink();
-		g.text(font, Component.literal(name), x + 24, ry + 6, nameColor, false);
-		if (done) g.fill(x + 24, ry + 10, x + 24 + font.width(Component.literal(name)), ry + 11, nameColor);
+		int nameW = font.width(Component.literal(name));
+		g.text(font, Component.literal(name), x + 24, nameY, nameColor, false);
+		if (done) g.fill(x + 24, nameY + 4, x + 24 + nameW, nameY + 5, nameColor);
 		// Full-strength ink on the hovered row: the hover tint would make the softer color too faint.
-		g.text(font, Component.literal(distance), x + w - 6 - distanceW, ry + 6, hovered ? Theme.ink() : Theme.inkSoft(), false);
+		int soft = hovered ? Theme.ink() : Theme.inkSoft();
+		if (withNote) {
+			int noteX = x + 24 + NOTE_MARK_W + 2, noteY = ry + 12;
+			drawNoteMark(g, x + 24, noteY, soft);
+			int room = (int) ((maxNameW - NOTE_MARK_W - 2) / NOTE_SCALE);
+			g.pose().pushMatrix();
+			g.pose().translate(noteX, noteY);
+			g.pose().scale(NOTE_SCALE, NOTE_SCALE);
+			g.text(font, Component.literal(fitText(note, room)).withStyle(ChatFormatting.ITALIC), 0, 0, soft, false);
+			g.pose().popMatrix();
+		}
+		g.text(font, Component.literal(distance), x + w - 6 - distanceW, ry + 6, soft, false);
+		if (direction >= 0) drawArrow(g, x + w - 6 - ARROW, ry + 6, direction, soft);
+	}
+
+	/** Notes in the list are drawn at three quarters of the font's size. */
+	private static final float NOTE_SCALE = 0.75F;
+	private static final int NOTE_MARK_W = 5;
+	/** A tiny page with a folded corner, 5x6: marks a list row's second line as the marker's note. */
+	private static final String[] NOTE_MARK = {"###. ", "#.##.", "#..##", "#.#.#", "#...#", "#####"};
+
+	private static void drawNoteMark(GuiGraphicsExtractor g, int x, int y, int color) {
+		for (int r = 0; r < NOTE_MARK.length; r++) {
+			for (int c = 0; c < NOTE_MARK[r].length(); c++) {
+				if (NOTE_MARK[r].charAt(c) == '#') g.fill(x + c, y + r, x + c + 1, y + r + 1, color);
+			}
+		}
+	}
+
+	private static final int ARROW = 7;
+
+	/** Text shortened with "…" to fit a width in the game's font. */
+	private String fitText(String text, int maxW) {
+		if (font.width(Component.literal(text)) <= maxW) return text;
+		while (text.length() > 1 && font.width(Component.literal(text + "…")) > maxW) text = text.substring(0, text.length() - 1);
+		return text + "…";
+	}
+
+	/** Whether a marker matches the list's search: its name or its note contains it. */
+	private boolean matches(Marker m, String query) {
+		return query.isEmpty() || displayName(m).toLowerCase(Locale.ROOT).contains(query) || m.note().toLowerCase(Locale.ROOT).contains(query);
+	}
+
+	/** A small ink arrow (see {@link MapText#arrow}) with its top-left at (x, y). */
+	private static void drawArrow(GuiGraphicsExtractor g, int x, int y, int direction, int color) {
+		boolean[][] arrow = MapText.arrow(direction);
+		for (int r = 0; r < ARROW; r++) {
+			for (int c = 0; c < ARROW; c++) if (arrow[r][c]) g.fill(x + c, y + r, x + c + 1, y + r + 1, color);
+		}
 	}
 
 	// ---- input ------------------------------------------------------------------------------------------------------
@@ -2298,6 +2644,10 @@ public class AtlasScreen extends Screen {
 			return true;
 		}
 
+		if (setup != null) {
+			if (left) setup.mouseClicked(event.x(), event.y());
+			return true;
+		}
 		if (left && helpLinkX1 > helpLinkX0 && event.x() >= helpLinkX0 && event.x() < helpLinkX1 && event.y() >= helpLinkY - 1 && event.y() < helpLinkY + 10) {
 			helpOpen = !helpOpen;
 			return true;
@@ -2627,6 +2977,8 @@ public class AtlasScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		// The setup takes every key until it's done or skipped.
+		if (setup != null) return setup.keyPressed(event.key());
 		// While typing in the marker search, keys belong to the search box (Esc still closes the atlas).
 		int key = event.key();
 		boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;
@@ -2763,6 +3115,12 @@ public class AtlasScreen extends Screen {
 		if (storage == null) return;
 		int files = 0, added = 0;
 		for (Path path : paths) {
+			if (path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(MapShare.EXTENSION)) {
+				addSharedMap(storage, path);
+				return;
+			}
+		}
+		for (Path path : paths) {
 			if (!path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json")) continue;
 			try (java.io.Reader reader = java.nio.file.Files.newBufferedReader(path, java.nio.charset.StandardCharsets.UTF_8)) {
 				added += storage.importMarkers(MarkerShare.fromJson(com.google.gson.JsonParser.parseReader(reader).getAsJsonObject()));
@@ -2775,6 +3133,31 @@ public class AtlasScreen extends Screen {
 			: Component.translatable("gui.parchment_atlas.import.done", added), false, 6000);
 	}
 
+	/**
+	 * A shared map file (see {@link MapShare}) dropped onto the atlas: adds the chunks you haven't explored and the
+	 * markers you don't have. Clicking the notice takes it all back out.
+	 */
+	private void addSharedMap(AtlasStorage storage, Path path) {
+		MapShare.Added added;
+		try {
+			added = MapShare.merge(storage, MapShare.read(path));
+		} catch (Exception e) {
+			ParchmentAtlas.LOGGER.warn("[Parchment Atlas] Couldn't read the shared map {}", path, e);
+			notice(Component.translatable("gui.parchment_atlas.share_map.unreadable"), false, 6000);
+			return;
+		}
+		if (added.chunkCount() == 0 && added.markerCount() == 0) {
+			notice(Component.translatable("gui.parchment_atlas.share_map.nothing_new"), false, 6000);
+			return;
+		}
+		AtlasSounds.mark();
+		notice(Component.translatable("gui.parchment_atlas.share_map.added", added.chunkCount(), added.markerCount()), () -> {
+			added.undo(storage);
+			AtlasSounds.turnBack();
+			notice(Component.translatable("gui.parchment_atlas.share_map.removed"), false, 3000);
+		}, 15000);
+	}
+
 	/** The mouse moved: the keyboard crosshair goes away until the map is moved with keys again. */
 	@Override
 	public void mouseMoved(double mouseX, double mouseY) {
@@ -2783,7 +3166,14 @@ public class AtlasScreen extends Screen {
 	}
 
 	@Override
+	public void onClose() {
+		AtlasSounds.close();
+		super.onClose();
+	}
+
+	@Override
 	public void removed() {
+		rememberView();
 		AtlasStorage storage = ParchmentAtlas.storage();
 		if (storage != null) storage.save();
 		super.removed();

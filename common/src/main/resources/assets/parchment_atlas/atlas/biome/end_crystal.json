@@ -1,0 +1,13 @@
+{
+  "color": "#CFC3DA",
+  "textures": {
+    "parchment_atlas:biome/end/crystal/end_crystal_1": 1,
+    "parchment_atlas:biome/end/crystal/end_crystal_2": 1,
+    "parchment_atlas:biome/end/crystal/end_crystal_3": 1,
+    "parchment_atlas:biome/end/crystal/end_crystal_4": 1,
+    "parchment_atlas:biome/end/crystal/end_crystal_5": 1,
+    "parchment_atlas:biome/end/crystal/end_crystal_6": 1,
+    "parchment_atlas:biome/end/crystal/end_crystal_7": 1,
+    "parchment_atlas:biome/end/crystal/end_crystal_8": 1
+  }
+}

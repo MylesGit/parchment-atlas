@@ -10,7 +10,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
@@ -20,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
@@ -37,6 +37,14 @@ public class ConfigScreen extends Screen {
 
 	enum Tab { GENERAL, MAP, MARKERS, TRAILS, MINIMAP }
 
+	/** The settings (AtlasConfig field names) on each tab, for its Reset button. Keep in step with {@link #settings}. */
+	private static final Map<Tab, List<String>> TAB_FIELDS = Map.of(
+		Tab.GENERAL, List.of("bookSize", "autosaveMinutes", "showScaleBar", "edgeCoordinates", "atlasSounds", "showCursorInfo"),
+		Tab.MAP, List.of("darkMode", "biomeColors", "biomeBlend", "portalOverlay", "mapLettering", "tornEdge"),
+		Tab.MARKERS, List.of("markerSize", "deathMarkers", "markerLabels", "chatLinks"),
+		Tab.TRAILS, List.of("trails", "trailColor", "trailLength"),
+		Tab.MINIMAP, List.of("minimap", "minimapShape", "minimapSize", "minimapZoom", "minimapCorner", "minimapCoordinates", "minimapRotate"));
+
 	/**
 	 * One setting: its label, how to step it (by +1 or -1), its tooltip, its tab, and when it applies (with the
 	 * tooltip that says why not, otherwise).
@@ -53,6 +61,8 @@ public class ConfigScreen extends Screen {
 	}
 
 	private final List<Row> rows = new ArrayList<>();
+	/** Whether the click being handled had Shift held (the Reset button then resets every tab). */
+	private boolean shiftClick;
 	private @Nullable InkButton trailColorButton;
 
 	/** The tab last shown, so reopening the settings goes back to it. */
@@ -66,7 +76,10 @@ public class ConfigScreen extends Screen {
 	private boolean clearTrailsArmed;
 	/** Where Export Markers wrote its file: clicking it again opens the folder. */
 	private java.nio.file.@Nullable Path exportedFolder;
+	private java.nio.file.@Nullable Path sharedMapFolder;
 	private int panelX, panelY, panelW, panelH;
+	/** Each button's tooltip, drawn on parchment (see {@link ParchmentTooltip}) instead of Minecraft's purple box. */
+	private final java.util.Map<Button, Component> tips = new java.util.IdentityHashMap<>();
 
 	public ConfigScreen(@Nullable Screen parent) {
 		super(Component.translatable("gui.parchment_atlas.settings"));
@@ -116,6 +129,9 @@ public class ConfigScreen extends Screen {
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.portal_overlay",
 				c.portalOverlay ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF),
 			d -> c.portalOverlay = !c.portalOverlay, "gui.parchment_atlas.settings.portal_overlay.tooltip", Tab.MAP));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.map_lettering",
+				Component.translatable(c.mapLettering ? "gui.parchment_atlas.settings.map_lettering.atlas" : "gui.parchment_atlas.settings.map_lettering.minecraft")),
+			d -> c.mapLettering = !c.mapLettering, "gui.parchment_atlas.settings.map_lettering.tooltip", Tab.MAP));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.torn_edge", onOff(c.tornEdge)),
 			d -> c.tornEdge = !c.tornEdge, "gui.parchment_atlas.settings.torn_edge.tooltip", Tab.MAP));
 		BooleanSupplier minimapOn = () -> c.minimap;
@@ -138,6 +154,9 @@ public class ConfigScreen extends Screen {
 			"gui.parchment_atlas.settings.minimap_corner.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_coordinates", onOff(c.minimapCoordinates)),
 			d -> c.minimapCoordinates = !c.minimapCoordinates, "gui.parchment_atlas.settings.minimap_coordinates.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_rotation",
+				Component.translatable(c.minimapRotate ? "gui.parchment_atlas.settings.minimap_rotation.with_you" : "gui.parchment_atlas.settings.minimap_rotation.north")),
+			d -> c.minimapRotate = !c.minimapRotate, "gui.parchment_atlas.settings.minimap_rotation.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.trails",
 				Component.translatable("gui.parchment_atlas.settings.trails." + c.trails)),
 			d -> c.trails = cycle(c.trails, d, 3), "gui.parchment_atlas.settings.trails.tooltip", Tab.TRAILS));
@@ -161,11 +180,17 @@ public class ConfigScreen extends Screen {
 			d -> c.autosaveMinutes = cycle(AtlasConfig.AUTOSAVE_MINUTES, c.autosaveMinutes, d), "gui.parchment_atlas.settings.autosave.tooltip", Tab.GENERAL));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.scale_bar", onOff(c.showScaleBar)),
 			d -> c.showScaleBar = !c.showScaleBar, "gui.parchment_atlas.settings.scale_bar.tooltip", Tab.GENERAL));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.edge_coordinates", onOff(c.edgeCoordinates)),
+			d -> c.edgeCoordinates = !c.edgeCoordinates, "gui.parchment_atlas.settings.edge_coordinates.tooltip", Tab.GENERAL));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.atlas_sounds", onOff(c.atlasSounds)),
+			d -> c.atlasSounds = !c.atlasSounds, "gui.parchment_atlas.settings.atlas_sounds.tooltip", Tab.GENERAL));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.cursor_info", onOff(c.showCursorInfo)),
 			d -> c.showCursorInfo = !c.showCursorInfo, "gui.parchment_atlas.settings.cursor_info.tooltip", Tab.GENERAL));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.marker_labels",
 				Component.translatable("gui.parchment_atlas.settings.marker_labels." + c.markerLabels)),
 			d -> c.markerLabels = cycle(c.markerLabels, d, 3), "gui.parchment_atlas.settings.marker_labels.tooltip", Tab.MARKERS));
+		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.chat_links", onOff(c.chatLinks)),
+			d -> c.chatLinks = !c.chatLinks, "gui.parchment_atlas.settings.chat_links.tooltip", Tab.MARKERS));
 		return list;
 	}
 
@@ -175,7 +200,8 @@ public class ConfigScreen extends Screen {
 		for (Tab tab : Tab.values()) {
 			int n = 0;
 			for (Setting s : settings) if (s.tab() == tab) n++;
-			if (tab == Tab.TRAILS || tab == Tab.MARKERS) n++; // the Clear Trails and Export Markers buttons
+			if (tab == Tab.TRAILS || tab == Tab.MARKERS || tab == Tab.GENERAL) n++; // Clear Trails, Export Markers, Run Setup Again
+			if (tab == Tab.MARKERS) n++; // Share Map
 			max = Math.max(max, n);
 		}
 		return max;
@@ -189,6 +215,7 @@ public class ConfigScreen extends Screen {
 	@Override
 	protected void init() {
 		super.init();
+		tips.clear();
 		List<Setting> settings = settings();
 		int rowCount = maxRows(settings);
 		// The title goes only if the page wouldn't fit otherwise (the smallest windows).
@@ -226,7 +253,11 @@ public class ConfigScreen extends Screen {
 		}
 		refreshRows();
 		if (currentTab == Tab.TRAILS) addClearTrails(x0, y);
-		if (currentTab == Tab.MARKERS) addExportMarkers(x0, y);
+		if (currentTab == Tab.MARKERS) {
+			addExportMarkers(x0, y);
+			addShareMap(x0, y + ROW_H);
+		}
+		if (currentTab == Tab.GENERAL) addRunSetup(x0, y);
 
 		int bottomY = panelY + panelH - BookRenderer.PAGE_INSET_BOTTOM - 20;
 		int half = (PAGE_W - TAB_GAP) / 2;
@@ -236,11 +267,14 @@ public class ConfigScreen extends Screen {
 				b.setMessage(Component.translatable("gui.parchment_atlas.settings.reset_confirm"));
 				return;
 			}
-			AtlasConfig.resetToDefaults();
+			// Shift resets every tab; otherwise just the one open.
+			if (shiftClick) AtlasConfig.resetToDefaults();
+			else AtlasConfig.resetFields(TAB_FIELDS.get(currentTab));
+			shiftClick = false;
 			Theme.clear();
 			minecraft.gui.setScreen(new ConfigScreen(parent));
 		}, false);
-		reset.setTooltip(Tooltip.create(Component.translatable("gui.parchment_atlas.settings.reset.tooltip")));
+		tips.put(reset, (Component.translatable("gui.parchment_atlas.settings.reset.tooltip")));
 		addRenderableWidget(reset);
 		addRenderableWidget(new InkButton(x0 + PAGE_W - half, bottomY, half, 20, CommonComponents.GUI_DONE, b -> onClose(), false));
 	}
@@ -264,7 +298,7 @@ public class ConfigScreen extends Screen {
 			b.active = false;
 		}, false);
 		clear.active = inWorld;
-		clear.setTooltip(Tooltip.create(Component.translatable(inWorld
+		tips.put(clear, (Component.translatable(inWorld
 			? "gui.parchment_atlas.settings.clear_trails.tooltip" : "gui.parchment_atlas.settings.clear_trails.no_world")));
 		addRenderableWidget(clear);
 	}
@@ -273,6 +307,20 @@ public class ConfigScreen extends Screen {
 	 * Export Markers: writes this world's markers (not death markers) to a file in the exports folder, to send to a
 	 * friend, who drops it onto their atlas. A second click opens the folder.
 	 */
+	/** Run Setup Again: back to the atlas with the first-open setup showing. Needs a world open. */
+	private void addRunSetup(int x, int y) {
+		boolean inWorld = ParchmentAtlas.storage() != null && minecraft.level != null;
+		InkButton run = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.run_setup"), b -> {
+			AtlasConfig.save();
+			AtlasScreen.requestSetup();
+			minecraft.gui.setScreen(parent instanceof AtlasScreen ? parent : new AtlasScreen());
+		}, false);
+		run.active = inWorld;
+		tips.put(run, Component.translatable(inWorld
+			? "gui.parchment_atlas.settings.run_setup.tooltip" : "gui.parchment_atlas.settings.run_setup.no_world"));
+		addRenderableWidget(run);
+	}
+
 	private void addExportMarkers(int x, int y) {
 		boolean inWorld = ParchmentAtlas.storage() != null && minecraft.level != null;
 		InkButton export = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.export_markers"), b -> {
@@ -296,9 +344,42 @@ public class ConfigScreen extends Screen {
 			}
 		}, false);
 		export.active = inWorld;
-		export.setTooltip(Tooltip.create(Component.translatable(inWorld
+		tips.put(export, (Component.translatable(inWorld
 			? "gui.parchment_atlas.settings.export_markers.tooltip" : "gui.parchment_atlas.settings.export_markers.no_world")));
 		addRenderableWidget(export);
+	}
+
+	/**
+	 * Share Map: writes this world's explored map of every dimension, with its markers, to one file in the exports
+	 * folder. A friend drops it onto their open atlas to add what they haven't explored. A second click opens the
+	 * folder.
+	 */
+	private void addShareMap(int x, int y) {
+		boolean inWorld = ParchmentAtlas.storage() != null && minecraft.level != null;
+		InkButton share = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.share_map"), b -> {
+			if (sharedMapFolder != null) {
+				OpenInSystem.open(sharedMapFolder.toUri());
+				return;
+			}
+			AtlasStorage storage = ParchmentAtlas.storage();
+			if (storage == null) return;
+			java.nio.file.Path folder = io.github.mylesgit.parchmentatlas.Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID).resolve("exports");
+			String name = "map_" + java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))
+				+ io.github.mylesgit.parchmentatlas.data.MapShare.EXTENSION;
+			try {
+				java.nio.file.Files.createDirectories(folder);
+				io.github.mylesgit.parchmentatlas.data.MapShare.write(storage, folder.resolve(name));
+				sharedMapFolder = folder;
+				b.setMessage(Component.translatable("gui.parchment_atlas.settings.export_markers_done", name));
+			} catch (java.io.IOException e) {
+				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't save the shared map", e);
+				b.setMessage(Component.translatable("gui.parchment_atlas.settings.share_map_failed"));
+			}
+		}, false);
+		share.active = inWorld;
+		tips.put(share, Component.translatable(inWorld
+			? "gui.parchment_atlas.settings.share_map.tooltip" : "gui.parchment_atlas.settings.export_markers.no_world"));
+		addRenderableWidget(share);
 	}
 
 	/** Steps a setting forward (+1) or back (-1), then updates every row: one setting can switch others on or off. */
@@ -318,13 +399,14 @@ public class ConfigScreen extends Screen {
 			if (!applies && s.notApplicableKey() != null) {
 				tip = Component.translatable(s.notApplicableKey()).append("\n\n").append(tip);
 			}
-			row.button().setTooltip(Tooltip.create(tip));
+			tips.put(row.button(), (tip));
 		}
 	}
 
 	/** Right-click, or Shift-click, on a setting steps it back. */
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		shiftClick = event.hasShiftDown();
 		boolean right = event.button() == InputConstants.MOUSE_BUTTON_RIGHT;
 		boolean shiftLeft = event.button() == InputConstants.MOUSE_BUTTON_LEFT && event.hasShiftDown();
 		if (right || shiftLeft) {
@@ -388,6 +470,15 @@ public class ConfigScreen extends Screen {
 			int sx = colorButton.getX() + colorButton.getWidth() - 14, sy = colorButton.getY() + 6;
 			g.fill(sx - 1, sy - 1, sx + 9, sy + 9, Theme.panelBorder());
 			g.fill(sx, sy, sx + 8, sy + 8, color);
+		}
+		// The hovered button's tooltip, wrapped like Minecraft's. Bounds are checked by hand so a grayed-out setting
+		// still says why it doesn't apply.
+		for (java.util.Map.Entry<Button, Component> tip : tips.entrySet()) {
+			Button b = tip.getKey();
+			if (b.visible && mouseX >= b.getX() && mouseX < b.getX() + b.getWidth() && mouseY >= b.getY() && mouseY < b.getY() + b.getHeight()) {
+				ParchmentTooltip.draw(g, font, font.split(tip.getValue(), 170), mouseX, mouseY, width, height);
+				break;
+			}
 		}
 	}
 }

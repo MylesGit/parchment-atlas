@@ -171,13 +171,21 @@ public final class AtlasStorage {
 	/** Adds the markers from a marker file that aren't here yet (see {@link MarkerShare#newOnes}); returns how many. */
 	public int importMarkers(Map<Identifier, List<Marker>> incoming) {
 		int added = 0;
+		for (List<Marker> list : addMarkers(incoming).values()) added += list.size();
+		return added;
+	}
+
+	/** Like {@link #importMarkers}, but returns the markers it added, by dimension. */
+	public Map<Identifier, List<Marker>> addMarkers(Map<Identifier, List<Marker>> incoming) {
+		Map<Identifier, List<Marker>> added = new HashMap<>();
 		for (Map.Entry<Identifier, List<Marker>> e : incoming.entrySet()) {
 			List<Marker> list = getMarkers(e.getKey());
 			List<Marker> fresh = MarkerShare.newOnes(list, e.getValue());
+			if (fresh.isEmpty()) continue;
 			list.addAll(fresh);
-			added += fresh.size();
+			added.put(e.getKey(), fresh);
+			markersDirty = true;
 		}
-		if (added > 0) markersDirty = true;
 		return added;
 	}
 
@@ -272,8 +280,9 @@ public final class AtlasStorage {
 						markersDirty = true;
 					}
 					Marker.Task task = o.has("task") ? Marker.Task.byId(o.get("task").getAsString()) : Marker.Task.NONE;
+					String note = o.has("note") ? o.get("note").getAsString() : "";
 					list.add(new Marker(o.get("x").getAsInt(), o.get("z").getAsInt(), icon, label,
-						o.has("colored") && o.get("colored").getAsBoolean(), death, task, id));
+						o.has("colored") && o.get("colored").getAsBoolean(), death, task, id, note));
 				}
 			}
 		} catch (Exception e) {
@@ -414,6 +423,7 @@ public final class AtlasStorage {
 				if (m.colored()) o.addProperty("colored", true);
 				if (m.death()) o.addProperty("death", true);
 				if (m.isTodo()) o.addProperty("task", m.task().id());
+				if (m.hasNote()) o.addProperty("note", m.note());
 				o.addProperty("id", m.id().toString());
 				array.add(o);
 			}

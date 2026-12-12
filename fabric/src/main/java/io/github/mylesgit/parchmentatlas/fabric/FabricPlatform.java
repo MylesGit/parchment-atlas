@@ -23,4 +23,9 @@ public class FabricPlatform implements Platform {
 	public InputConstants.Key boundKey(KeyMapping mapping) {
 		return KeyMappingHelper.getBoundKeyOf(mapping);
 	}
+
+	@Override
+	public boolean isModLoaded(String modId) {
+		return FabricLoader.getInstance().isModLoaded(modId);
+	}
 }

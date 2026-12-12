@@ -58,7 +58,93 @@ class BiomeLookalikeTest {
 	void netherAndEndBiomesStayInTheirDimension() {
 		drawnLike("basalt_deltas", "biomesoplenty:erupting_inferno", List.of("minecraft:is_nether"), ANY);
 		drawnLike("soul_sand_valley", "biomesoplenty:withered_abyss", List.of("minecraft:is_nether"), ANY);
-		drawnLike("end_highlands", "biomesoplenty:end_wilds", List.of("minecraft:is_end"), ANY);
+		drawnLike("parchment_atlas:end_wilds", "biomesoplenty:end_wilds", List.of("minecraft:is_end"), ANY);
 		drawnLike("small_end_islands", "betterend:empty_end_void", List.of("minecraft:is_end"), ANY);
+	}
+
+	@Test
+	void namesFromBigWorldgenPacksThatUsedToMislead() {
+		drawnLike("jungle", "biomesoplenty:fungal_jungle", List.of("c:is_jungle"), ANY);
+		drawnLike("savanna", "terralith:ashen_savanna", List.of("c:is_savanna"), ANY);
+		drawnLike("windswept_gravelly_hills", "terralith:gravel_desert", List.of(), ANY);
+		drawnLike("windswept_gravelly_hills", "biomesoplenty:cold_desert", List.of(), ANY);
+	}
+
+	@Test
+	void magicalBiomesAreWoodsNotMushroomIslands() {
+		drawnLike("forest", "biomeswevegone:enchanted_tangle", List.of("c:is_magical"), ANY);
+		drawnLike("forest", "biomeswevegone:skyris_vale", List.of("c:is_magical"), ANY);
+		drawnLike("mushroom_fields", "somemod:place", List.of("c:is_mushroom"), ANY);
+	}
+
+	@Test
+	void moddedNetherAndEndWords() {
+		drawnLike("crimson_forest", "incendium:weeping_valley", List.of("minecraft:is_nether"), ANY);
+		drawnLike("parchment_atlas:end_lake", "betterend:megalake", List.of("minecraft:is_end"), ANY);
+	}
+
+	@Test
+	void moddedEndBiomesGetTheirOwnLooks() {
+		List<String> end = List.of("minecraft:is_end");
+		drawnLike("parchment_atlas:end_forest", "enderscape:veiled_woodlands", end, ANY);
+		drawnLike("parchment_atlas:end_mushroom", "enderscape:celestial_grove", end, ANY);
+		drawnLike("parchment_atlas:end_wilds", "enderscape:magnia_fields", end, ANY);
+		drawnLike("parchment_atlas:end_cracked", "enderscape:corrupt_barrens", end, ANY);
+		drawnLike("small_end_islands", "enderscape:void_sky_islands", end, ANY);
+		drawnLike("parchment_atlas:end_crystal", "nullscape:crystal_peaks", end, ANY);
+		drawnLike("parchment_atlas:end_cracked", "nullscape:shadowlands", end, ANY);
+		drawnLike("small_end_islands", "nullscape:void_barrens", end, ANY);
+		drawnLike("parchment_atlas:end_reef", "biomesoplenty:end_reef", end, ANY);
+		drawnLike("parchment_atlas:end_cracked", "biomesoplenty:end_corruption", end, ANY);
+		drawnLike("parchment_atlas:end_grassland", "betterend:glowing_grasslands", end, ANY);
+		drawnLike("parchment_atlas:end_mushroom", "betterend:foggy_mushroomland", end, ANY);
+		drawnLike("parchment_atlas:end_jungle", "betterend:umbrella_jungle", end, ANY);
+		drawnLike("parchment_atlas:end_chorus_forest", "betterend:chorus_forest", end, ANY);
+		drawnLike("end_barrens", "biomesoplenty:end_flats", end, ANY);
+		drawnLike("parchment_atlas:end_forest", "betterend:shadow_forest", end, ANY);
+		drawnLike("parchment_atlas:end_spires", "betterend:blossoming_spires", end, ANY);
+		drawnLike("parchment_atlas:end_starfield", "betterend:ice_starfield", end, ANY);
+		drawnLike("parchment_atlas:end_springs", "betterend:sulphur_springs", end, ANY);
+		drawnLike("parchment_atlas:end_graveyard", "betterend:dragon_graveyards", end, ANY);
+		drawnLike("parchment_atlas:end_oasis", "betterend:neon_oasis", end, ANY);
+		drawnLike("parchment_atlas:end_cracked", "phantasm:acidburnt_abysses", end, ANY);
+		drawnLike("parchment_atlas:end_amber", "betterend:amber_land", end, ANY);
+		drawnLike("parchment_atlas:end_dust", "betterend:dust_wastelands", end, ANY);
+		drawnLike("parchment_atlas:end_shrubland", "betterend:dry_shrubland", end, ANY);
+		drawnLike("parchment_atlas:end_mesa", "betterend:painted_mountains", end, ANY);
+		drawnLike("parchment_atlas:end_forest", "betterend:megalake_grove", end, ANY);
+		// Cave biomes lie under the islands; empty caves aren't open void.
+		drawnLike("end_barrens", "betterend:empty_aurora_cave", end, ANY);
+	}
+
+	@Test
+	void regionsUnexploredAndWilderWild() {
+		Climate hotDry = new Climate(1.5F, 0.15F, true, true);
+		drawnLike("plains", "regions_unexplored:steppe", List.of(), hotDry);
+		drawnLike("desert", "somemod:sunbaked_valley", List.of(), hotDry);
+		drawnLike("dark_forest", "regions_unexplored:ashen_woodland", List.of(), ANY);
+		drawnLike("dripstone_caves", "regions_unexplored:prismachasm", List.of("c:is_cave", "c:is_magical"), ANY);
+		drawnLike("savanna", "wilderwild:arid_forest", List.of(), ANY);
+	}
+
+	@Test
+	void moddedNetherBiomesGetTheirOwnLooks() {
+		List<String> nether = List.of("minecraft:is_nether");
+		drawnLike("parchment_atlas:nether_mushroom", "betternether:nether_mushroom_forest", nether, ANY);
+		drawnLike("parchment_atlas:nether_mushroom", "betternether:old_fungiwoods", nether, ANY);
+		drawnLike("parchment_atlas:nether_mushroom", "regions_unexplored:mycotoxic_undergrowth", nether, ANY);
+		drawnLike("parchment_atlas:nether_swamp", "betternether:nether_swampland", nether, ANY);
+		drawnLike("parchment_atlas:nether_swamp", "betternether:flooded_deltas", nether, ANY);
+		drawnLike("parchment_atlas:nether_grass", "betternether:nether_grasslands", nether, ANY);
+		drawnLike("parchment_atlas:nether_grass", "regions_unexplored:glistering_meadow", nether, ANY);
+		drawnLike("parchment_atlas:nether_grass_sparse", "betternether:nether_poor_grasslands", nether, ANY);
+		drawnLike("parchment_atlas:nether_magma", "betternether:nether_magma_land", nether, ANY);
+		drawnLike("parchment_atlas:nether_quartz", "cinderscapes:quartz_cavern", nether, ANY);
+		drawnLike("parchment_atlas:nether_quartz", "biomesoplenty:crystalline_chasm", nether, ANY);
+		// Colors and vanilla Nether kinds still come first.
+		drawnLike("crimson_forest", "betternether:crimson_glowing_woods", nether, ANY);
+		drawnLike("warped_forest", "betternether:old_warped_woods", nether, ANY);
+		drawnLike("soul_sand_valley", "betternether:nether_soul_plain", nether, ANY);
+		drawnLike("crimson_forest", "betternether:nether_jungle", nether, ANY);
 	}
 }

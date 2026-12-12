@@ -7,6 +7,7 @@ import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.data.TileKey;
 import io.github.mylesgit.parchmentatlas.data.WorldIdentity;
 import io.github.mylesgit.parchmentatlas.gui.AtlasScreen;
+import io.github.mylesgit.parchmentatlas.gui.AtlasSounds;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.render.BlockColorSampler;
@@ -41,6 +42,8 @@ public class ParchmentAtlas {
 	public static KeyMapping openKey;
 	/** Shows or hides the minimap. Not bound until the player picks a key. */
 	public static KeyMapping minimapKey;
+	/** Zoom the minimap in and out without opening the settings; unbound by default. */
+	public static KeyMapping minimapZoomInKey, minimapZoomOutKey;
 	private static @Nullable AtlasStorage storage;
 	/** The level object the current storage was chosen for; a different one means the world may have changed. */
 	private static @Nullable ClientLevel storageLevel;
@@ -86,6 +89,16 @@ public class ParchmentAtlas {
 		// "a keyboard key" on both.
 		openKey = new KeyMapping("key.parchment_atlas.open", InputConstants.KEY_M, KeyMapping.Category.MISC);
 		minimapKey = new KeyMapping("key.parchment_atlas.minimap", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
+		minimapZoomInKey = new KeyMapping("key.parchment_atlas.minimap_zoom_in", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
+		minimapZoomOutKey = new KeyMapping("key.parchment_atlas.minimap_zoom_out", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
+	}
+
+	private static void zoomMinimap(int direction) {
+		AtlasConfig config = AtlasConfig.get();
+		int zoom = Math.max(0, Math.min(AtlasConfig.MINIMAP_ZOOMS.length - 1, config.minimapZoom + direction));
+		if (zoom == config.minimapZoom || !config.minimap) return;
+		config.minimapZoom = zoom;
+		AtlasConfig.save();
 	}
 
 	/** Reloads the atlas's textures and biome tiles when resource packs change. The loader registers it. */
@@ -147,12 +160,17 @@ public class ParchmentAtlas {
 		while (openKey.consumeClick()) {
 			if (client.level != null && client.player != null && client.gui.screen() == null) {
 				client.gui.setScreen(new AtlasScreen());
+				AtlasSounds.open();
 			}
 		}
+		if (AtlasScreen.takeOpenRequest() && client.level != null && client.player != null) client.gui.setScreen(new AtlasScreen());
 		while (minimapKey.consumeClick()) {
 			AtlasConfig.get().minimap = !AtlasConfig.get().minimap;
 			AtlasConfig.save();
 		}
+		// MINIMAP_ZOOMS runs from closest (index 0) to farthest.
+		while (minimapZoomInKey.consumeClick()) zoomMinimap(-1);
+		while (minimapZoomOutKey.consumeClick()) zoomMinimap(1);
 		if (storage != null && ++ticksSinceSave >= AtlasConfig.get().autosaveMinutes * 60 * 20) {
 			ticksSinceSave = 0;
 			storage.save();

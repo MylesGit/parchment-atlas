@@ -65,6 +65,7 @@ public final class MarkerShare {
 				o.addProperty("label", m.label());
 				if (m.colored()) o.addProperty("colored", true);
 				if (m.isTodo()) o.addProperty("task", m.task().id());
+				if (m.hasNote()) o.addProperty("note", m.note());
 				o.addProperty("id", m.id().toString());
 				array.add(o);
 			}
@@ -101,7 +102,8 @@ public final class MarkerShare {
 					}
 					Marker.Task task = o.has("task") ? Marker.Task.byId(o.get("task").getAsString()) : Marker.Task.NONE;
 					list.add(new Marker(o.get("x").getAsInt(), o.get("z").getAsInt(), icon, label,
-						o.has("colored") && o.get("colored").getAsBoolean(), false, task, id != null ? id : UUID.randomUUID()));
+						o.has("colored") && o.get("colored").getAsBoolean(), false, task, id != null ? id : UUID.randomUUID(),
+						o.has("note") ? o.get("note").getAsString() : ""));
 				} catch (RuntimeException ignored) {
 					// not a marker: skip it
 				}

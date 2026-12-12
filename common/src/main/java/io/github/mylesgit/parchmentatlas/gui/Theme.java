@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
+import org.jspecify.annotations.Nullable;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -91,6 +92,34 @@ public final class Theme {
 	/** Ruler line and the ring around a marker picked in the list. */
 	public static int accent() {
 		return dark() ? 0xFFFF7A66 : 0xFFB02E26;
+	}
+
+	/** Tooltip paper: a slip a shade lighter than the page, so it stands off the map. */
+	public static int tooltipPaper() {
+		return dark() ? 0xFF2E2824 : 0xFFEBD3A3;
+	}
+
+	/** The slip's top edge, catching the light. */
+	public static int tooltipEdgeLight() {
+		return dark() ? 0xFF3A332D : 0xFFF4E2BC;
+	}
+
+	/** The slip's bottom edge. */
+	public static int tooltipEdgeDark() {
+		return dark() ? 0xFF231F1C : 0xFFD9BC86;
+	}
+
+	/** The ink line around a tooltip. */
+	public static int tooltipBorder() {
+		return dark() ? 0xFF6B5A44 : 0xFF5A3A1E;
+	}
+
+	/**
+	 * Secondary tooltip lines (coordinates, hints), as an RGB value for {@code Component.withColor}. Same as
+	 * {@link #inkSoft}, which is readable on the tooltip paper in both themes.
+	 */
+	public static int tooltipSoft() {
+		return inkSoft() & 0xFFFFFF;
 	}
 
 	// ---- pixel conversion (pure functions; safe on any thread) ------------------------------------------------------
@@ -225,16 +254,55 @@ public final class Theme {
 		return result;
 	}
 
+	private static final Map<Identifier, @Nullable Identifier> outlines = new HashMap<>();
+
+	/**
+	 * A marker icon's halo (see {@link IconOutline}), made once from the texture's main {@code w} x {@code h} image
+	 * and cached. Null if the texture can't be read; the icon is then drawn without one.
+	 */
+	public static @Nullable Identifier outline(Identifier texture, int w, int h) {
+		if (outlines.containsKey(texture)) return outlines.get(texture);
+		Identifier result = null;
+		try {
+			Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(texture);
+			if (resource.isPresent()) {
+				BufferedImage image;
+				try (InputStream in = resource.get().open()) {
+					image = ImageIO.read(in);
+				}
+				if (image != null) {
+					int iw = Math.min(w, image.getWidth()), ih = Math.min(h, image.getHeight());
+					int[] pixels = image.getRGB(0, 0, iw, ih, null, 0, iw);
+					int[] halo = IconOutline.grow(pixels, iw, iw, ih);
+					Identifier id = ParchmentAtlas.id("outline/" + nextId++);
+					try (InputStream png = new ByteArrayInputStream(PngEncoder.encode(halo, iw + 2 * IconOutline.GROW, ih + 2 * IconOutline.GROW))) {
+						Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, NativeImage.read(png)));
+					}
+					result = id;
+				}
+			}
+		} catch (Exception e) {
+			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't make the halo of {}", texture, e);
+		}
+		outlines.put(texture, result);
+		return result;
+	}
+
 	/** Frees the converted textures (after switching theme or reloading resource packs). */
 	public static void clear() {
 		for (Map.Entry<Identifier, Identifier> e : darkTextures.entrySet()) {
 			if (!e.getKey().equals(e.getValue())) Minecraft.getInstance().getTextureManager().release(e.getValue());
 		}
 		darkTextures.clear();
+		for (Identifier outline : outlines.values()) {
+			if (outline != null) Minecraft.getInstance().getTextureManager().release(outline);
+		}
+		outlines.clear();
 		for (Shade shade : shades.values()) {
 			if (shade != null) Minecraft.getInstance().getTextureManager().release(shade.texture());
 		}
 		shades.clear();
+		MapLabels.clear();
 	}
 
 	/**

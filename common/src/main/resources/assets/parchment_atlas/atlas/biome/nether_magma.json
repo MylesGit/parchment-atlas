@@ -1,0 +1,13 @@
+{
+  "color": "#8E3E1E",
+  "textures": {
+    "parchment_atlas:biome/nether/magma/nether_magma_1": 1,
+    "parchment_atlas:biome/nether/magma/nether_magma_2": 1,
+    "parchment_atlas:biome/nether/magma/nether_magma_3": 1,
+    "parchment_atlas:biome/nether/magma/nether_magma_4": 1,
+    "parchment_atlas:biome/nether/magma/nether_magma_5": 1,
+    "parchment_atlas:biome/nether/magma/nether_magma_6": 1,
+    "parchment_atlas:biome/nether/magma/nether_magma_7": 1,
+    "parchment_atlas:biome/nether/magma/nether_magma_8": 1
+  }
+}

@@ -39,6 +39,28 @@ class DimensionAtlasTest {
 	}
 
 	@Test
+	void addsOnlyMissingChunksAndTakesThemBackOut() {
+		TileKey forest = new TileKey(Identifier.withDefaultNamespace("forest"), TileElevation.MID);
+		TileKey ocean = new TileKey(Identifier.withDefaultNamespace("ocean"), null);
+		DimensionAtlas mine = new DimensionAtlas();
+		mine.put(0, 0, forest);
+		DimensionAtlas theirs = new DimensionAtlas();
+		theirs.put(0, 0, ocean);
+		theirs.put(40, -3, ocean);
+
+		long[] added = mine.addMissing(theirs);
+		assertEquals(1, added.length);
+		assertEquals(forest, mine.get(0, 0));
+		assertEquals(ocean, mine.get(40, -3));
+		assertEquals(40, mine.bounds()[2]);
+
+		mine.remove(added);
+		assertEquals(1, mine.size());
+		assertNull(mine.get(40, -3));
+		assertEquals(0, mine.bounds()[2]);
+	}
+
+	@Test
 	void refusesAnUnknownFormat() {
 		byte[] future = {0, 0, 0x7F, 0x7F, 0, 0, 0, 0};
 		assertThrows(IOException.class, () -> DimensionAtlas.read(new DataInputStream(new ByteArrayInputStream(future))));

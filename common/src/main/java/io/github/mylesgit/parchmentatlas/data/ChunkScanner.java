@@ -1,6 +1,7 @@
 package io.github.mylesgit.parchmentatlas.data;
 
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.Platform;
 import io.github.mylesgit.parchmentatlas.render.BlockColorSampler;
 import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
 import io.github.mylesgit.parchmentatlas.tiles.TileElevation;
@@ -18,6 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.jspecify.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -36,7 +38,36 @@ public final class ChunkScanner {
 	private static final TagKey<Biome> IS_BEACH = TagKey.create(Registries.BIOME, Identifier.withDefaultNamespace("is_beach"));
 	private static final TagKey<Biome> IS_NETHER = TagKey.create(Registries.BIOME, Identifier.withDefaultNamespace("is_nether"));
 
+	/** Ground height a vanilla world's terrain spans above sea level, from sea level to the build limit. */
+	private static final float VANILLA_HEADROOM = 256.0F;
+	/** How much taller terrain generators that stretch the land upwards make it. */
+	private static final float TALL_TERRAIN = 1.5F;
+
+	private static WeakReference<ClientLevel> scaleLevel = new WeakReference<>(null);
+	private static float scale = 1.0F;
+
 	private ChunkScanner() {
+	}
+
+	/**
+	 * How much to stretch the height bands in this level, so tall worlds don't draw every hill as a peak. Grows with
+	 * a raised build limit, and by half again where Tectonic is installed or Terralith's biomes are present (Terralith
+	 * often runs as a server datapack, but its biomes still reach the client).
+	 */
+	static float heightScale(ClientLevel level) {
+		if (scaleLevel.get() == level) return scale;
+		float headroom = (level.getMaxY() - level.getSeaLevel()) / VANILLA_HEADROOM;
+		float terrain = 1.0F;
+		try {
+			boolean terralith = level.registryAccess().lookupOrThrow(Registries.BIOME).keySet().stream()
+				.anyMatch(id -> id.getNamespace().equals("terralith"));
+			if (terralith || Platform.get().isModLoaded("tectonic")) terrain = TALL_TERRAIN;
+		} catch (RuntimeException e) {
+			ParchmentAtlas.LOGGER.debug("Couldn't check for tall-terrain worldgen", e);
+		}
+		scale = Math.clamp(Math.max(headroom, 1.0F) * terrain, 1.0F, 4.0F);
+		scaleLevel = new WeakReference<>(level);
+		return scale;
 	}
 
 	/**
@@ -47,9 +78,13 @@ public final class ChunkScanner {
 		int minY = level.getMinY();
 		int seaLevel = level.getSeaLevel();
 		boolean ceiling = level.dimensionType().hasCeiling();
-		boolean end = level.dimension() == Level.END;
-		// Dimensions with a roof (the Nether) have no useful surface; sample at a fixed height instead.
-		int ceilingSampleY = seaLevel + 32;
+		// Islands over open void (the End, the Aether): no sea to measure height from, and empty columns are void
+		// rather than unknown ground. Such dimensions set their sea level at the very bottom of the world.
+		boolean end = level.dimension() == Level.END || (!ceiling && seaLevel <= minY);
+		float bandScale = heightScale(level);
+		// Dimensions with a roof (the Nether, cave dimensions) have no useful surface; sample at a fixed height
+		// instead, kept inside the world for ones whose sea level sits near the roof.
+		int ceilingSampleY = Math.clamp(seaLevel + 32, minY, level.getMaxY());
 
 		// Per biome: weighted votes for each elevation band, plus one slot for "no elevation".
 		Map<Identifier, int[]> votes = new HashMap<>();
@@ -71,7 +106,7 @@ public final class ChunkScanner {
 						continue;
 					}
 					y = surface - 1;
-					if (!end) elevation = TileElevation.fromBlocksAboveSea(y - seaLevel);
+					if (!end) elevation = TileElevation.fromBlocksAboveSea(y - seaLevel, bandScale);
 				}
 				Holder<Biome> biome = level.getBiome(pos.set(x, y, z));
 				Optional<ResourceKey<Biome>> key = biome.unwrapKey();

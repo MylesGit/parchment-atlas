@@ -47,6 +47,15 @@ public final class AtlasConfig {
 	public int autosaveMinutes = 2;
 	public boolean showScaleBar = true;
 	public boolean showCursorInfo = true;
+	/** Ticks with block coordinates along the map's top and left edges. */
+	public boolean edgeCoordinates = true;
+	/** Soft book sounds when the atlas opens and closes, turns to another dimension, and when markers are saved or deleted. */
+	public boolean atlasSounds = true;
+	/**
+	 * Letter marker names and the scale bar onto the map in the atlas's own small capitals with a paper halo. Off
+	 * draws them in Minecraft's font on a parchment backing, as before.
+	 */
+	public boolean mapLettering = true;
 	/** "Night parchment": dark pages with light ink. */
 	public boolean darkMode = false;
 	/** Wash each biome in its own color under the ink, instead of plain parchment. */
@@ -70,6 +79,8 @@ public final class AtlasConfig {
 	public java.util.List<String> recentMarkers = new java.util.ArrayList<>();
 	/** Set once you've right-clicked the map, so the "right-click to add a marker" hint stops showing. Not a setting. */
 	public boolean seenMapMenu = false;
+	/** Whether the first-open guide has been shown and closed. */
+	public boolean seenGuide = false;
 	/** The edge of the explored map drawn as torn paper. */
 	public boolean tornEdge = true;
 	public boolean minimap = false;
@@ -80,6 +91,10 @@ public final class AtlasConfig {
 	public int minimapZoom = 1;
 	public MinimapCorner minimapCorner = MinimapCorner.TOP_LEFT;
 	public boolean minimapCoordinates = true;
+	/** Whether the minimap turns so the way you face is always up (otherwise north is up). */
+	public boolean minimapRotate = false;
+	/** Shared markers ("Name (x, z)") in chat become links that add them to the atlas. */
+	public boolean chatLinks = true;
 
 	private static AtlasConfig instance = new AtlasConfig();
 
@@ -103,10 +118,27 @@ public final class AtlasConfig {
 	/** Every setting back to its default (saved when the settings screen closes). */
 	public static void resetToDefaults() {
 		java.util.List<String> recent = instance.recentMarkers;
-		boolean seenMapMenu = instance.seenMapMenu;
+		boolean seenMapMenu = instance.seenMapMenu, seenGuide = instance.seenGuide;
 		instance = new AtlasConfig();
+		instance.seenGuide = seenGuide;
 		instance.recentMarkers = recent;
 		instance.seenMapMenu = seenMapMenu;
+	}
+
+	/**
+	 * Puts the named settings (field names) back to their defaults, leaving every other setting as it is: the
+	 * settings screen's per-tab reset.
+	 */
+	public static void resetFields(java.util.Collection<String> names) {
+		AtlasConfig defaults = new AtlasConfig();
+		for (String name : names) {
+			try {
+				java.lang.reflect.Field field = AtlasConfig.class.getField(name);
+				field.set(instance, field.get(defaults));
+			} catch (ReflectiveOperationException e) {
+				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't reset setting {}", name, e);
+			}
+		}
 	}
 
 	public static void save() {
