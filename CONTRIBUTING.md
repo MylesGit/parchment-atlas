@@ -1,5 +1,8 @@
 # Working on Parchment Atlas
 
+Anything players see or touch follows the design guide in [docs/ui-ux.md](docs/ui-ux.md): the look, contrast
+targets, controls and wording.
+
 ## Building
 
 **JDK 25.** Fabric builds use the same toolchain as Fabric's official example mod (Loom 1.19-SNAPSHOT, Fabric Loader
