@@ -6,6 +6,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- The setup guide's *On the Map* step has a *Book Crease* switch too, so new players can turn off the fold down the middle of the map there.
 - Lock markers so they can't be moved by accident: a padlock bookmark on the right edge of the atlas, or `K`. While locked, dragging a marker moves the map instead and a click still opens it. The lock is remembered between sessions.
 
 ## 1.4.0
