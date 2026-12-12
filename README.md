@@ -72,7 +72,8 @@ servers. Nothing is installed or sent server-side.
 | Add a marker | right-click the map and pick *Add marker here*, or double-click the map |
 | Mark where you're standing | `N` |
 | Edit a marker | click it; in the editor, `↑` `↓` pick the icon and `Shift+↑` `↓` toggle *Colored* |
-| Move a marker | drag it |
+| Move a marker | drag it (not while markers are locked) |
+| Lock markers so they can't be dragged by accident | `K`, or the padlock bookmark (right side); while locked, dragging a marker moves the map and a click still opens it |
 | More marker actions | right-click it, on the map or in the list: Go to, Edit, To-do, Copy coordinates, Copy to share, Teleport here, Delete (`↑` `↓` and `Enter` work in the menu too) |
 | Delete a marker | right-click it and pick *Delete*, or *Delete* in its editor |
 | Undo / redo marker changes | `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z`; after adding, editing or deleting a marker you can also click the notice at the bottom of the map |

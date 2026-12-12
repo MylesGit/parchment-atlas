@@ -100,6 +100,8 @@ public class AtlasScreen extends Screen {
 		PLAYER(true, 0, 0xA08868, playerIcon(), 7, 8),
 		VISIBILITY(true, 1, 0xA08868, icon("hide_markers"), 16, 16),
 		PORTALS(true, 2, 0x7A4A8E, ParchmentAtlas.id("textures/atlas/marker/structure/nether_portal.png"), 16, 16),
+		// The padlock shows the state: open while markers can be dragged, shut while they're locked.
+		LOCK(true, 3, 0xA08868, icon("unlock_markers"), 16, 16),
 		// Left edge: tools
 		LIST(false, 0, 0x7A5A40, icon("marker_list"), 16, 16),
 		RULER(false, 1, 0x7A5A40, icon("ruler"), 16, 16),
@@ -189,6 +191,8 @@ public class AtlasScreen extends Screen {
 	private @Nullable Marker pressedMarker;
 	private double pressX, pressY;
 	private boolean movingMarker;
+	/** The "markers are locked" notice has shown since the atlas opened, so it doesn't repeat on every drag. */
+	private boolean lockNoticeShown;
 	/** Where the last left press on the map was, so a double-click only counts on the same spot. */
 	private double lastPressX = Double.NaN, lastPressY = Double.NaN;
 	private int moveX, moveZ;
@@ -726,7 +730,7 @@ public class AtlasScreen extends Screen {
 	/** Every shortcut, as {keys, action} translation keys, in sections: {section key, shortcuts...}. */
 	private static final String[][][] SHORTCUTS = {
 		{{"map"}, {"pan", "pan"}, {"zoom", "zoom"}, {"space", "center"}, {"brackets", "dimensions"}, {"p", "portals"},
-			{"h", "hide"}, {"r", "ruler"}, {"e", "export"}, {"shift_e", "export_view"}, {"enter", "aim_menu"}, {"esc", "cancel"},
+			{"h", "hide"}, {"k", "lock"}, {"r", "ruler"}, {"e", "export"}, {"shift_e", "export_view"}, {"enter", "aim_menu"}, {"esc", "cancel"},
 			{"question", "help"}},
 		{{"markers"}, {"right_click_map", "spot_menu"}, {"double_click", "add_here"}, {"n", "mark_here"},
 			{"click_marker", "edit_move"}, {"shift_click", "check"}, {"right_click_row", "row_menu"}, {"middle_click", "copy"},
@@ -1385,7 +1389,7 @@ public class AtlasScreen extends Screen {
 		} else if (helpOpen || setup != null) {
 			// No tooltips over the shortcut list or the guide.
 		} else if (hoveredBookmark != null) {
-			ParchmentTooltip.draw(g, font, bookmarkTitle(hoveredBookmark), mouseX, mouseY, width, height);
+			ParchmentTooltip.draw(g, font, bookmarkTooltip(hoveredBookmark), mouseX, mouseY, width, height);
 		} else if (hoveredMarkerGroup != null && hoveredMarker == null && mode != Mode.RULER) {
 			ParchmentTooltip.draw(g, font, groupTooltip(hoveredMarkerGroup), mouseX, mouseY, width, height);
 		} else if (hoveredRow != null) {
@@ -1526,11 +1530,29 @@ public class AtlasScreen extends Screen {
 			case PLAYER -> Component.translatable("gui.parchment_atlas.center_player");
 			case VISIBILITY -> Component.translatable(markersHidden ? "gui.parchment_atlas.show_markers_key" : "gui.parchment_atlas.hide_markers_key");
 			case PORTALS -> portalOverlayTitle();
+			case LOCK -> Component.translatable(AtlasConfig.get().markersLocked ? "gui.parchment_atlas.unlock_markers_key" : "gui.parchment_atlas.lock_markers_key");
 			case LIST -> Component.translatable("gui.parchment_atlas.marker_list_key");
 			case RULER -> Component.translatable("gui.parchment_atlas.ruler_key");
 			case EXPORT -> Component.translatable("gui.parchment_atlas.export_key");
 			case SETTINGS -> Component.translatable("gui.parchment_atlas.settings");
 		};
+	}
+
+	/** The bookmark's name, and for the padlock a line or two on what locking does. */
+	private List<FormattedCharSequence> bookmarkTooltip(Bookmark b) {
+		List<FormattedCharSequence> lines = new ArrayList<>();
+		lines.add(bookmarkTitle(b).getVisualOrderText());
+		if (b == Bookmark.LOCK) {
+			Component about = Component.translatable(AtlasConfig.get().markersLocked
+				? "gui.parchment_atlas.unlock_markers.tooltip" : "gui.parchment_atlas.lock_markers.tooltip").withColor(Theme.tooltipSoft());
+			lines.addAll(font.split(about, 150));
+		}
+		return lines;
+	}
+
+	private void toggleMarkerLock() {
+		AtlasConfig.get().markersLocked = !AtlasConfig.get().markersLocked;
+		AtlasConfig.save();
 	}
 
 	/** "Show the Nether at 8x scale (P)" / "Hide the Nether overlay (P)", for the portal bookmark. */
@@ -1578,6 +1600,7 @@ public class AtlasScreen extends Screen {
 		return switch (b) {
 			case VISIBILITY -> markersHidden;
 			case PORTALS -> portalOverlayShown();
+			case LOCK -> AtlasConfig.get().markersLocked;
 			case LIST -> listOpen;
 			case RULER -> mode == Mode.RULER;
 			default -> false;
@@ -1600,7 +1623,8 @@ public class AtlasScreen extends Screen {
 			int x = bookmarkX(b) + (b.right ? nudge : -nudge), y = bookmarkY(b);
 			g.blit(RenderPipelines.GUI_TEXTURED, b.right ? BOOKMARK_RIGHT : BOOKMARK_LEFT, x, y, 0.0F, extended ? 0.0F : BOOKMARK_H,
 				BOOKMARK_W, BOOKMARK_H, BOOKMARK_W, BOOKMARK_H * 2, ARGB.opaque(b.tint));
-			Identifier icon = b == Bookmark.VISIBILITY && markersHidden ? ParchmentAtlas.id("textures/gui/icons/show_markers.png") : b.icon;
+			Identifier icon = b == Bookmark.VISIBILITY && markersHidden ? ParchmentAtlas.id("textures/gui/icons/show_markers.png")
+				: b == Bookmark.LOCK && AtlasConfig.get().markersLocked ? ParchmentAtlas.id("textures/gui/icons/lock_markers.png") : b.icon;
 			int iconX = x + 10 - b.iconW / 2 + (b.right ? (extended ? 1 : 0) : (extended ? 3 : 4));
 			int iconY = y + 9 - b.iconH / 2;
 			if (b != Bookmark.PLAYER) icon = Theme.texture(icon, Theme.Kind.INK);
@@ -2973,7 +2997,7 @@ public class AtlasScreen extends Screen {
 				if (under != null && event.hasShiftDown() && under.isTodo()) {
 					toggleTask(storage, dimension, under);
 				} else if (under != null) {
-					// Decided on release: a click opens the editor, a drag moves the marker.
+					// Decided on release: a click opens the editor, a drag moves the marker (or the map, while markers are locked).
 					pressedMarker = under;
 					pressX = event.x();
 					pressY = event.y();
@@ -3007,6 +3031,7 @@ public class AtlasScreen extends Screen {
 				}
 			}
 			case PORTALS -> togglePortalOverlay();
+			case LOCK -> toggleMarkerLock();
 			case EXPORT -> startExport(false);
 			case SETTINGS -> minecraft.gui.setScreen(new ConfigScreen(this));
 		}
@@ -3095,7 +3120,21 @@ public class AtlasScreen extends Screen {
 			}
 			if (pressedMarker != null) {
 				// A few pixels of movement turn a click on a marker into moving it.
-				if (!movingMarker && Math.hypot(event.x() - pressX, event.y() - pressY) > 4) movingMarker = true;
+				if (!movingMarker && Math.hypot(event.x() - pressX, event.y() - pressY) > 4) {
+					if (AtlasConfig.get().markersLocked) {
+						// Locked: the drag moves the map from where it started, and the marker stays put.
+						pressedMarker = null;
+						dragging = true;
+						centerX -= (event.x() - pressX) / bookScale / pixelsPerBlock();
+						centerZ -= (event.y() - pressY) / bookScale / pixelsPerBlock();
+						if (!lockNoticeShown) {
+							lockNoticeShown = true;
+							notice(Component.translatable("gui.parchment_atlas.markers_locked"), this::toggleMarkerLock, 5000);
+						}
+						return true;
+					}
+					movingMarker = true;
+				}
 				if (movingMarker) {
 					double bx = Mth.clamp(toBookX(event.x()), MAP_X, MAP_X + mapW - 1);
 					double by = Mth.clamp(toBookY(event.y()), MAP_Y, MAP_Y + mapH - 1);
@@ -3278,6 +3317,7 @@ public class AtlasScreen extends Screen {
 		else if (key == InputConstants.KEY_L) clickBookmark(Bookmark.LIST);
 		else if (key == InputConstants.KEY_R) clickBookmark(Bookmark.RULER);
 		else if (key == InputConstants.KEY_H) clickBookmark(Bookmark.VISIBILITY);
+		else if (key == InputConstants.KEY_K) clickBookmark(Bookmark.LOCK);
 		else if (key == InputConstants.KEY_E) startExport(event.hasShiftDown());
 		else return super.keyPressed(event);
 		return true;

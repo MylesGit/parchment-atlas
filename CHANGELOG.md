@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- Lock markers so they can't be moved by accident: a padlock bookmark on the right edge of the atlas, or `K`. While locked, dragging a marker moves the map instead and a click still opens it. The lock is remembered between sessions.
+
 ## 1.4.0
 
 - Tooltips on the atlas, in the marker editor and in the settings are slips of parchment with an ink outline instead of Minecraft's dark purple boxes, and follow the Night theme.
