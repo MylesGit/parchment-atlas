@@ -1934,7 +1934,7 @@ public class AtlasScreen extends Screen {
 			float brightness = marker == hovered ? 0.85F : 1.0F;
 			if (marker.task() == Marker.Task.DONE) brightness *= 0.6F;
 			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), brightness);
-			if (marker.isTodo()) drawTaskBadge(g, (int) Math.round(mx + 5 * scale), (int) Math.round(my - 13 * scale), marker.task());
+			if (marker.isTodo()) drawTaskBadge(g, mx + 5 * scale, my - 13 * scale, marker.task());
 			if (marker == highlighted) drawRing(g, mx, my, 14 * scale + 3);
 		}
 		// A group is just its count, so no one member's icon looks like a marker left beside it.
@@ -1962,15 +1962,22 @@ public class AtlasScreen extends Screen {
 		String name = marker.label();
 		int max = 90;
 		int ink = marker.task() == Marker.Task.DONE ? Theme.inkSoft() : Theme.ink();
-		if (MapLabels.draw(g, MapLettering.fit(name, max), cx, top, ink)) return;
+		String lettered = MapLettering.fit(name, max);
+		int[] at = anchor(g, cx - MapLettering.width(lettered) / 2.0, top);
+		boolean done = MapLabels.drawAt(g, lettered, at[0], at[1], ink);
+		g.pose().popMatrix();
+		if (done) return;
 		if (font.width(Component.literal(name)) > max) {
 			while (name.length() > 1 && font.width(Component.literal(name + "…")) > max) name = name.substring(0, name.length() - 1);
 			name += "…";
 		}
 		Component text = Component.literal(name);
-		int w = font.width(text), x = (int) Math.round(cx - w / 2.0), y = (int) Math.round(top);
+		int w = font.width(text);
+		at = anchor(g, cx - w / 2.0, top);
+		int x = at[0], y = at[1];
 		g.fill(x - 2, y - 1, x + w + 2, y + 9, Theme.labelBacking());
-		g.text(font, text, x, y, marker.task() == Marker.Task.DONE ? Theme.inkSoft() : Theme.ink(), false);
+		g.text(font, text, x, y, ink, false);
+		g.pose().popMatrix();
 	}
 
 	private static Component countBadgeText(int count) {
@@ -1987,10 +1994,24 @@ public class AtlasScreen extends Screen {
 	private void drawCountBadge(GuiGraphicsExtractor g, double cx, double cy, int count, boolean hovered) {
 		Component text = countBadgeText(count);
 		int w = font.width(text) + 6;
-		int x = (int) Math.round(cx - w / 2.0), y = (int) Math.round(cy - 5);
+		int[] at = anchor(g, cx - w / 2.0, cy - 5);
+		int x = at[0], y = at[1];
 		g.fill(x - 1, y - 1, x + w + 1, y + 11, Theme.halo());
 		g.fill(x, y, x + w, y + 10, hovered ? Theme.inkSoft() : Theme.ink());
 		g.text(font, text, x + 3, y + 1, BookRenderer.plainPaper(), false);
+		g.pose().popMatrix();
+	}
+
+	/**
+	 * For something placed on the map at an exact point but drawn in whole pixels: moves the pose by the point's
+	 * fraction of a pixel and returns the whole-pixel spot to draw at, {x, y}, so it lands exactly on the point and
+	 * moves with the map instead of in steps of its own. The caller pops the pose when done.
+	 */
+	private static int[] anchor(GuiGraphicsExtractor g, double x, double y) {
+		int ix = Mth.floor(x), iy = Mth.floor(y);
+		g.pose().pushMatrix();
+		g.pose().translate((float) (x - ix), (float) (y - iy));
+		return new int[]{ix, iy};
 	}
 
 	private List<FormattedCharSequence> groupTooltip(MarkerGroup group) {
@@ -2014,8 +2035,9 @@ public class AtlasScreen extends Screen {
 
 	/** A square outline around a point, used to show which marker a list row refers to. */
 	private static void drawRing(GuiGraphicsExtractor g, double x, double y, double radius) {
-		int x0 = (int) Math.round(x - radius), x1 = (int) Math.round(x + radius);
-		int y0 = (int) Math.round(y - radius), y1 = (int) Math.round(y + radius);
+		int[] at = anchor(g, x - radius, y - radius);
+		int side = (int) Math.round(2 * radius);
+		int x0 = at[0], x1 = x0 + side, y0 = at[1], y1 = y0 + side;
 		// A 1px accent square between two halo squares, so it shows on any map color.
 		for (int i = -1; i <= 1; i++) {
 			int c = i == 0 ? Theme.accent() : Theme.halo();
@@ -2025,6 +2047,7 @@ public class AtlasScreen extends Screen {
 			g.fill(a0, b0, a0 + 1, b1, c);
 			g.fill(a1 - 1, b0, a1, b1, c);
 		}
+		g.pose().popMatrix();
 	}
 
 	/** The middle of the visible map, in book pixels: where the keyboard crosshair is. */
@@ -2231,8 +2254,12 @@ public class AtlasScreen extends Screen {
 
 	/** A dotted line between the two ruler points, with both ends marked. */
 	private void drawRuler(GuiGraphicsExtractor g) {
-		double ax = worldToBookX(rulerAX), ay = worldToBookY(rulerAZ);
-		double bx = worldToBookX(rulerBX), by = worldToBookY(rulerBZ);
+		// Drawn in whole pixels counted from the map's grid, so the dots and ends move with the map, not in steps.
+		float gridX = mapGridX(), gridY = mapGridY();
+		g.pose().pushMatrix();
+		g.pose().translate(gridX, gridY);
+		double ax = worldToBookX(rulerAX) - gridX, ay = worldToBookY(rulerAZ) - gridY;
+		double bx = worldToBookX(rulerBX) - gridX, by = worldToBookY(rulerBZ) - gridY;
 		double length = Math.hypot(bx - ax, by - ay);
 		int dots = (int) Math.min(2000, length / 3);
 		// Each dot sits on a halo square, so the line shows over water, forests and anything else.
@@ -2256,6 +2283,7 @@ public class AtlasScreen extends Screen {
 			g.fill(lx - 2, ly - 2, lx + font.width(label) + 2, ly + 9, Theme.labelBacking());
 			g.text(font, label, lx, ly, Theme.ink(), false);
 		}
+		g.pose().popMatrix();
 	}
 
 	// ---- marker list ----------------------------------------------------------------------------------------------
@@ -2531,7 +2559,9 @@ public class AtlasScreen extends Screen {
 	}
 
 	/** A small checkbox (empty while open, checked when done) with its top-left corner at x, y. */
-	private static void drawTaskBadge(GuiGraphicsExtractor g, int x, int y, Marker.Task task) {
+	private static void drawTaskBadge(GuiGraphicsExtractor g, double atX, double atY, Marker.Task task) {
+		int[] at = anchor(g, atX, atY);
+		int x = at[0], y = at[1];
 		g.fill(x - 1, y - 1, x + 8, y + 8, Theme.halo());
 		g.fill(x, y, x + 7, y + 7, Theme.ink());
 		g.fill(x + 1, y + 1, x + 6, y + 6, BookRenderer.plainPaper());
@@ -2540,6 +2570,7 @@ public class AtlasScreen extends Screen {
 			int[][] px = {{1, 3}, {2, 4}, {2, 3}, {3, 3}, {3, 2}, {4, 2}, {4, 1}, {5, 1}};
 			for (int[] p : px) g.fill(x + p[0], y + p[1], x + p[0] + 1, y + p[1] + 1, check);
 		}
+		g.pose().popMatrix();
 	}
 
 	// ---- trails -----------------------------------------------------------------------------------------------------
