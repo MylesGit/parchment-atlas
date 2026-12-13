@@ -1305,6 +1305,7 @@ public class AtlasScreen extends Screen {
 		Bookmark hoveredBookmark = bookmarkAt(bx, by);
 		int hoveredTab = hoveredBookmark == null ? tabAt(bx, by) : -1;
 		Marker hoveredMarker = null;
+		MarkerLayout.Group hoveredGroup = null;
 		Marker hoveredPartnerMarker = null;
 		Marker hoveredRow = null;
 		BiomeFinder.Result hoveredBiome = null;
@@ -1361,12 +1362,13 @@ public class AtlasScreen extends Screen {
 			drawCompass(g);
 			if (AtlasConfig.get().edgeCoordinates) drawEdgeTicks(g);
 			if (!markersHidden) drawTrails(g, storage, dimension);
+			markerLayout = markersHidden ? MarkerLayout.EMPTY : layoutMarkers(markers);
 			if (!markersHidden && portalOverlayShown()) hoveredPartnerMarker = drawPartnerMarkers(g, storage, dimension, markers, bx, by);
-			hoveredMarkerGroup = null;
-			if (!markersHidden) hoveredMarker = drawMarkers(g, markers, bx, by);
-			else {
-				markerGroups = List.of();
-				groupedIds = Set.of();
+			if (!markersHidden) {
+				boolean overMap = inMap(bx, by);
+				hoveredMarker = overMap ? markerAt(markers, bx, by) : null;
+				hoveredGroup = hoveredMarker == null && overMap ? groupAt(bx, by) : null;
+				drawMarkers(g, hoveredMarker, hoveredGroup);
 			}
 			if (viewingOwnDimension()) drawPlayer(g);
 			if (rulerVisible) drawRuler(g);
@@ -1423,8 +1425,8 @@ public class AtlasScreen extends Screen {
 			// No tooltips over the shortcut list or the guide.
 		} else if (hoveredBookmark != null) {
 			ParchmentTooltip.draw(g, font, bookmarkTooltip(hoveredBookmark), mouseX, mouseY, width, height);
-		} else if (hoveredMarkerGroup != null && hoveredMarker == null && mode != Mode.RULER) {
-			ParchmentTooltip.draw(g, font, groupTooltip(hoveredMarkerGroup), mouseX, mouseY, width, height);
+		} else if (hoveredGroup != null && mode != Mode.RULER) {
+			ParchmentTooltip.draw(g, font, groupTooltip(hoveredGroup), mouseX, mouseY, width, height);
 		} else if (hoveredRow != null) {
 			// Long names are cut short in the list; the tooltip has the full name and where it is.
 			ParchmentTooltip.draw(g, font, rowTooltip(hoveredRow, listRowDimension(bx, by)), mouseX, mouseY, width, height);
@@ -1814,7 +1816,7 @@ public class AtlasScreen extends Screen {
 		for (Marker marker : storage.getMarkers(partner)) {
 			double mx = worldToBookX((marker.x() + 0.5) * factor);
 			double my = worldToBookY((marker.z() + 0.5) * factor);
-			if (mx < MAP_X - 40 || mx > MAP_X + mapW + 40 || my < MAP_Y - 40 || my > MAP_Y + mapH + 40) continue;
+			if (!nearMap(mx, my)) continue;
 			float brightness = marker == hovered ? 0.85F : isPortal(marker) ? 0.65F : 0.5F;
 			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), brightness);
 		}
@@ -1867,13 +1869,8 @@ public class AtlasScreen extends Screen {
 		return order;
 	}
 
-	/** Draws markers in view; returns the one under the cursor, if any. */
-	/** Markers drawn as one icon with a count because they'd overlap (as of the last frame), and their members' ids. */
-	private record MarkerGroup(List<Marker> members, double x, double y) {
-	}
-
-	private List<MarkerGroup> markerGroups = List.of();
-	private Set<java.util.UUID> groupedIds = Set.of();
+	/** Where this frame's markers go. Clicks between frames read the last one, which is what was on screen. */
+	private MarkerLayout markerLayout = MarkerLayout.EMPTY;
 
 	/** Names show under markers always, or once zoomed in past the default, per the Marker Labels setting. */
 	private boolean labelsShown() {
@@ -1881,76 +1878,49 @@ public class AtlasScreen extends Screen {
 		return setting == 2 || setting == 1 && zoom > DEFAULT_ZOOM;
 	}
 
-	private @Nullable MarkerGroup groupAt(double bx, double by) {
-		for (MarkerGroup group : markerGroups) {
-			double[] box = countBadgeBox(group.members().size());
-			if (bx >= group.x() + box[0] - 2 && bx < group.x() + box[2] + 2 && by >= group.y() + box[1] - 2 && by < group.y() + box[3] + 2) return group;
-		}
-		return null;
+	private MarkerLayout.@Nullable Group groupAt(double bx, double by) {
+		return markerLayout.groupAt(bx, by, this::countBadgeBox);
 	}
 
-	private @Nullable Marker drawMarkers(GuiGraphicsExtractor g, List<Marker> markers, double mouseBookX, double mouseBookY) {
-		Marker hovered = inMap(mouseBookX, mouseBookY) ? markerAt(markers, mouseBookX, mouseBookY) : null;
+	/** Whether an icon at this spot on the page could show on the map: icons reach a little past their spot. */
+	private boolean nearMap(double bx, double by) {
+		return bx >= MAP_X - 40 && bx <= MAP_X + mapW + 40 && by >= MAP_Y - 40 && by <= MAP_Y + mapH + 40;
+	}
+
+	private boolean isMoving(Marker marker) {
+		return movingMarker && pressedMarker != null && marker.id().equals(pressedMarker.id());
+	}
+
+	/** Lays out the markers in view. The one being dragged follows the cursor. */
+	private MarkerLayout layoutMarkers(List<Marker> markers) {
 		float scale = markerScale();
-		// Where each visible marker is drawn; the one being dragged follows the cursor.
-		List<Marker> visible = new ArrayList<>();
-		List<double[]> positions = new ArrayList<>();
+		List<MarkerLayout.Placed> placed = new ArrayList<>();
 		for (Marker marker : markers) {
-			boolean moving = movingMarker && pressedMarker != null && marker.id().equals(pressedMarker.id());
+			boolean moving = isMoving(marker);
 			double mx = worldToBookX((moving ? moveX : marker.x()) + 0.5);
 			double my = worldToBookY((moving ? moveZ : marker.z()) + 0.5);
-			if (mx < MAP_X - 40 || mx > MAP_X + mapW + 40 || my < MAP_Y - 40 || my > MAP_Y + mapH + 40) continue;
-			visible.add(marker);
-			positions.add(new double[]{mx, my});
+			if (nearMap(mx, my)) placed.add(new MarkerLayout.Placed(marker, mx, my));
 		}
 		// Overlapping markers become one icon with a count, except at the closest zoom (where they can't be spread
 		// out any further) and for the marker being dragged or highlighted from the list.
-		List<int[]> groups;
 		boolean grouping = zoom < ZOOM_LEVELS.length - 1;
-		List<Integer> loose = new ArrayList<>(), groupable = new ArrayList<>();
-		for (int i = 0; i < visible.size(); i++) {
-			Marker m = visible.get(i);
-			boolean special = m == highlighted || movingMarker && pressedMarker != null && m.id().equals(pressedMarker.id());
-			(grouping && !special ? groupable : loose).add(i);
-		}
-		double[] xs = new double[groupable.size()], ys = new double[groupable.size()];
-		for (int i = 0; i < groupable.size(); i++) {
-			xs[i] = positions.get(groupable.get(i))[0];
-			ys[i] = positions.get(groupable.get(i))[1];
-		}
 		// Icons reach about 9 texture pixels from their middle, plus their 2-pixel paper halo. A group keeps half an
 		// icon clear round it, so a marker left out of it never looks like it was meant to be in it.
-		groups = MarkerGroups.group(xs, ys, 11 * scale, 8 * scale, this::countBadgeBox);
-		List<MarkerGroup> newGroups = new ArrayList<>();
-		Set<java.util.UUID> newGroupedIds = new java.util.HashSet<>();
-		List<Integer> singles = new ArrayList<>(loose);
-		for (int[] group : groups) {
-			if (group.length == 1) {
-				singles.add(groupable.get(group[0]));
-				continue;
-			}
-			List<Marker> members = new ArrayList<>();
-			for (int k : group) {
-				members.add(visible.get(groupable.get(k)));
-				newGroupedIds.add(visible.get(groupable.get(k)).id());
-			}
-			// Drawn at the middle of its markers, which is where grouping measured it from.
-			double[] at = MarkerGroups.center(group, xs, ys);
-			newGroups.add(new MarkerGroup(members, at[0], at[1]));
-		}
-		markerGroups = newGroups;
-		groupedIds = newGroupedIds;
-		MarkerGroup hoveredGroup = hovered == null && inMap(mouseBookX, mouseBookY) ? groupAt(mouseBookX, mouseBookY) : null;
+		return MarkerLayout.of(placed, m -> !grouping || m == highlighted || isMoving(m), 11 * scale, 8 * scale, this::countBadgeBox);
+	}
 
+	/** Draws the laid-out markers, the one under the cursor and the group under it a little softer. */
+	private void drawMarkers(GuiGraphicsExtractor g, @Nullable Marker hovered, MarkerLayout.@Nullable Group hoveredGroup) {
+		float scale = markerScale();
+		List<MarkerLayout.Placed> singles = markerLayout.singles();
 		// Paper halos first, all of them, so one icon's halo never covers its neighbour.
 		int halo = Theme.halo() & 0xFFFFFF | 0xD0 << 24;
-		for (int i : singles) {
-			Marker marker = visible.get(i);
-			MarkerTextures.get(marker.icon()).drawHalo(g, (float) positions.get(i)[0], (float) positions.get(i)[1], scale, marker.colored(), halo);
+		for (MarkerLayout.Placed p : singles) {
+			MarkerTextures.get(p.marker().icon()).drawHalo(g, (float) p.x(), (float) p.y(), scale, p.marker().colored(), halo);
 		}
-		for (int i : singles) {
-			Marker marker = visible.get(i);
-			double mx = positions.get(i)[0], my = positions.get(i)[1];
+		for (MarkerLayout.Placed p : singles) {
+			Marker marker = p.marker();
+			double mx = p.x(), my = p.y();
 			float brightness = marker == hovered ? 0.85F : 1.0F;
 			if (marker.task() == Marker.Task.DONE) brightness *= 0.6F;
 			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), brightness);
@@ -1958,20 +1928,15 @@ public class AtlasScreen extends Screen {
 			if (marker == highlighted) drawRing(g, mx, my, 14 * scale + 3);
 		}
 		// A group is just its count, so no one member's icon looks like a marker left beside it.
-		for (MarkerGroup group : markerGroups) drawCountBadge(g, group.x(), group.y(), group.members().size(), group == hoveredGroup);
+		for (MarkerLayout.Group group : markerLayout.groups()) drawCountBadge(g, group.x(), group.y(), group.members().size(), group == hoveredGroup);
 		// Names last, so no icon covers them.
 		if (labelsShown()) {
-			for (int i : singles) {
-				Marker marker = visible.get(i);
-				if (marker.label().isBlank()) continue;
-				drawMarkerLabel(g, marker, positions.get(i)[0], positions.get(i)[1] + 10 * scale + 1);
+			for (MarkerLayout.Placed p : singles) {
+				if (p.marker().label().isBlank()) continue;
+				drawMarkerLabel(g, p.marker(), p.x(), p.y() + 10 * scale + 1);
 			}
 		}
-		hoveredMarkerGroup = hoveredGroup;
-		return hovered;
 	}
-
-	private @Nullable MarkerGroup hoveredMarkerGroup;
 
 	/**
 	 * A marker's name centered under it, shortened to keep the map readable. Lettered onto the map in spaced small
@@ -2034,7 +1999,7 @@ public class AtlasScreen extends Screen {
 		return new int[]{ix, iy};
 	}
 
-	private List<FormattedCharSequence> groupTooltip(MarkerGroup group) {
+	private List<FormattedCharSequence> groupTooltip(MarkerLayout.Group group) {
 		List<FormattedCharSequence> lines = new ArrayList<>();
 		lines.add(Component.translatable("gui.parchment_atlas.group.title", group.members().size()).getVisualOrderText());
 		int shown = Math.min(8, group.members().size());
@@ -2047,7 +2012,7 @@ public class AtlasScreen extends Screen {
 	}
 
 	/** Zooms in two steps on a group, so its markers spread apart. */
-	private void openGroup(MarkerGroup group) {
+	private void openGroup(MarkerLayout.Group group) {
 		centerX = bookToWorldX(group.x());
 		centerZ = bookToWorldZ(group.y());
 		setZoom(zoom + 2);
@@ -3050,7 +3015,7 @@ public class AtlasScreen extends Screen {
 		if (!left) return true;
 
 		Marker under = markersHidden ? null : markerAt(storage.getMarkers(dimension), bx, by);
-		MarkerGroup group = under == null && !markersHidden && mode == Mode.NORMAL ? groupAt(bx, by) : null;
+		MarkerLayout.Group group = under == null && !markersHidden && mode == Mode.NORMAL ? groupAt(bx, by) : null;
 		if (group != null) {
 			openGroup(group);
 			return true;
@@ -3162,7 +3127,7 @@ public class AtlasScreen extends Screen {
 		Marker best = null;
 		double bestDistance = 12 * markerScale();
 		for (Marker m : markers) {
-			if (groupedIds.contains(m.id())) continue; // inside a group: clicking it zooms in instead
+			if (markerLayout.groupedIds().contains(m.id())) continue; // inside a group: clicking it zooms in instead
 			double d = Math.hypot(worldToBookX(m.x() + 0.5) - bx, worldToBookY(m.z() + 0.5) - by);
 			if (d < bestDistance) {
 				best = m;
