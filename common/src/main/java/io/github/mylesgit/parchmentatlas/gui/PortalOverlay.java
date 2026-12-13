@@ -1,5 +1,6 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
+import io.github.mylesgit.parchmentatlas.Dimensions;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
@@ -8,8 +9,6 @@ import org.jspecify.annotations.Nullable;
  * see where a portal on one side comes out on the other. Only the arithmetic lives here; {@link AtlasScreen} draws.
  */
 final class PortalOverlay {
-	static final Identifier OVERWORLD = Identifier.withDefaultNamespace("overworld");
-	static final Identifier NETHER = Identifier.withDefaultNamespace("the_nether");
 	/** Region cache zoom steps (chunks per tile) the overlay can use. */
 	private static final int MIN_STEP = 1, MAX_STEP = 16;
 	/** Most regions the overlay draws at once; beyond that it uses a coarser step. */
@@ -20,8 +19,8 @@ final class PortalOverlay {
 
 	/** The dimension shown faintly under this one, or null if the overlay doesn't apply here. */
 	static @Nullable Identifier partner(Identifier dimension) {
-		if (dimension.equals(OVERWORLD)) return NETHER;
-		if (dimension.equals(NETHER)) return OVERWORLD;
+		if (dimension.equals(Dimensions.OVERWORLD)) return Dimensions.NETHER;
+		if (dimension.equals(Dimensions.NETHER)) return Dimensions.OVERWORLD;
 		return null;
 	}
 

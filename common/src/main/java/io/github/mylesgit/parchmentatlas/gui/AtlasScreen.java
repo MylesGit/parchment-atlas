@@ -11,6 +11,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
+import io.github.mylesgit.parchmentatlas.Dimensions;
 import io.github.mylesgit.parchmentatlas.render.BiomeColors;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.Platform;
@@ -1183,21 +1184,18 @@ public class AtlasScreen extends Screen {
 
 	/** Vanilla's own block texture for each vanilla dimension (so resource packs restyle it), a map for others. */
 	private static Identifier tabIcon(Identifier dimension) {
-		return switch (dimension.toString()) {
-			case "minecraft:overworld" -> Identifier.withDefaultNamespace("textures/block/grass_block_side.png");
-			case "minecraft:the_nether" -> Identifier.withDefaultNamespace("textures/block/netherrack.png");
-			case "minecraft:the_end" -> Identifier.withDefaultNamespace("textures/block/end_stone.png");
-			default -> Identifier.withDefaultNamespace("textures/item/map.png");
-		};
+		String texture = dimension.equals(Dimensions.OVERWORLD) ? "block/grass_block_side"
+			: dimension.equals(Dimensions.NETHER) ? "block/netherrack"
+			: dimension.equals(Dimensions.END) ? "block/end_stone"
+			: "item/map";
+		return Identifier.withDefaultNamespace("textures/" + texture + ".png");
 	}
 
 	private static int tabTint(Identifier dimension) {
-		return switch (dimension.toString()) {
-			case "minecraft:overworld" -> 0x5D8A3A;
-			case "minecraft:the_nether" -> 0x8E2B2B;
-			case "minecraft:the_end" -> 0xC9C38A;
-			default -> 0x6F7F86;
-		};
+		if (dimension.equals(Dimensions.OVERWORLD)) return 0x5D8A3A;
+		if (dimension.equals(Dimensions.NETHER)) return 0x8E2B2B;
+		if (dimension.equals(Dimensions.END)) return 0xC9C38A;
+		return 0x6F7F86;
 	}
 
 	private void drawTabs(GuiGraphicsExtractor g, int hovered) {
@@ -1510,7 +1508,7 @@ public class AtlasScreen extends Screen {
 		}
 		if (portalOverlayShown()) {
 			// While the overlay is on, say what the faint map is and how to hide it.
-			return Component.translatable(PortalOverlay.OVERWORLD.equals(portalPartner())
+			return Component.translatable(Dimensions.OVERWORLD.equals(portalPartner())
 				? "gui.parchment_atlas.portal_overlay.legend.overworld" : "gui.parchment_atlas.portal_overlay.legend.nether");
 		}
 		if (!AtlasConfig.get().seenMapMenu && !hasOwnMarkers(storage)) return Component.translatable("gui.parchment_atlas.first_hint");
@@ -1594,9 +1592,9 @@ public class AtlasScreen extends Screen {
 	private Component portalOverlayTitle() {
 		Identifier partner = portalPartner();
 		if (partner == null) return Component.empty();
-		Component name = Component.translatable(PortalOverlay.OVERWORLD.equals(partner)
+		Component name = Component.translatable(Dimensions.OVERWORLD.equals(partner)
 			? "gui.parchment_atlas.dimension.overworld" : "gui.parchment_atlas.dimension.nether");
-		Component scale = Component.translatable(PortalOverlay.OVERWORLD.equals(partner)
+		Component scale = Component.translatable(Dimensions.OVERWORLD.equals(partner)
 			? "gui.parchment_atlas.portal_overlay.scale_down" : "gui.parchment_atlas.portal_overlay.scale_up");
 		return AtlasConfig.get().portalOverlay
 			? Component.translatable("gui.parchment_atlas.portal_overlay.hide", name)
@@ -1846,7 +1844,7 @@ public class AtlasScreen extends Screen {
 		Component label = marker.labelComponent();
 		if (label != null) lines.add(label.getVisualOrderText());
 		lines.add(icon.displayName().copy().withColor(Theme.tooltipSoft()).getVisualOrderText());
-		Component where = Component.translatable(PortalOverlay.OVERWORLD.equals(partner)
+		Component where = Component.translatable(Dimensions.OVERWORLD.equals(partner)
 			? "gui.parchment_atlas.dimension.overworld" : "gui.parchment_atlas.dimension.nether");
 		lines.add(Component.translatable("gui.parchment_atlas.portal_overlay.marker_there", where, marker.x(), marker.z())
 			.withColor(Theme.tooltipSoft()).getVisualOrderText());

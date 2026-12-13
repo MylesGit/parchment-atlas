@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.mylesgit.parchmentatlas.BackgroundWork;
+import io.github.mylesgit.parchmentatlas.Dimensions;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.Platform;
 import net.minecraft.client.Minecraft;
@@ -85,8 +86,6 @@ public final class AtlasStorage {
 
 	/** Version of dimensions.json. */
 	static final int DIMENSIONS_FORMAT = 1;
-	private static final List<Identifier> VANILLA_DIMENSIONS = List.of(Identifier.withDefaultNamespace("overworld"),
-		Identifier.withDefaultNamespace("the_nether"), Identifier.withDefaultNamespace("the_end"));
 
 	private void loadDimensionIndex() {
 		Path file = folder.resolve("dimensions.json");
@@ -101,7 +100,7 @@ public final class AtlasStorage {
 				ParchmentAtlas.LOGGER.warn("[Parchment Atlas] Couldn't read {}; rebuilding it", file, e);
 			}
 		}
-		for (Identifier id : VANILLA_DIMENSIONS) if (Files.isRegularFile(dimensionFile(id))) savedDimensions.add(id);
+		for (Identifier id : Dimensions.VANILLA) if (Files.isRegularFile(dimensionFile(id))) savedDimensions.add(id);
 	}
 
 	/**
@@ -114,8 +113,8 @@ public final class AtlasStorage {
 		markers.forEach((id, list) -> { if (!list.isEmpty()) all.add(id); });
 		List<Identifier> sorted = new ArrayList<>(all);
 		sorted.sort(Comparator.comparingInt((Identifier id) -> {
-			int i = VANILLA_DIMENSIONS.indexOf(id);
-			return i < 0 ? VANILLA_DIMENSIONS.size() : i;
+			int i = Dimensions.VANILLA.indexOf(id);
+			return i < 0 ? Dimensions.VANILLA.size() : i;
 		}).thenComparing(Identifier::toString));
 		return sorted;
 	}

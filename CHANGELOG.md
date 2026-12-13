@@ -6,6 +6,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- Markers placed on the map over the End's void no longer say they're far below you: there's no ground there to measure from.
 - On Fabric, the mod list (Mod Menu) now links to the issue tracker and source code, as NeoForge's already did.
 
 ## 1.4.1

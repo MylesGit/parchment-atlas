@@ -23,14 +23,17 @@ public final class MarkerHeight {
 
 	/**
 	 * The ground at x, z in {@code dimension} (the first free block above the top solid block or water), or
-	 * {@link Marker#NO_Y} when it can't be known: another dimension than yours, a chunk the game hasn't loaded, or a
-	 * dimension with a roof like the Nether, where the top block is the roof and not the floor.
+	 * {@link Marker#NO_Y} when it can't be known or there is none: another dimension than yours, a chunk the game
+	 * hasn't loaded, a dimension with a roof like the Nether (where the top block is the roof and not the floor), or a
+	 * column with no blocks at all, like the End's void.
 	 */
 	public static int ground(Identifier dimension, int x, int z) {
 		ClientLevel level = Minecraft.getInstance().level;
 		if (level == null || !ParchmentAtlas.dimensionId(level).equals(dimension) || level.dimensionType().hasCeiling()) return Marker.NO_Y;
 		if (!level.hasChunk(x >> 4, z >> 4)) return Marker.NO_Y;
-		return level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+		int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+		// An empty column (the End's void) reads as the bottom of the world: there's no ground to keep.
+		return ground <= level.getMinY() ? Marker.NO_Y : ground;
 	}
 
 	/**
