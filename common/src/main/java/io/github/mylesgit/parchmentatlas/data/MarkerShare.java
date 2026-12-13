@@ -1,6 +1,5 @@
 package io.github.mylesgit.parchmentatlas.data;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.resources.Identifier;
@@ -10,7 +9,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,29 +48,9 @@ public final class MarkerShare {
 
 	/** Every marker you placed (death markers stay private), as a marker file. */
 	public static JsonObject toJson(Map<Identifier, List<Marker>> markers) {
-		JsonObject file = new JsonObject();
-		file.addProperty("version", AtlasStorage.MARKERS_FORMAT);
-		JsonObject root = new JsonObject();
-		file.add("markers", root);
-		markers.forEach((dimension, list) -> {
-			JsonArray array = new JsonArray();
-			for (Marker m : list) {
-				if (m.death()) continue;
-				JsonObject o = new JsonObject();
-				o.addProperty("x", m.x());
-				o.addProperty("z", m.z());
-				if (m.hasY()) o.addProperty("y", m.y());
-				o.addProperty("icon", m.icon().toString());
-				o.addProperty("label", m.label());
-				if (m.colored()) o.addProperty("colored", true);
-				if (m.isTodo()) o.addProperty("task", m.task().id());
-				if (m.hasNote()) o.addProperty("note", m.note());
-				o.addProperty("id", m.id().toString());
-				array.add(o);
-			}
-			if (!array.isEmpty()) root.add(dimension.toString(), array);
-		});
-		return file;
+		Map<Identifier, List<Marker>> shared = new LinkedHashMap<>();
+		markers.forEach((dimension, list) -> shared.put(dimension, list.stream().filter(m -> !m.death()).toList()));
+		return MarkerJson.file(shared);
 	}
 
 	/**
@@ -89,22 +67,9 @@ public final class MarkerShare {
 			for (JsonElement e : dim.getValue().getAsJsonArray()) {
 				try {
 					JsonObject o = e.getAsJsonObject();
-					if (o.has("death") && o.get("death").getAsBoolean()) continue;
-					Identifier icon = Identifier.tryParse(o.get("icon").getAsString());
-					if (icon == null) continue;
-					String label = o.has("label") ? o.get("label").getAsString() : "";
-					UUID id = null;
-					if (o.has("id")) {
-						try {
-							id = UUID.fromString(o.get("id").getAsString());
-						} catch (IllegalArgumentException ignored) {
-							// a new one below
-						}
-					}
-					Marker.Task task = o.has("task") ? Marker.Task.byId(o.get("task").getAsString()) : Marker.Task.NONE;
-					list.add(new Marker(o.get("x").getAsInt(), o.get("z").getAsInt(), icon, label,
-						o.has("colored") && o.get("colored").getAsBoolean(), false, task, id != null ? id : UUID.randomUUID(),
-						o.has("note") ? o.get("note").getAsString() : "", o.has("y") ? o.get("y").getAsInt() : Marker.NO_Y));
+					if (MarkerJson.isDeath(o)) continue;
+					Marker marker = MarkerJson.read(o);
+					if (marker != null) list.add(marker);
 				} catch (RuntimeException ignored) {
 					// not a marker: skip it
 				}

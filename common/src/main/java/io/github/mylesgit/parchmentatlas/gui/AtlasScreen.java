@@ -159,9 +159,7 @@ public class AtlasScreen extends Screen {
 	private int listScroll;
 	/** The list's scrollbar thumb is being dragged. */
 	private boolean scrollDragging;
-	private List<Marker> listEntries = List.of();
-	/** The dimension of each list entry: searches and the To-do tab also show other dimensions' markers. */
-	private List<Identifier> listEntryDims = List.of();
+	private List<ListRow> listRows = List.of();
 	/** The list row picked with Up/Down while searching (-1: none), and the search text it was picked under. */
 	private int listSelected = -1;
 	private String listSelectedQuery = "";
@@ -1336,9 +1334,9 @@ public class AtlasScreen extends Screen {
 		}
 		// The ring on the map only makes sense for this dimension's markers.
 		highlighted = hoveredRow != null && dimension.equals(listRowDimension(bx, by)) ? hoveredRow : null;
-		if (highlighted == null && listOpen && listTab != ListTab.BIOMES && listSelected >= 0 && listSelected < listEntries.size()
-			&& listSelected < listEntryDims.size() && dimension.equals(listEntryDims.get(listSelected))) {
-			highlighted = listEntries.get(listSelected);
+		if (highlighted == null && listOpen && listTab != ListTab.BIOMES && listSelected >= 0 && listSelected < listRows.size()
+			&& dimension.equals(listRows.get(listSelected).dimension())) {
+			highlighted = listRows.get(listSelected).marker();
 		}
 
 		// After "Measure from here" the ruler's far end follows the cursor until a click sets it.
@@ -2333,7 +2331,7 @@ public class AtlasScreen extends Screen {
 	private int biomeCycleIndex;
 
 	private int listSize() {
-		return listTab == ListTab.BIOMES ? biomeEntries.size() : listEntries.size();
+		return listTab == ListTab.BIOMES ? biomeEntries.size() : listRows.size();
 	}
 
 	/** Distances in the list are from you, or from the middle of the map when it shows another dimension. */
@@ -2363,16 +2361,17 @@ public class AtlasScreen extends Screen {
 				biomeEntriesZ = origin[1];
 			}
 		} else {
-			List<Marker> entries = new ArrayList<>();
+			List<Marker> here = new ArrayList<>();
 			for (Marker m : markers) {
 				if (listTab == ListTab.TODO && !m.isTodo()) continue;
-				if (matches(m, query)) entries.add(m);
+				if (matches(m, query)) here.add(m);
 			}
 			Comparator<Marker> byDistance = Comparator.comparingDouble(m -> Math.hypot(m.x() - origin[0], m.z() - origin[1]));
 			Comparator<Marker> openFirst = Comparator.comparingInt(m -> m.task() == Marker.Task.DONE ? 1 : 0);
 			// To-dos: open ones first, nearest first; done ones after.
-			entries.sort(listTab == ListTab.TODO ? openFirst.thenComparing(byDistance) : byDistance);
-			List<Identifier> dims = new ArrayList<>(java.util.Collections.nCopies(entries.size(), viewedDimension()));
+			here.sort(listTab == ListTab.TODO ? openFirst.thenComparing(byDistance) : byDistance);
+			List<ListRow> rows = new ArrayList<>();
+			for (Marker m : here) rows.add(new ListRow(m, viewedDimension()));
 			// A search, and the To-do tab, also list other dimensions' markers, after this one's.
 			AtlasStorage storage = ParchmentAtlas.storage();
 			if (storage != null && (listTab == ListTab.TODO || !query.isEmpty())) {
@@ -2384,12 +2383,10 @@ public class AtlasScreen extends Screen {
 						if (matches(m, query)) found.add(m);
 					}
 					found.sort(listTab == ListTab.TODO ? openFirst.thenComparing(MarkerSortName.INSTANCE) : MarkerSortName.INSTANCE);
-					entries.addAll(found);
-					dims.addAll(java.util.Collections.nCopies(found.size(), other));
+					for (Marker m : found) rows.add(new ListRow(m, other));
 				}
 			}
-			listEntries = entries;
-			listEntryDims = dims;
+			listRows = rows;
 		}
 		listScroll = Mth.clamp(listScroll, 0, Math.max(0, listSize() - listVisibleRows()));
 		if (!query.equals(listSelectedQuery)) {
@@ -2449,8 +2446,8 @@ public class AtlasScreen extends Screen {
 			jumpToBiome(biomeEntries.get(index));
 			return;
 		}
-		Marker m = listEntries.get(index);
-		Identifier dim = index < listEntryDims.size() ? listEntryDims.get(index) : viewedDimension();
+		Marker m = listRows.get(index).marker();
+		Identifier dim = listRows.get(index).dimension();
 		if (dim == null) return;
 		if (shift) {
 			int rowY = listY() + LIST_HEADER_H + (index - listScroll) * LIST_ROW_H + LIST_ROW_H / 2;
@@ -2483,6 +2480,13 @@ public class AtlasScreen extends Screen {
 		return index < listSize() ? index : -1;
 	}
 
+	/**
+	 * A row of the marker list and the dimension its marker is in: searches and the To-do tab also show other
+	 * dimensions' markers, after the shown one's. Null only while no dimension is shown.
+	 */
+	private record ListRow(Marker marker, @Nullable Identifier dimension) {
+	}
+
 	/** Markers from other dimensions sort by name (distance means nothing across dimensions). */
 	private enum MarkerSortName implements Comparator<Marker> {
 		INSTANCE;
@@ -2496,13 +2500,13 @@ public class AtlasScreen extends Screen {
 	/** The dimension of the list row under a point (the shown one if none). */
 	private @Nullable Identifier listRowDimension(double bx, double by) {
 		int index = listTab == ListTab.BIOMES ? -1 : listRowIndex(bx, by);
-		return index < 0 || index >= listEntryDims.size() ? viewedDimension() : listEntryDims.get(index);
+		return index < 0 ? viewedDimension() : listRows.get(index).dimension();
 	}
 
 	private @Nullable Marker listRowAt(double bx, double by) {
 		if (listTab == ListTab.BIOMES) return null;
 		int index = listRowIndex(bx, by);
-		return index < 0 ? null : listEntries.get(index);
+		return index < 0 ? null : listRows.get(index).marker();
 	}
 
 	private BiomeFinder.@Nullable Result biomeRowAt(double bx, double by) {
@@ -2762,7 +2766,8 @@ public class AtlasScreen extends Screen {
 				drawRowText(g, biomeName(b.biome()).getString(), distance, -1, x, ry, w, hovered || listScroll + r == listSelected, false);
 				continue;
 			}
-			Marker m = listEntries.get(listScroll + r);
+			ListRow row = listRows.get(listScroll + r);
+			Marker m = row.marker();
 			if (listScroll + r == listSelected) drawRowSelection(g, x, ry, w);
 			else if (m == hoveredRow) g.fill(x + 1, ry, x + w - 1, ry + LIST_ROW_H, Theme.hover());
 			MarkerTexture t = MarkerTextures.get(m.icon());
@@ -2771,7 +2776,7 @@ public class AtlasScreen extends Screen {
 			t.draw(g, x + 12 - (t.offsetX() + t.width() / 2.0F) * s + 0.0F, ry + LIST_ROW_H / 2.0F - (t.offsetY() + t.height() / 2.0F) * s, s,
 				m.colored(), m.task() == Marker.Task.DONE ? 0.55F : 1.0F);
 			if (m.isTodo()) drawTaskBadge(g, x + 15, ry + 2, m.task());
-			Identifier rowDim = listScroll + r < listEntryDims.size() ? listEntryDims.get(listScroll + r) : viewedDimension();
+			Identifier rowDim = row.dimension();
 			boolean here = rowDim == null || rowDim.equals(viewedDimension());
 			// An arrow after the distance when the marker is well above or below you.
 			String distance = here

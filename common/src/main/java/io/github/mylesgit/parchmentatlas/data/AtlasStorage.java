@@ -32,7 +32,6 @@ import java.util.Set;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -285,7 +284,7 @@ public final class AtlasStorage {
 			JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
 			// {"version": 1, "markers": {dimension: [...]}}; files from before versioning are the bare dimension map.
 			int version = json.has("version") ? json.get("version").getAsInt() : 1;
-			if (version > MARKERS_FORMAT) {
+			if (version > MarkerJson.FORMAT) {
 				ParchmentAtlas.LOGGER.error("[Parchment Atlas] {} is from a newer version of Parchment Atlas (format {}); not loading it", file, version);
 				unreadable = true;
 			}
@@ -296,20 +295,10 @@ public final class AtlasStorage {
 				List<Marker> list = getMarkers(dimension);
 				for (JsonElement e : dim.getValue().getAsJsonArray()) {
 					JsonObject o = e.getAsJsonObject();
-					Identifier icon = Identifier.tryParse(o.get("icon").getAsString());
-					if (icon == null) continue;
-					boolean death = o.has("death") && o.get("death").getAsBoolean();
-					String label = o.has("label") ? o.get("label").getAsString() : "";
-					UUID id = parseId(o);
-					if (id == null) {
-						id = UUID.randomUUID(); // e.g. a hand-edited file: give it one and save it back
-						markersDirty = true;
-					}
-					Marker.Task task = o.has("task") ? Marker.Task.byId(o.get("task").getAsString()) : Marker.Task.NONE;
-					String note = o.has("note") ? o.get("note").getAsString() : "";
-					int y = o.has("y") ? o.get("y").getAsInt() : Marker.NO_Y;
-					list.add(new Marker(o.get("x").getAsInt(), o.get("z").getAsInt(), icon, label,
-						o.has("colored") && o.get("colored").getAsBoolean(), death, task, id, note, y));
+					Marker marker = MarkerJson.read(o);
+					if (marker == null) continue;
+					if (!MarkerJson.hasId(o)) markersDirty = true; // e.g. a hand-edited file: save the new id back
+					list.add(marker);
 				}
 			}
 		} catch (Exception e) {
@@ -403,7 +392,7 @@ public final class AtlasStorage {
 		if (markersDirty || markersSaveFailed.get()) {
 			markersDirty = false;
 			markersSaveFailed.set(false);
-			String json = GSON.toJson(markersToJson());
+			String json = GSON.toJson(MarkerJson.file(markers));
 			BackgroundWork.save(() -> {
 				Path file = folder.resolve("markers.json");
 				try {
@@ -419,45 +408,6 @@ public final class AtlasStorage {
 				}
 			});
 		}
-	}
-
-	private static @Nullable UUID parseId(JsonObject o) {
-		if (!o.has("id")) return null;
-		try {
-			return UUID.fromString(o.get("id").getAsString());
-		} catch (IllegalArgumentException e) {
-			return null;
-		}
-	}
-
-	/** Version of markers.json. Bump it when the layout changes, and read older layouts in {@link #loadMarkers}. */
-	static final int MARKERS_FORMAT = 1;
-
-	private JsonObject markersToJson() {
-		JsonObject file = new JsonObject();
-		file.addProperty("version", MARKERS_FORMAT);
-		JsonObject root = new JsonObject();
-		file.add("markers", root);
-		markers.forEach((dimension, list) -> {
-			if (list.isEmpty()) return;
-			JsonArray array = new JsonArray();
-			for (Marker m : list) {
-				JsonObject o = new JsonObject();
-				o.addProperty("x", m.x());
-				o.addProperty("z", m.z());
-				if (m.hasY()) o.addProperty("y", m.y());
-				o.addProperty("icon", m.icon().toString());
-				o.addProperty("label", m.label());
-				if (m.colored()) o.addProperty("colored", true);
-				if (m.death()) o.addProperty("death", true);
-				if (m.isTodo()) o.addProperty("task", m.task().id());
-				if (m.hasNote()) o.addProperty("note", m.note());
-				o.addProperty("id", m.id().toString());
-				array.add(o);
-			}
-			root.add(dimension.toString(), array);
-		});
-		return file;
 	}
 
 	public @Nullable Path folder() {
