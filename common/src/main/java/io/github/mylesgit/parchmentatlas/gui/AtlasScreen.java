@@ -363,7 +363,7 @@ public class AtlasScreen extends Screen {
 
 	/** Whether the question is up: there's an atlas to offer and nothing else (setup, shortcuts, a menu) is in front. */
 	private boolean matchShown() {
-		return match != null && matchUse != null && setup == null && !helpOpen && rowMenu == null;
+		return match != null && matchUse != null && setup == null && !helpOpen && contextMenu == null;
 	}
 
 	private void useMatch() {
@@ -505,97 +505,29 @@ public class AtlasScreen extends Screen {
 
 	// ---- right-click menu (a list row, a marker, or an empty spot on the map) -----------------------------------------
 
-	private enum MenuAction { GO_TO, EDIT, TODO, COPY, SHARE, TELEPORT, DELETE, ADD_HERE, MEASURE, EXPORT_VIEW }
+	private @Nullable ContextMenu contextMenu;
 
-	/** Marker actions for a marker, or spot actions (add, measure, copy) for the empty map at wx, wz. */
-	private record RowMenu(@Nullable Marker marker, Identifier dimension, int x, int y, int wx, int wz, List<MenuAction> actions) {
+	private ContextMenu openRowMenu(Marker marker, Identifier dimension, double bx, double by) {
+		contextMenu = ContextMenu.forMarker(marker, dimension, bx, by);
+		return contextMenu;
 	}
 
-	private static final List<MenuAction> MARKER_ACTIONS = List.of(MenuAction.GO_TO, MenuAction.EDIT, MenuAction.TODO, MenuAction.COPY, MenuAction.SHARE, MenuAction.TELEPORT, MenuAction.DELETE);
-	private static final List<MenuAction> SPOT_ACTIONS = List.of(MenuAction.ADD_HERE, MenuAction.MEASURE, MenuAction.COPY, MenuAction.EXPORT_VIEW);
-
-	private @Nullable RowMenu rowMenu;
-	/** The menu item picked with the keyboard (-1: none; the mouse highlights by hovering). */
-	private int menuSelected = -1;
-	private static final int MENU_ROW_H = 12;
-
-	private void openRowMenu(Marker marker, Identifier dimension, double bx, double by) {
-		rowMenu = new RowMenu(marker, dimension, (int) bx, (int) by, marker.x(), marker.z(), MARKER_ACTIONS);
-		menuSelected = -1;
-	}
-
-	private void openSpotMenu(Identifier dimension, double bx, double by) {
-		rowMenu = new RowMenu(null, dimension, (int) bx, (int) by, Mth.floor(bookToWorldX(bx)), Mth.floor(bookToWorldZ(by)), SPOT_ACTIONS);
-		menuSelected = -1;
+	private ContextMenu openSpotMenu(Identifier dimension, double bx, double by) {
+		contextMenu = ContextMenu.forSpot(dimension, Mth.floor(bookToWorldX(bx)), Mth.floor(bookToWorldZ(by)), bx, by);
 		if (!AtlasConfig.get().seenMapMenu) {
 			// Found it: the first-time hint has done its job.
 			AtlasConfig.get().seenMapMenu = true;
 			AtlasConfig.save();
 		}
+		return contextMenu;
 	}
 
-	private Component menuLabel(MenuAction action, RowMenu menu) {
-		Marker marker = menu.marker();
-		if (action == MenuAction.COPY && marker == null) {
-			return Component.translatable("gui.parchment_atlas.menu.copy_spot", menu.wx(), menu.wz());
-		}
-		return Component.translatable(switch (action) {
-			case GO_TO -> "gui.parchment_atlas.menu.go_to";
-			case EDIT -> "gui.parchment_atlas.menu.edit";
-			case TODO -> marker == null ? "gui.parchment_atlas.menu.make_todo" : switch (marker.task()) {
-				case NONE -> "gui.parchment_atlas.menu.make_todo";
-				case OPEN -> "gui.parchment_atlas.menu.check_off";
-				case DONE -> "gui.parchment_atlas.menu.reopen";
-			};
-			case COPY -> "gui.parchment_atlas.menu.copy";
-			case SHARE -> "gui.parchment_atlas.menu.share";
-			case TELEPORT -> "gui.parchment_atlas.menu.teleport";
-			case DELETE -> "gui.parchment_atlas.menu.delete";
-			case ADD_HERE -> "gui.parchment_atlas.menu.add_here";
-			case MEASURE -> "gui.parchment_atlas.menu.measure";
-			case EXPORT_VIEW -> "gui.parchment_atlas.menu.export_view";
-		});
+	/** Where the right-click menu may go: inside the map. */
+	private ContextMenu.Area menuArea() {
+		return new ContextMenu.Area(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH);
 	}
 
-	/** The menu's box: kept inside the map, opening up or left when there's no room below or to the right. */
-	private int[] rowMenuBox(RowMenu menu) {
-		int w = 0;
-		for (MenuAction a : menu.actions()) w = Math.max(w, font.width(menuLabel(a, menu)));
-		w += 12;
-		int h = menu.actions().size() * MENU_ROW_H + 4;
-		int x = menu.x(), y = menu.y();
-		if (x + w > MAP_X + mapW) x = Math.max(MAP_X, x - w);
-		if (y + h > MAP_Y + mapH) y = Math.max(MAP_Y, y - h);
-		return new int[]{x, y, w, h};
-	}
-
-	private int rowMenuItemAt(double bx, double by) {
-		if (rowMenu == null) return -1;
-		int[] box = rowMenuBox(rowMenu);
-		if (bx < box[0] || bx >= box[0] + box[2] || by < box[1] + 2 || by >= box[1] + box[3] - 2) return -1;
-		return (int) ((by - box[1] - 2) / MENU_ROW_H);
-	}
-
-	private void drawRowMenu(GuiGraphicsExtractor g, double bx, double by) {
-		RowMenu menu = rowMenu;
-		if (menu == null) return;
-		int[] box = rowMenuBox(menu);
-		int hovered = rowMenuItemAt(bx, by);
-		g.fill(box[0] - 1, box[1] - 1, box[0] + box[2] + 1, box[1] + box[3] + 1, Theme.panelBorder());
-		g.fill(box[0], box[1], box[0] + box[2], box[1] + box[3], Theme.panel());
-		for (int i = 0; i < menu.actions().size(); i++) {
-			int ry = box[1] + 2 + i * MENU_ROW_H;
-			if (i == hovered || hovered < 0 && i == menuSelected) g.fill(box[0] + 1, ry, box[0] + box[2] - 1, ry + MENU_ROW_H, Theme.hover());
-			MenuAction a = menu.actions().get(i);
-			// A deep red that stays readable (4.5:1) on the parchment even when hovered.
-			int color = a == MenuAction.DELETE ? InkButton.dangerInk() : Theme.ink();
-			// Teleporting needs cheats (or operator) and the marker in your dimension: grayed out otherwise.
-			if (a == MenuAction.TELEPORT && !Teleport.allowed(menu.dimension())) color = (Theme.inkSoft() & 0x00FFFFFF) | 0x80000000;
-			g.text(font, menuLabel(a, menu), box[0] + 6, ry + 2, color, false);
-		}
-	}
-
-	private void runMenuAction(RowMenu menu, MenuAction action) {
+	private void runMenuAction(ContextMenu.Target menu, ContextMenu.Action action) {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		if (storage == null) return;
 		Marker m = menu.marker();
@@ -1020,7 +952,7 @@ public class AtlasScreen extends Screen {
 		rulerFollowing = false;
 		listScroll = 0;
 		biomeCycle = null;
-		rowMenu = null;
+		contextMenu = null;
 		double[] saved = savedCenter(dimension);
 		AtlasStorage storage = ParchmentAtlas.storage();
 		int[] bounds = storage == null ? null : storage.getDimension(dimension).bounds();
@@ -1214,7 +1146,7 @@ public class AtlasScreen extends Screen {
 			rulerBX = bookToWorldX(bx);
 			rulerBZ = bookToWorldZ(by);
 		}
-		boolean playerHovered = !helpOpen && setup == null && rowMenu == null && inMap(bx, by) && onPlayer(bx, by);
+		boolean playerHovered = !helpOpen && setup == null && contextMenu == null && inMap(bx, by) && onPlayer(bx, by);
 
 		// Map contents, clipped to the page area. The scissor is set while the pose is still identity.
 		g.enableScissor(toScreenX(MAP_X), toScreenY(MAP_Y), toScreenX(MAP_X + mapW), toScreenY(MAP_Y + mapH));
@@ -1243,7 +1175,7 @@ public class AtlasScreen extends Screen {
 			}
 			if (viewingOwnDimension()) drawPlayer(g);
 			if (rulerVisible) drawRuler(g);
-			if (keyboardAim && rowMenu == null) drawCrosshair(g, (int) Math.round(aimX()), (int) Math.round(aimY()));
+			if (keyboardAim && contextMenu == null) drawCrosshair(g, (int) Math.round(aimX()), (int) Math.round(aimY()));
 		} catch (Exception e) {
 			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Error drawing the map", e);
 		}
@@ -1260,7 +1192,7 @@ public class AtlasScreen extends Screen {
 		drawZoomLabel(g);
 		drawNotice(g, storage, bx, by);
 		if (listOpen) drawList(g, hoveredRow, hoveredBiome, hoveredListTab, markers);
-		drawRowMenu(g, bx, by);
+		if (contextMenu != null) contextMenu.draw(g, font, menuArea(), bx, by);
 		g.pose().popMatrix();
 
 		drawBookmarks(g, hoveredBookmark);
@@ -1926,9 +1858,7 @@ public class AtlasScreen extends Screen {
 		if (storage == null || dimension == null) return;
 		double bx = aimX(), by = aimY();
 		Marker on = markersHidden ? null : markerAt(storage.getMarkers(dimension), bx, by);
-		if (on != null) openRowMenu(on, dimension, bx, by);
-		else openSpotMenu(dimension, bx, by);
-		menuSelected = 0;
+		(on != null ? openRowMenu(on, dimension, bx, by) : openSpotMenu(dimension, bx, by)).selectFirst();
 	}
 
 	/** A small crosshair with a halo, so it shows on any map color. */
@@ -2289,8 +2219,7 @@ public class AtlasScreen extends Screen {
 		if (dim == null) return;
 		if (shift) {
 			int rowY = listY() + LIST_HEADER_H + (index - listScroll) * LIST_ROW_H + LIST_ROW_H / 2;
-			openRowMenu(m, dim, listX() + listW() - 24, rowY);
-			menuSelected = 0;
+			openRowMenu(m, dim, listX() + listW() - 24, rowY).selectFirst();
 		} else {
 			goToMarker(m, dim);
 		}
@@ -2694,12 +2623,12 @@ public class AtlasScreen extends Screen {
 		}
 		setFocused(null);
 
-		if (rowMenu != null) {
+		if (contextMenu != null) {
 			// A click picks a menu item; anywhere else just closes the menu.
-			RowMenu menu = rowMenu;
-			int item = left ? rowMenuItemAt(toBookX(event.x()), toBookY(event.y())) : -1;
-			rowMenu = null;
-			if (item >= 0) runMenuAction(menu, menu.actions().get(item));
+			ContextMenu menu = contextMenu;
+			ContextMenu.Action action = left ? menu.actionAt(font, menuArea(), bx, by) : null;
+			contextMenu = null;
+			if (action != null) runMenuAction(menu.target(), action);
 			return true;
 		}
 
@@ -3057,16 +2986,18 @@ public class AtlasScreen extends Screen {
 		int key = event.key();
 		boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;
 		// An open marker menu takes Up/Down/Enter/Esc.
-		if (rowMenu != null) {
-			int count = rowMenu.actions().size();
-			if (key == InputConstants.KEY_UP) menuSelected = menuSelected <= 0 ? count - 1 : menuSelected - 1;
-			else if (key == InputConstants.KEY_DOWN) menuSelected = menuSelected < 0 || menuSelected >= count - 1 ? 0 : menuSelected + 1;
-			else if (enter && menuSelected >= 0) {
-				RowMenu menu = rowMenu;
-				rowMenu = null;
-				runMenuAction(menu, menu.actions().get(menuSelected));
-			} else if (event.isEscape()) rowMenu = null;
-			else return true; // other keys wait until the menu is closed
+		if (contextMenu != null) {
+			ContextMenu menu = contextMenu;
+			if (event.isEscape()) {
+				contextMenu = null;
+				return true;
+			}
+			// Other keys wait until the menu is closed.
+			ContextMenu.Action picked = menu.keyPressed(key, enter);
+			if (picked != null) {
+				contextMenu = null;
+				runMenuAction(menu.target(), picked);
+			}
 			return true;
 		}
 		// The "Use that atlas?" panel from the keyboard: Tab steps through its buttons, Enter or Space presses one.
@@ -3126,8 +3057,8 @@ public class AtlasScreen extends Screen {
 			focusSearch();
 			return true;
 		}
-		if (event.isEscape() && rowMenu != null) {
-			rowMenu = null;
+		if (event.isEscape() && contextMenu != null) {
+			contextMenu = null;
 			return true;
 		}
 		if (event.isEscape() && helpOpen) {
