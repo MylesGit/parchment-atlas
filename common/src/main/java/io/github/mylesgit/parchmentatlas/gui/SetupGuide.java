@@ -349,8 +349,8 @@ final class SetupGuide {
 	/** A tip's text; the keys tip names the player's own bindings from Options > Controls. */
 	private static Component tipText(String tip) {
 		if (tip.equals("open")) {
-			return Component.translatable(K + "tips.open", AtlasScreen.boundKeyName(io.github.mylesgit.parchmentatlas.ParchmentAtlas.openKey),
-				AtlasScreen.boundKeyName(io.github.mylesgit.parchmentatlas.ParchmentAtlas.minimapKey));
+			return Component.translatable(K + "tips.open", HelpOverlay.boundKeyName(io.github.mylesgit.parchmentatlas.ParchmentAtlas.openKey),
+				HelpOverlay.boundKeyName(io.github.mylesgit.parchmentatlas.ParchmentAtlas.minimapKey));
 		}
 		return Component.translatable(K + "tips." + tip);
 	}
