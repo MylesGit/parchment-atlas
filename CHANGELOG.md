@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- On Fabric, the mod list (Mod Menu) now links to the issue tracker and source code, as NeoForge's already did.
+
 ## 1.4.1
 
 - The setup guide's *On the Map* step has a *Book Crease* switch too, so new players can turn off the fold down the middle of the map there.
