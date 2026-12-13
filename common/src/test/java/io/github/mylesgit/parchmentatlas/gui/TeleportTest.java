@@ -8,13 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class TeleportTest {
 	@Test
 	void aKeptHeightIsUsedAsItIs() {
-		assertEquals("tp @s 100.5 -23 -40.5", Teleport.command(100, -23, -40, "minecraft:overworld"));
+		assertEquals("tp @s 100.5 -23 -39.5", Teleport.command(100, -23, -40, "minecraft:overworld"));
 		assertEquals("tp @s 8.5 41 -3.5", Teleport.command(8, 41, -4, "minecraft:the_nether"));
 	}
 
 	@Test
 	void withoutAHeightItLandsOnTheTopBlockWithAirAboveIncludingWater() {
-		assertEquals("execute positioned 100.5 0 -40.5 positioned over world_surface run tp @s ~ ~ ~",
+		assertEquals("execute positioned 100.5 0 -39.5 positioned over world_surface run tp @s ~ ~ ~",
 			Teleport.command(100, Marker.NO_Y, -40, "minecraft:overworld"));
 	}
 
