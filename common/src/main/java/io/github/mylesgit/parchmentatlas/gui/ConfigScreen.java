@@ -5,7 +5,7 @@ import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.MarkerShare;
-import io.github.mylesgit.parchmentatlas.data.Marker;
+import io.github.mylesgit.parchmentatlas.data.Trails;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -14,7 +14,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.ARGB;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -75,7 +74,7 @@ public class ConfigScreen extends Screen {
 	/** Clear Trails asks for a second click too. */
 	private boolean clearTrailsArmed;
 	/** The trails Clear Trails just erased, so the same button can put them back. */
-	private io.github.mylesgit.parchmentatlas.data.@Nullable Trails clearedTrails;
+	private @Nullable Trails clearedTrails;
 	/** Where Export Markers wrote its file: clicking it again opens the folder. */
 	private java.nio.file.@Nullable Path exportedFolder;
 	private java.nio.file.@Nullable Path sharedMapFolder;
@@ -166,7 +165,7 @@ public class ConfigScreen extends Screen {
 			d -> c.trails = cycle(c.trails, d, 3), "gui.parchment_atlas.settings.trails.tooltip", Tab.TRAILS));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.trail_color",
 				Component.translatable("gui.parchment_atlas.settings.trail_color." + c.trailColor)),
-			d -> c.trailColor = cycle(c.trailColor, d, Marker.COLORS.length + 1), "gui.parchment_atlas.settings.trail_color.tooltip", Tab.TRAILS,
+			d -> c.trailColor = cycle(c.trailColor, d, Trails.COLORS.length + 1), "gui.parchment_atlas.settings.trail_color.tooltip", Tab.TRAILS,
 			trailsOn, "gui.parchment_atlas.settings.trails.needs_trails"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.trail_length",
 				Component.translatable("gui.parchment_atlas.settings.trail_length." + c.trailLength)),
@@ -506,7 +505,7 @@ public class ConfigScreen extends Screen {
 		// A swatch of the trail color at the right end of its button, so you see the color without opening the map.
 		InkButton colorButton = trailColorButton;
 		if (colorButton != null) {
-			int color = AtlasConfig.get().trailColor == 0 ? Theme.ink() : ARGB.opaque(Marker.COLORS[AtlasConfig.get().trailColor - 1]);
+			int color = Theme.trail();
 			if (!colorButton.active) color = (color & 0xFFFFFF) | 0x60000000;
 			int sx = colorButton.getX() + colorButton.getWidth() - 14, sy = colorButton.getY() + 6;
 			g.fill(sx - 1, sy - 1, sx + 9, sy + 9, Theme.panelBorder());

@@ -42,11 +42,6 @@ public record Marker(int x, int z, Identifier icon, String label, boolean colore
 		}
 	}
 
-	/** The trail line colors (see the Trail Color setting). */
-	public static final int[] COLORS = {
-		0xB02E26, 0xF9801D, 0xFED83D, 0x5E7C16, 0x3AB3DA, 0x3C44AA, 0x8932B8, 0xF9FFFE, 0x474F52, 0x835432
-	};
-
 	public Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death, Task task, UUID id, String note) {
 		this(x, z, icon, label, colored, death, task, id, note, NO_Y);
 	}

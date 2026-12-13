@@ -2566,32 +2566,15 @@ public class AtlasScreen extends Screen {
 	private void drawTrails(GuiGraphicsExtractor g, AtlasStorage storage, Identifier dimension) {
 		int setting = AtlasConfig.get().trails;
 		if (setting == 0) return;
-		double reach = Trails.reach(AtlasConfig.get().trailLength);
-		List<Trails.Trip> trips = storage.trails().trips();
-		int first = Math.max(0, setting == 1 ? trips.size() - 1 : 0);
-		int base = AtlasConfig.get().trailColor == 0 ? Theme.ink() : Marker.COLORS[AtlasConfig.get().trailColor - 1];
-		List<Stroke> strokes = new ArrayList<>();
-		// Newest line first, adding up how far behind your latest step each line ends (walking in every dimension counts).
-		double behind = 0;
-		for (int t = trips.size() - 1; t >= first && behind < reach; t--) {
-			int age = trips.size() - 1 - t;
-			int alpha = age == 0 ? 0xE6 : age == 1 ? 0xA0 : 0x70;
-			List<Trails.Line> lines = trips.get(t).lines();
-			for (int l = lines.size() - 1; l >= 0 && behind < reach; l--) {
-				Trails.Line line = lines.get(l);
-				double length = line.length();
-				if (line.dimension().equals(dimension)) addDashes(strokes, line, alpha, behind, length, reach);
-				behind += length;
-			}
-		}
+		int dot = trailWidth();
+		TrailStrokes.View view = new TrailStrokes.View(this::worldToBookX, this::worldToBookY,
+			MAP_X - 4, MAP_Y - 4, MAP_X + mapW + 4, MAP_Y + mapH + 4, dot);
+		List<TrailStrokes.Stroke> strokes = TrailStrokes.of(storage.trails().trips(), setting == 1, dimension,
+			Trails.reach(AtlasConfig.get().trailLength), view);
 		// Halos first, all of them, so no halo covers another line's ink where trails cross.
-		int dot = trailWidth(), halo = Theme.halo() & 0xFFFFFF, ink = base & 0xFFFFFF;
-		for (Stroke stroke : strokes) drawStroke(g, stroke, dot, true, halo | (stroke.alpha() * 0xB0 / 255) << 24);
-		for (Stroke stroke : strokes) drawStroke(g, stroke, dot, false, ink | stroke.alpha() << 24);
-	}
-
-	/** One dash of a trail, or one arm of an arrowhead: a straight stroke from (x, y), {@code length} long at {@code angle}. */
-	private record Stroke(float x, float y, float angle, float length, int alpha) {
+		int halo = Theme.halo() & 0xFFFFFF, ink = Theme.trail() & 0xFFFFFF;
+		for (TrailStrokes.Stroke stroke : strokes) drawStroke(g, stroke, dot, true, halo | (stroke.alpha() * 0xB0 / 255) << 24);
+		for (TrailStrokes.Stroke stroke : strokes) drawStroke(g, stroke, dot, false, ink | stroke.alpha() << 24);
 	}
 
 	/** Trail line thickness in book pixels: thinner when zoomed far out, where a whole trip shrinks to a few pixels. */
@@ -2599,7 +2582,7 @@ public class AtlasScreen extends Screen {
 		return pixelsPerBlock() >= 0.5 ? 2 : 1;
 	}
 
-	private static void drawStroke(GuiGraphicsExtractor g, Stroke stroke, int dot, boolean halo, int color) {
+	private static void drawStroke(GuiGraphicsExtractor g, TrailStrokes.Stroke stroke, int dot, boolean halo, int color) {
 		int length = Math.max(1, Math.round(stroke.length()));
 		g.pose().pushMatrix();
 		g.pose().translate(stroke.x(), stroke.y());
@@ -2608,56 +2591,6 @@ public class AtlasScreen extends Screen {
 		if (halo) g.fill(-1, -1, length + 1, dot + 1, color);
 		else g.fill(0, 0, length, dot, color);
 		g.pose().popMatrix();
-	}
-
-	/**
-	 * Adds one line's dashes and arrowheads. {@code endBehind} is how far (in blocks walked) the line's last point
-	 * is behind your latest step; dashes fade with that distance, up to {@code reach}.
-	 */
-	private void addDashes(List<Stroke> out, Trails.Line line, int alpha, double endBehind, double lineLength, double reach) {
-		if (line.size() < 2) return;
-		int dot = trailWidth();
-		final double dash = dot == 2 ? 5 : 3, period = dash + (dot == 2 ? 3 : 2), arrowEvery = 48;
-		double left = MAP_X - 4, right = MAP_X + mapW + 4, top = MAP_Y - 4, bottom = MAP_Y + mapH + 4;
-		double px = worldToBookX(line.x(0) + 0.5), py = worldToBookY(line.z(0) + 0.5);
-		double along = 0; // distance drawn along the line so far, on screen
-		double walked = 0; // blocks from the line's start to the current piece's start
-		for (int i = 1; i < line.size(); i++) {
-			double qx = worldToBookX(line.x(i) + 0.5), qy = worldToBookY(line.z(i) + 0.5);
-			double blocks = Math.hypot(line.x(i) - line.x(i - 1), line.z(i) - line.z(i - 1));
-			double startBehind = endBehind + lineLength - walked;
-			walked += blocks;
-			double length = Math.hypot(qx - px, qy - py);
-			boolean offscreen = (px < left && qx < left) || (px > right && qx > right) || (py < top && qy < top) || (py > bottom && qy > bottom);
-			boolean faded = startBehind - blocks >= reach; // even this piece's newer end is past the trail's reach
-			if (!offscreen && !faded && length > 0) {
-				float angle = (float) Math.atan2(qy - py, qx - px);
-				double ux = (qx - px) / length, uy = (qy - py) / length;
-				// Dashes keep their rhythm from one piece to the next.
-				double d = -(along % period);
-				for (; d < length; d += period) {
-					double s0 = Math.max(0, d), s1 = Math.min(length, d + dash);
-					if (s1 - s0 < 0.5) continue;
-					int a = Math.round(alpha * Trails.fade(startBehind - blocks * (s0 + s1) / 2 / length, reach));
-					if (a < 8) continue;
-					out.add(new Stroke((float) (px + ux * s0), (float) (py + uy * s0), angle, (float) (s1 - s0), a));
-				}
-				// An arrowhead every so often, pointing the way you walked.
-				if (dot == 2) {
-					double next = arrowEvery - (along % arrowEvery);
-					for (double k = next; k < length; k += arrowEvery) {
-						int a = Math.round(alpha * Trails.fade(startBehind - blocks * k / length, reach));
-						if (a < 8) continue;
-						float tx = (float) (px + ux * k), ty = (float) (py + uy * k);
-						out.add(new Stroke(tx, ty, angle + (float) (Math.PI * 0.75), 4, a));
-						out.add(new Stroke(tx, ty, angle - (float) (Math.PI * 0.75), 4, a));
-					}
-				}
-			}
-			along += length;
-			px = qx;
-			py = qy;
-		}
 	}
 
 	private void drawList(GuiGraphicsExtractor g, @Nullable Marker hoveredRow, BiomeFinder.@Nullable Result hoveredBiome, @Nullable ListTab hoveredTab,
