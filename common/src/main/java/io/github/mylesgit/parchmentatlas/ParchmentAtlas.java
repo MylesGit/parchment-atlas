@@ -16,7 +16,6 @@ import io.github.mylesgit.parchmentatlas.gui.Theme;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.render.BlockColorSampler;
 import io.github.mylesgit.parchmentatlas.render.SheetMasks;
-import io.github.mylesgit.parchmentatlas.render.MapTileCache;
 import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
 import io.github.mylesgit.parchmentatlas.tiles.TileTextures;
 import net.minecraft.client.KeyMapping;
@@ -50,7 +49,8 @@ public class ParchmentAtlas {
 	public static KeyMapping minimapKey;
 	/** Zoom the minimap in and out without opening the settings; unbound by default. */
 	public static KeyMapping minimapZoomInKey, minimapZoomOutKey;
-	private static @Nullable AtlasStorage storage;
+	/** The atlas open for the world you're in; null outside a world. */
+	private static @Nullable AtlasSession session;
 	/** The level object the current storage was chosen for; a different one means the world may have changed. */
 	private static @Nullable ClientLevel storageLevel;
 	/** Who the world the current storage was picked for is (address, seed, ...); null before joining. */
@@ -70,11 +70,6 @@ public class ParchmentAtlas {
 		}
 	}
 
-	/** Pre-rendered map for the dimension last viewed; kept between openings of the atlas. */
-	private static @Nullable MapTileCache mapCache;
-	/** A second cache for the portal overlay (the other dimension's map), so the main map's cache isn't thrown away. */
-	private static @Nullable MapTileCache overlayCache;
-	private static int ticksSinceSave;
 	/** The last death location the client knew about; a change means the player just died. */
 	private static @Nullable GlobalPos lastDeath;
 	/** Death location already known when joining (an old death): recorded without adding a marker. */
@@ -97,8 +92,12 @@ public class ParchmentAtlas {
 		return Identifier.fromNamespaceAndPath(MOD_ID, path);
 	}
 
+	public static @Nullable AtlasSession session() {
+		return session;
+	}
+
 	public static @Nullable AtlasStorage storage() {
-		return storage;
+		return session == null ? null : session.storage();
 	}
 
 	public static Identifier dimensionId(ClientLevel level) {
@@ -142,7 +141,7 @@ public class ParchmentAtlas {
 
 	/** Joined a world or server. */
 	public static void onJoin(Minecraft client) {
-		saveAndClose();
+		closeSession();
 		storageLevel = null;
 		identity = null;
 		suggestion = null;
@@ -156,12 +155,12 @@ public class ParchmentAtlas {
 	 * textures may only be freed on the render thread, and chunks are mapped there too; so the cleanup runs there.
 	 */
 	public static void onDisconnect(Minecraft client) {
-		client.execute(ParchmentAtlas::saveAndClose);
+		client.execute(ParchmentAtlas::closeSession);
 	}
 
 	/** The game is closing. Saves are written in the background; make sure they finish before it exits. */
 	public static void onStopping() {
-		saveAndClose();
+		closeSession();
 		BackgroundWork.finishSaves();
 	}
 
@@ -169,6 +168,7 @@ public class ParchmentAtlas {
 	public static void onChunkLoad(ClientLevel level, LevelChunk chunk) {
 		// A server network can move you to another world without reconnecting: switch maps before mapping.
 		ensureStorage(Minecraft.getInstance(), level);
+		AtlasStorage storage = storage();
 		if (storage == null) return;
 		ChunkPos pos = chunk.getPos();
 		try {
@@ -182,7 +182,7 @@ public class ParchmentAtlas {
 
 	/** The end of every client tick. */
 	public static void onEndTick(Minecraft client) {
-		if (client.level != null && client.level != storageLevel && storage != null) ensureStorage(client, client.level);
+		if (client.level != null && client.level != storageLevel && session != null) ensureStorage(client, client.level);
 		while (openKey.consumeClick()) {
 			if (client.level != null && client.player != null && client.gui.screen() == null) {
 				client.gui.setScreen(new AtlasScreen());
@@ -197,41 +197,24 @@ public class ParchmentAtlas {
 		// MINIMAP_ZOOMS runs from closest (index 0) to farthest.
 		while (minimapZoomInKey.consumeClick()) zoomMinimap(-1);
 		while (minimapZoomOutKey.consumeClick()) zoomMinimap(1);
-		if (storage != null && ++ticksSinceSave >= AtlasConfig.get().autosaveMinutes * 60 * 20) {
-			ticksSinceSave = 0;
-			storage.save();
-		}
+		if (session != null) session.tick();
 		checkForDeath(client);
+		AtlasStorage storage = storage();
 		if (storage != null && client.level != null && client.player != null && AtlasConfig.get().trails > 0) {
 			storage.trails().record(dimensionId(client.level), client.player.getX(), client.player.getZ());
 		}
 	}
 
-	/** The map cache for this dimension's atlas, replacing (and freeing) the cache of another dimension. */
-	public static MapTileCache mapCache(DimensionAtlas atlas) {
-		if (mapCache == null || mapCache.atlas() != atlas) {
-			if (mapCache != null) mapCache.close();
-			mapCache = new MapTileCache(atlas);
-		}
-		return mapCache;
-	}
-
-	public static MapTileCache overlayCache(DimensionAtlas atlas) {
-		if (overlayCache == null || overlayCache.atlas() != atlas) {
-			if (overlayCache != null) overlayCache.close();
-			overlayCache = new MapTileCache(atlas);
-		}
-		return overlayCache;
-	}
-
 	public static @Nullable DimensionAtlas currentDimension() {
 		ClientLevel level = Minecraft.getInstance().level;
+		AtlasStorage storage = storage();
 		if (storage == null || level == null) return null;
 		return storage.getDimension(dimensionId(level));
 	}
 
 	/** Adds a skull marker where the player died, using the death location the game already sends to the client. */
 	private static void checkForDeath(Minecraft client) {
+		AtlasStorage storage = storage();
 		if (storage == null || client.player == null) return;
 		GlobalPos death = client.player.getLastDeathLocation().orElse(null);
 		if (!deathKnown) {
@@ -258,10 +241,10 @@ public class ParchmentAtlas {
 	 * sending you to another world), and the atlas folders are only looked through when the world is a different one.
 	 */
 	private static void ensureStorage(Minecraft client, @Nullable ClientLevel level) {
-		if (level == null || (level == storageLevel && storage != null)) return;
+		if (level == null || (level == storageLevel && session != null)) return;
 		storageLevel = level;
 		WorldMatcher.Identity id = WorldIdentity.identify(client, level);
-		if (storage != null && id.equals(identity)) return; // same world, e.g. a new dimension
+		if (session != null && id.equals(identity)) return; // same world, e.g. a new dimension
 		identity = id;
 		Path root = AtlasStorage.root();
 		String folder = id.folder();
@@ -276,9 +259,10 @@ public class ParchmentAtlas {
 		}
 		suggestion = suggested;
 		lastAdopted = null;
-		if (storage != null && storage.key().equals(folder)) return;
-		saveAndClose();
-		storage = AtlasStorage.open(folder);
+		if (session != null && session.storage().key().equals(folder)) return;
+		closeSession();
+		AtlasStorage storage = AtlasStorage.open(folder);
+		session = new AtlasSession(storage);
 		deathKnown = false;
 		pendingDeath = null;
 		LOGGER.info("[Parchment Atlas] Using atlas folder {}", storage.folder());
@@ -286,7 +270,7 @@ public class ParchmentAtlas {
 
 	/** The atlas offered for this world ("This looks like a world you've mapped before"), or null. */
 	public static WorldAtlases.@Nullable Entry suggestion() {
-		if (suggestion == null || storage == null) return null;
+		if (suggestion == null || session == null) return null;
 		WorldAtlases.Entry entry = WorldAtlases.entry(AtlasStorage.root(), suggestion);
 		if (entry == null) suggestion = null;
 		return entry;
@@ -294,7 +278,7 @@ public class ParchmentAtlas {
 
 	/** "Start fresh": keep this world's own atlas, and don't offer that one again. */
 	public static void declineSuggestion() {
-		if (storage != null && suggestion != null) WorldAtlases.decline(AtlasStorage.root(), storage.key(), suggestion);
+		if (session != null && suggestion != null) WorldAtlases.decline(AtlasStorage.root(), session.storage().key(), suggestion);
 		suggestion = null;
 	}
 
@@ -304,7 +288,7 @@ public class ParchmentAtlas {
 	 * and that atlas stays on disk. Returns false if there's no world open or it's the atlas already in use.
 	 */
 	public static boolean useAtlas(String into) {
-		AtlasStorage from = storage;
+		AtlasStorage from = storage();
 		WorldMatcher.Identity id = identity;
 		if (from == null || id == null || into.equals(from.key())) return false;
 		Path root = AtlasStorage.root();
@@ -322,6 +306,7 @@ public class ParchmentAtlas {
 	/** Takes back the last {@link #useAtlas}: this world opens its own atlas again. Returns false if there's none. */
 	public static boolean undoUseAtlas() {
 		Adopted adopted = lastAdopted;
+		AtlasStorage storage = storage();
 		if (adopted == null || storage == null || !storage.key().equals(adopted.into())) return false;
 		WorldAtlases.undoAdopt(AtlasStorage.root(), adopted.from(), adopted.into(), adopted.intoBefore());
 		lastAdopted = null;
@@ -334,6 +319,7 @@ public class ParchmentAtlas {
 	 * world's atlas doesn't have. That atlas is left as it was. Returns what was added, or null with no world open.
 	 */
 	public static MapShare.@Nullable Added mergeIntoCurrent(String folder) {
+		AtlasStorage storage = storage();
 		if (storage == null || folder.equals(storage.key())) return null;
 		MapShare.Added added = storage.mergeFrom(AtlasStorage.open(folder));
 		storage.save();
@@ -342,26 +328,15 @@ public class ParchmentAtlas {
 
 	/** Swaps the open atlas for another (saving the old one), keeping the world and the player's state. */
 	private static void replaceStorage(AtlasStorage next) {
-		ClientLevel level = storageLevel;
-		saveAndClose();
-		storage = next;
-		storageLevel = level;
+		closeSession();
+		session = new AtlasSession(next);
 		next.save();
 	}
 
-	private static void saveAndClose() {
-		if (overlayCache != null) {
-			overlayCache.close();
-			overlayCache = null;
-		}
-		if (mapCache != null) {
-			mapCache.close();
-			mapCache = null;
-		}
-		if (storage != null) {
-			storage.save();
-			storage = null;
-		}
-		ticksSinceSave = 0;
+	/** Saves and closes the open atlas, if there is one. */
+	private static void closeSession() {
+		if (session == null) return;
+		session.close();
+		session = null;
 	}
 }

@@ -11,6 +11,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
+import io.github.mylesgit.parchmentatlas.AtlasSession;
 import io.github.mylesgit.parchmentatlas.Dimensions;
 import io.github.mylesgit.parchmentatlas.render.BiomeColors;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
@@ -47,8 +48,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -140,12 +139,6 @@ public class AtlasScreen extends Screen {
 	private double centerX, centerZ;
 	/** The dimension shown, or null for the one you're in. Every opening starts on your own dimension. */
 	private @Nullable Identifier viewing;
-	/**
-	 * Where each dimension's map was left, so switching tabs back and forth keeps your place, and the atlas
-	 * reopens where you last looked (for the world it was left in: see {@link #tabCentersFor}).
-	 */
-	private static final Map<Identifier, double[]> tabCenters = new HashMap<>();
-	private static @Nullable AtlasStorage tabCentersFor;
 	private Mode mode = Mode.NORMAL;
 	private int bookX, bookY;
 	/** Book size in book pixels; the map page is the book minus its border. */
@@ -926,9 +919,7 @@ public class AtlasScreen extends Screen {
 	 * (zoom is kept anyway), with a notice that Space brings you back to yourself. Centered on you the first time.
 	 */
 	private void reopen() {
-		forgetOtherWorlds();
-		Identifier own = playerDimension();
-		double[] saved = own != null ? tabCenters.get(own) : null;
+		double[] saved = savedCenter(playerDimension());
 		if (saved == null) {
 			centerOnPlayer();
 			return;
@@ -940,20 +931,16 @@ public class AtlasScreen extends Screen {
 		if (!onScreen) notice(Component.translatable("gui.parchment_atlas.left_off"), this::returnToPlayer, 5000);
 	}
 
-	/** Drops the remembered places if they were left in another world (another save, server or realm). */
-	private static void forgetOtherWorlds() {
-		AtlasStorage storage = ParchmentAtlas.storage();
-		if (tabCentersFor != storage) {
-			tabCenters.clear();
-			tabCentersFor = storage;
-		}
+	/** Where the map of {@code dimension} was left in this world ({@link AtlasSession#mapCenter}), or null. */
+	private static double @Nullable [] savedCenter(@Nullable Identifier dimension) {
+		AtlasSession session = ParchmentAtlas.session();
+		return session == null || dimension == null ? null : session.mapCenter(dimension);
 	}
 
-	/** Notes where the map was left (see {@link #reopen}). */
-	private void rememberView() {
-		forgetOtherWorlds();
-		Identifier viewed = viewedDimension();
-		if (viewed != null) tabCenters.put(viewed, new double[]{centerX, centerZ});
+	/** Notes where the map of {@code dimension} is left, for {@link #reopen} and switching back to its tab. */
+	private void rememberCenter(@Nullable Identifier dimension) {
+		AtlasSession session = ParchmentAtlas.session();
+		if (session != null && dimension != null) session.rememberMapCenter(dimension, centerX, centerZ);
 	}
 
 	private void centerOnPlayer() {
@@ -1142,7 +1129,7 @@ public class AtlasScreen extends Screen {
 		Identifier from = viewedDimension();
 		if (dimension.equals(from)) return;
 		AtlasSounds.turnPage();
-		if (from != null) tabCenters.put(from, new double[]{centerX, centerZ});
+		rememberCenter(from);
 		viewing = dimension.equals(playerDimension()) ? null : dimension;
 		mode = Mode.NORMAL;
 		rulerVisible = false;
@@ -1150,7 +1137,7 @@ public class AtlasScreen extends Screen {
 		listScroll = 0;
 		biomeCycle = null;
 		rowMenu = null;
-		double[] saved = tabCenters.get(dimension);
+		double[] saved = savedCenter(dimension);
 		AtlasStorage storage = ParchmentAtlas.storage();
 		int[] bounds = storage == null ? null : storage.getDimension(dimension).bounds();
 		if (saved != null) {
@@ -1673,7 +1660,9 @@ public class AtlasScreen extends Screen {
 	 * so the cost per frame stays small no matter how far out you zoom.
 	 */
 	private void drawTiles(GuiGraphicsExtractor g, DimensionAtlas atlas) {
-		MapTileCache tileCache = ParchmentAtlas.mapCache(atlas);
+		AtlasSession session = ParchmentAtlas.session();
+		if (session == null) return;
+		MapTileCache tileCache = session.mapCache(atlas);
 		tileCache.beginFrame();
 		int step = tileChunks();
 		int regionBlocks = RegionPainter.REGION_TILES * step * 16;
@@ -1729,7 +1718,9 @@ public class AtlasScreen extends Screen {
 			drawPartnerArea(g, other, PortalOverlay.factor(dimension));
 			return;
 		}
-		MapTileCache cache = ParchmentAtlas.overlayCache(other);
+		AtlasSession session = ParchmentAtlas.session();
+		if (session == null) return;
+		MapTileCache cache = session.overlayCache(other);
 		cache.beginFrame();
 		double factor = PortalOverlay.factor(dimension);
 		double partnerPixelsPerBlock = pixelsPerBlock() * factor;
@@ -3459,7 +3450,7 @@ public class AtlasScreen extends Screen {
 
 	@Override
 	public void removed() {
-		rememberView();
+		rememberCenter(viewedDimension());
 		AtlasStorage storage = ParchmentAtlas.storage();
 		if (storage != null) storage.save();
 		super.removed();
