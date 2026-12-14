@@ -299,7 +299,7 @@ public final class Minimap {
 	private static void drawMarkers(GuiGraphicsExtractor g, View v, AtlasStorage storage, Identifier dimension) {
 		float scale = MARKER_SCALE * AtlasConfig.get().markerSize.factor;
 		List<Marker> far = new ArrayList<>();
-		for (Marker m : storage.getMarkers(dimension)) {
+		for (Marker m : storage.markers().in(dimension)) {
 			double[] at = v.toScreen(m.x() + 0.5, m.z() + 0.5);
 			double sx = at[0], sy = at[1];
 			if (!v.contains(sx, sy, 4)) {

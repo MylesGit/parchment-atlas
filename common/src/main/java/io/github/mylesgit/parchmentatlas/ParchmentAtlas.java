@@ -228,10 +228,9 @@ public class ParchmentAtlas {
 		lastDeath = death;
 		AtlasConfig.DeathMarkers setting = AtlasConfig.get().deathMarkers;
 		if (setting == AtlasConfig.DeathMarkers.OFF) return;
-		if (setting == AtlasConfig.DeathMarkers.LATEST) storage.removeDeathMarkers();
 		// Blank label: it's shown as "Died here" in whatever language the game is in when you look at it.
 		Marker marker = Marker.death(death.pos().getX(), death.pos().getY(), death.pos().getZ(), id("custom/skull"));
-		storage.addMarker(death.dimension().identifier(), marker);
+		storage.markers().addDeath(death.dimension().identifier(), marker, setting == AtlasConfig.DeathMarkers.LATEST);
 		pendingDeath = new DeathNotice(death.dimension().identifier(), marker);
 	}
 

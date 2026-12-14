@@ -1,7 +1,7 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.data.BiomeFinder;
-import io.github.mylesgit.parchmentatlas.data.MarkerHistory;
+import io.github.mylesgit.parchmentatlas.data.Markers;
 import io.github.mylesgit.parchmentatlas.data.MapShare;
 import io.github.mylesgit.parchmentatlas.data.MarkerShare;
 import io.github.mylesgit.parchmentatlas.data.WorldAtlases;
@@ -43,6 +43,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * The atlas: a hand-drawn map of explored biomes inside a book.
@@ -218,7 +219,7 @@ public class AtlasScreen extends Screen {
 
 	private void undo() {
 		AtlasStorage storage = ParchmentAtlas.storage();
-		MarkerHistory.Change change = storage == null ? null : storage.history().undo(storage);
+		Markers.Change change = storage == null ? null : storage.markers().undo();
 		if (change != null) {
 			AtlasSounds.turnBack();
 			afterHistory(change, "gui.parchment_atlas.history.undone");
@@ -227,7 +228,7 @@ public class AtlasScreen extends Screen {
 
 	private void redo() {
 		AtlasStorage storage = ParchmentAtlas.storage();
-		MarkerHistory.Change change = storage == null ? null : storage.history().redo(storage);
+		Markers.Change change = storage == null ? null : storage.markers().redo();
 		if (change != null) {
 			AtlasSounds.turnBack();
 			afterHistory(change, "gui.parchment_atlas.history.redone");
@@ -235,7 +236,7 @@ public class AtlasScreen extends Screen {
 	}
 
 	/** Shows what was undone or redone: switches to its dimension and brings the marker into view if needed. */
-	private void afterHistory(MarkerHistory.Change change, String noticeKey) {
+	private void afterHistory(Markers.Change change, String noticeKey) {
 		if (!change.dimension().equals(viewedDimension())) switchTo(change.dimension());
 		Marker m = change.subject();
 		double mx = worldToBookX(m.x() + 0.5), my = worldToBookY(m.z() + 0.5);
@@ -351,7 +352,7 @@ public class AtlasScreen extends Screen {
 		Identifier dimension = viewedDimension();
 		if (storage == null || dimension == null) return;
 		Marker marker = new Marker(shared.x(), shared.z(), ParchmentAtlas.id("custom/point"), shared.name(), false);
-		storage.history().add(storage, dimension, marker);
+		storage.markers().add(dimension, marker);
 		if (searchBox != null) searchBox.setValue("");
 		setFocused(null);
 		centerOn(shared.x() + 0.5, shared.z() + 0.5);
@@ -360,7 +361,8 @@ public class AtlasScreen extends Screen {
 	}
 
 	/** "deleting "Home village"", for tooltips and notices. */
-	private Component describe(MarkerHistory.Change change) {
+	private Component describe(Markers.Change change) {
+		if (change.kind() == Markers.Kind.IMPORT) return Component.translatable("gui.parchment_atlas.history.import", change.count());
 		return Component.translatable("gui.parchment_atlas.history." + change.kind().name().toLowerCase(Locale.ROOT), displayName(change.subject()));
 	}
 
@@ -407,7 +409,7 @@ public class AtlasScreen extends Screen {
 					case EDIT -> minecraft.gui.setScreen(new MarkerEditScreen(this, menu.dimension(), m.x(), m.z(), m));
 					case TODO -> {
 						if (m.isTodo()) toggleTask(storage, menu.dimension(), m);
-						else storage.history().edit(storage, menu.dimension(), m, m.withTask(Marker.Task.OPEN));
+						else storage.markers().edit(menu.dimension(), m, m.withTask(Marker.Task.OPEN));
 					}
 					case SHARE -> {
 						String text = MarkerShare.shareText(displayName(m), m.x(), m.z());
@@ -424,7 +426,7 @@ public class AtlasScreen extends Screen {
 						Teleport.to(m, menu.dimension());
 					}
 					case DELETE -> {
-						storage.history().delete(storage, menu.dimension(), m);
+						storage.markers().delete(menu.dimension(), m);
 						AtlasSounds.erase();
 						notice(Component.translatable("gui.parchment_atlas.undo.notice", displayName(m)), true, UNDO_NOTICE_MILLIS);
 					}
@@ -826,7 +828,7 @@ public class AtlasScreen extends Screen {
 			g.text(font, noWorld, (width - font.width(noWorld)) / 2, height / 2, Theme.ink(), false);
 			return;
 		}
-		List<Marker> markers = storage.getMarkers(dimension);
+		List<Marker> markers = storage.markers().in(dimension);
 		if (list.isOpen()) list.refresh(markers, atlas, searchBox == null ? "" : searchBox.getValue().strip().toLowerCase(Locale.ROOT));
 		// The ring on the map only makes sense for this dimension's markers.
 		Marker rowUnder = list.isOpen() ? list.rowAt(bx, by) : null;
@@ -1026,7 +1028,7 @@ public class AtlasScreen extends Screen {
 	/** Whether you've placed any marker yet, in any dimension (death markers don't count): the hint is for new players. */
 	private static boolean hasOwnMarkers(AtlasStorage storage) {
 		for (Identifier dimension : storage.mappedDimensions()) {
-			for (Marker m : storage.getMarkers(dimension)) if (!m.death()) return true;
+			for (Marker m : storage.markers().in(dimension)) if (!m.death()) return true;
 		}
 		return false;
 	}
@@ -1172,7 +1174,7 @@ public class AtlasScreen extends Screen {
 		if (partner == null) return;
 		double factor = PortalOverlay.factor(dimension);
 		float scale = markerScale() * 0.85F;
-		for (Marker marker : storage.getMarkers(partner)) {
+		for (Marker marker : storage.markers().in(partner)) {
 			double mx = worldToBookX((marker.x() + 0.5) * factor);
 			double my = worldToBookY((marker.z() + 0.5) * factor);
 			if (!nearMap(mx, my)) continue;
@@ -1188,7 +1190,7 @@ public class AtlasScreen extends Screen {
 		double factor = PortalOverlay.factor(dimension);
 		double bestDistance = 12 * markerScale() * 0.85F;
 		Marker best = null;
-		for (Marker m : storage.getMarkers(partner)) {
+		for (Marker m : storage.markers().in(partner)) {
 			double d = Math.hypot(worldToBookX((m.x() + 0.5) * factor) - bx, worldToBookY((m.z() + 0.5) * factor) - by);
 			if (d < bestDistance) {
 				best = m;
@@ -1411,7 +1413,7 @@ public class AtlasScreen extends Screen {
 		Identifier dimension = viewedDimension();
 		if (storage == null || dimension == null) return;
 		double bx = aimX(), by = aimY();
-		Marker on = markersHidden ? null : markerAt(storage.getMarkers(dimension), bx, by);
+		Marker on = markersHidden ? null : markerAt(storage.markers().in(dimension), bx, by);
 		(on != null ? openRowMenu(on, dimension, bx, by) : openSpotMenu(dimension, bx, by)).selectFirst();
 	}
 
@@ -1508,7 +1510,7 @@ public class AtlasScreen extends Screen {
 	/** Open becomes done and done becomes open; markers that aren't to-dos are left alone. */
 	private void toggleTask(AtlasStorage storage, Identifier dimension, Marker marker) {
 		if (!marker.isTodo()) return;
-		storage.history().edit(storage, dimension, marker, marker.withTask(marker.task() == Marker.Task.OPEN ? Marker.Task.DONE : Marker.Task.OPEN));
+		storage.markers().edit(dimension, marker, marker.withTask(marker.task() == Marker.Task.OPEN ? Marker.Task.DONE : Marker.Task.OPEN));
 	}
 
 	/** A small checkbox (empty while open, checked when done) with its top-left corner at x, y. */
@@ -1601,7 +1603,7 @@ public class AtlasScreen extends Screen {
 		}
 		if (!inMap(bx, by)) return NOTHING;
 		if (!markersHidden) {
-			Marker marker = markerAt(storage.getMarkers(dimension), bx, by);
+			Marker marker = markerAt(storage.markers().in(dimension), bx, by);
 			if (marker != null) return new Hit.OnMarker(marker);
 			MarkerLayout.Group group = groupAt(bx, by);
 			if (group != null) return new Hit.OnGroup(group);
@@ -1826,7 +1828,7 @@ public class AtlasScreen extends Screen {
 		LocalPlayer player = viewingOwnDimension() ? minecraft.player : null;
 		if (level == null || storage == null || atlas == null || MapExporter.isRunning()) return;
 		Path folder = Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID).resolve("exports");
-		boolean started = MapExporter.start(atlas, storage.getMarkers(dimension), dimension, folder,
+		boolean started = MapExporter.start(atlas, storage.markers().in(dimension), dimension, folder,
 			player != null ? player.getX() : 0, player != null ? player.getZ() : 0, player != null ? player.getYRot() : 0, player != null,
 			visibleOnly ? visibleChunks() : null, result -> {
 				Path file = result.file();
@@ -1866,7 +1868,7 @@ public class AtlasScreen extends Screen {
 				minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, pressed.x(), pressed.z(), pressed));
 			} else if (moveX != pressed.x() || moveZ != pressed.z()) {
 				Marker moved = pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.colored(), pressed.task());
-				storage.history().edit(storage, dimension, pressed, moved.withY(MarkerHeight.ground(dimension, moveX, moveZ)));
+				storage.markers().edit(dimension, pressed, moved.withY(MarkerHeight.ground(dimension, moveX, moveZ)));
 				notice(Component.translatable("gui.parchment_atlas.moved", displayName(pressed)), false, 4000);
 			}
 			movingMarker = false;
@@ -2105,22 +2107,27 @@ public class AtlasScreen extends Screen {
 	public void onFilesDrop(List<Path> paths) {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		if (storage == null) return;
-		int files = 0, added = 0;
+		int files = 0;
 		for (Path path : paths) {
 			if (path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(MapShare.EXTENSION)) {
 				addSharedMap(storage, path);
 				return;
 			}
 		}
+		// Every dropped file is read first, so the whole drop is one undo step.
+		Map<Identifier, List<Marker>> incoming = new java.util.LinkedHashMap<>();
 		for (Path path : paths) {
 			if (!path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json")) continue;
 			try (java.io.Reader reader = java.nio.file.Files.newBufferedReader(path, java.nio.charset.StandardCharsets.UTF_8)) {
-				added += storage.importMarkers(MarkerShare.fromJson(com.google.gson.JsonParser.parseReader(reader).getAsJsonObject()));
+				MarkerShare.fromJson(com.google.gson.JsonParser.parseReader(reader).getAsJsonObject())
+					.forEach((dimension, list) -> incoming.computeIfAbsent(dimension, d -> new ArrayList<>()).addAll(list));
 				files++;
 			} catch (Exception e) {
 				ParchmentAtlas.LOGGER.warn("[Parchment Atlas] Couldn't import markers from {}", path, e);
 			}
 		}
+		int added = 0;
+		for (List<Marker> list : storage.markers().importNew(incoming).values()) added += list.size();
 		notice(files == 0 ? Component.translatable("gui.parchment_atlas.import.not_markers")
 			: Component.translatable("gui.parchment_atlas.import.done", added), false, 6000);
 	}

@@ -360,7 +360,7 @@ public class ConfigScreen extends Screen {
 			try {
 				java.nio.file.Files.createDirectories(folder);
 				java.nio.file.Files.writeString(folder.resolve(name),
-					new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(MarkerShare.toJson(storage.markersSnapshot())));
+					new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(MarkerShare.toJson(storage.markers().snapshot())));
 				exportedFolder = folder;
 				b.setMessage(Component.translatable("gui.parchment_atlas.settings.export_markers_done", name));
 			} catch (java.io.IOException e) {

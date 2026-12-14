@@ -115,14 +115,14 @@ public final class ChatLinks {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (shared == null || storage == null || minecraft.level == null) return 0;
 		Identifier dimension = ParchmentAtlas.dimensionId(minecraft.level);
-		for (Marker m : storage.getMarkers(dimension)) {
+		for (Marker m : storage.markers().in(dimension)) {
 			if (m.x() == shared.x() && m.z() == shared.z() && m.label().equals(shared.name())) {
 				say(Component.translatable("gui.parchment_atlas.chat.already", shared.name()).append(" ").append(action("show", text)));
 				return 1;
 			}
 		}
 		Marker marker = new Marker(shared.x(), shared.z(), ParchmentAtlas.id("custom/point"), shared.name(), false);
-		storage.history().add(storage, dimension, marker);
+		storage.markers().add(dimension, marker);
 		say(Component.translatable("gui.parchment_atlas.chat.added", shared.name())
 			.append(" ").append(action("show", text)).append(" ").append(action("remove", marker.id().toString())));
 		return 1;
@@ -141,9 +141,9 @@ public final class ChatLinks {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (storage == null || minecraft.level == null) return 0;
 		Identifier dimension = ParchmentAtlas.dimensionId(minecraft.level);
-		for (Marker m : storage.getMarkers(dimension)) {
+		for (Marker m : storage.markers().in(dimension)) {
 			if (m.id().toString().equals(id)) {
-				storage.history().delete(storage, dimension, m);
+				storage.markers().delete(dimension, m);
 				say(Component.translatable("gui.parchment_atlas.chat.removed", m.label()));
 				return 1;
 			}

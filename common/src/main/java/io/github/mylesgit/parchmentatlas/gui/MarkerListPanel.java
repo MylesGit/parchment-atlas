@@ -215,7 +215,7 @@ final class MarkerListPanel {
 				for (Identifier other : storage.mappedDimensions()) {
 					if (other.equals(screen.viewedDimension())) continue;
 					List<Marker> found = new ArrayList<>();
-					for (Marker m : storage.getMarkers(other)) {
+					for (Marker m : storage.markers().in(other)) {
 						if (shown == Tab.TODO && !m.isTodo()) continue;
 						if (matches(m, query)) found.add(m);
 					}

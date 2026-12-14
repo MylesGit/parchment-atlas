@@ -49,7 +49,7 @@ public final class MapShare {
 			DimensionAtlas atlas = storage.getDimension(dimension);
 			if (atlas.size() > 0) maps.put(dimension, atlas.snapshot());
 		}
-		write(maps, storage.markersSnapshot(), out);
+		write(maps, storage.markers().snapshot(), out);
 	}
 
 	static void write(Map<Identifier, DimensionAtlas.Snapshot> maps, Map<Identifier, List<Marker>> markers, OutputStream out) throws IOException {
@@ -120,17 +120,17 @@ public final class MapShare {
 		/** Removes what was added. */
 		public void undo(AtlasStorage storage) {
 			chunks.forEach((dimension, positions) -> storage.getDimension(dimension).remove(positions));
-			markers.forEach((dimension, list) -> list.forEach(m -> storage.removeMarker(dimension, m)));
+			storage.markers().takeBack(markers);
 		}
 	}
 
-	/** Adds the chunks and markers of a shared map that this world doesn't have yet. */
+	/** Adds the chunks and markers of a shared map that this world doesn't have yet (the markers as one undo step). */
 	public static Added merge(AtlasStorage storage, Shared shared) {
 		Map<Identifier, long[]> chunks = new LinkedHashMap<>();
 		shared.maps().forEach((dimension, atlas) -> {
 			long[] added = storage.getDimension(dimension).addMissing(atlas);
 			if (added.length > 0) chunks.put(dimension, added);
 		});
-		return new Added(chunks, storage.addMarkers(shared.markers()));
+		return new Added(chunks, storage.markers().importNew(shared.markers()));
 	}
 }

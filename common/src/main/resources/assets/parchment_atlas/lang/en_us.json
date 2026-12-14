@@ -307,6 +307,7 @@
   "gui.parchment_atlas.history.edit": "editing \"%s\"",
   "gui.parchment_atlas.history.check": "checking off \"%s\"",
   "gui.parchment_atlas.history.reopen": "reopening \"%s\"",
+  "gui.parchment_atlas.history.import": "adding %s markers",
   "gui.parchment_atlas.show_markers_key": "Show markers (H)",
   "gui.parchment_atlas.hide_markers_key": "Hide markers (H)",
   "gui.parchment_atlas.lock_markers_key": "Lock markers (K)",

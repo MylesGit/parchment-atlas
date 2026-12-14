@@ -81,23 +81,21 @@ public final class MarkerShare {
 
 	/**
 	 * The incoming markers that aren't on the map yet: not the same marker (same id), and not a copy of one (same
-	 * spot, icon and name), so importing the same file twice adds nothing the second time.
+	 * spot, icon and name), so importing the same file twice, or two copies at once, adds nothing the second time.
 	 */
 	public static List<Marker> newOnes(List<Marker> existing, List<Marker> incoming) {
 		List<Marker> result = new ArrayList<>();
 		for (Marker m : incoming) {
-			boolean known = false;
-			for (Marker e : existing) {
-				if (e.id().equals(m.id()) || e.x() == m.x() && e.z() == m.z() && e.icon().equals(m.icon()) && e.label().equals(m.label())) {
-					known = true;
-					break;
-				}
-			}
-			for (Marker r : result) {
-				if (r.id().equals(m.id())) known = true;
-			}
-			if (!known) result.add(m);
+			if (!known(existing, m) && !known(result, m)) result.add(m);
 		}
 		return result;
+	}
+
+	/** Whether {@code markers} has {@code m} or a copy of it. */
+	private static boolean known(List<Marker> markers, Marker m) {
+		for (Marker e : markers) {
+			if (e.id().equals(m.id()) || e.x() == m.x() && e.z() == m.z() && e.icon().equals(m.icon()) && e.label().equals(m.label())) return true;
+		}
+		return false;
 	}
 }

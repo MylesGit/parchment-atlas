@@ -8,6 +8,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 - *Teleport here* takes you to the marker's height when it kept one (where you stood when you marked it, where you died, or the ground or water it was placed on), with `/tp`. For a marker without a height it puts you on the top block that has air above it, so markers out at sea, on lakes and on rivers put you on the water's surface. Before, it always used `/spreadplayers`, which won't put anyone on water, so those markers failed. Without a height, the Nether and the End still use `/spreadplayers`.
 - Markers placed on the map over the End's void no longer say they're far below you: there's no ground there to measure from.
+- Undo (`Ctrl+Z`) now also takes back a dropped marker file, all its markers in one step, and the markers from a shared map. Undoing an old edit to a death marker no longer brings it back after *Latest death only* removed it.
 - On Fabric, the mod list (Mod Menu) now links to the issue tracker and source code, as NeoForge's already did.
 
 ## 1.4.1
