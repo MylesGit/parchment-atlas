@@ -31,11 +31,9 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.ARGB;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
@@ -58,16 +56,9 @@ import java.util.Locale;
  * Everything is laid out in "book space" (book pixels) and scaled down only on very small windows.
  */
 public class AtlasScreen extends Screen {
-	static final Identifier BOOKMARK_RIGHT = ParchmentAtlas.id("textures/gui/bookmark_right.png");
-	private static final Identifier BOOKMARK_LEFT = ParchmentAtlas.id("textures/gui/bookmark_left.png");
 
-	/** Behind the cursor info above the book, so it reads over any world (snow, sky, lava...). */
 	/** Page border around the map, in book pixels. */
 	static final int MAP_X = 17, MAP_Y = 11;
-	static final int BOOKMARK_W = 24, BOOKMARK_H = 18;
-	private static final int BOOKMARK_Y = 18, BOOKMARK_GAP = 2;
-	/** How far bookmarks stick out past the book's left and right edges. */
-	private static final int BOOKMARK_OUT = 14;
 	/** Below this the book is drawn at this size and scaled down instead (tiny windows / huge GUI scale). */
 	private static final int MIN_BOOK_W = 240, MIN_BOOK_H = 170;
 	/** Caps map regions on screen (each is one cached texture) by limiting how far out you can zoom on huge screens. */
@@ -81,44 +72,6 @@ public class AtlasScreen extends Screen {
 	private static final int DEFAULT_ZOOM = 5;
 
 	private enum Mode { NORMAL, RULER }
-
-	private enum Bookmark {
-		// Right edge: how the map is shown. Adding and deleting markers is done on the map itself (right-click),
-		// and undo/redo live on Ctrl+Z/Ctrl+Y and the notice strip.
-		// Leather in two shades, light tan for these view toggles and darker brown for the tools on the left, so the
-		// ribbons sit with the book's cover. Only the portal one keeps a color of its own: purple means the Nether.
-		PLAYER(true, 0, 0xA08868, playerIcon(), 7, 8),
-		VISIBILITY(true, 1, 0xA08868, icon("hide_markers"), 16, 16),
-		PORTALS(true, 2, 0x7A4A8E, ParchmentAtlas.id("textures/atlas/marker/structure/nether_portal.png"), 16, 16),
-		// The padlock shows the state: open while markers can be dragged, shut while they're locked.
-		LOCK(true, 3, 0xA08868, icon("unlock_markers"), 16, 16),
-		// Left edge: tools
-		LIST(false, 0, 0x7A5A40, icon("marker_list"), 16, 16),
-		RULER(false, 1, 0x7A5A40, icon("ruler"), 16, 16),
-		EXPORT(false, 2, 0x7A5A40, icon("export"), 16, 16),
-		SETTINGS(false, 3, 0x7A5A40, icon("settings"), 16, 16);
-
-		final boolean right;
-		final int index, tint, iconW, iconH;
-		final Identifier icon;
-
-		Bookmark(boolean right, int index, int tint, Identifier icon, int iconW, int iconH) {
-			this.right = right;
-			this.index = index;
-			this.tint = tint;
-			this.icon = icon;
-			this.iconW = iconW;
-			this.iconH = iconH;
-		}
-
-		private static Identifier icon(String name) {
-			return ParchmentAtlas.id("textures/gui/icons/" + name + ".png");
-		}
-
-		private static Identifier playerIcon() {
-			return ParchmentAtlas.id("textures/gui/player.png");
-		}
-	}
 
 	// Remembered between openings, like a real book left open at a page.
 	private static int zoom = DEFAULT_ZOOM;
@@ -251,13 +204,13 @@ public class AtlasScreen extends Screen {
 			// Fill the configured share of the screen in both directions, leaving room for bookmarks on both
 			// sides and a status line above. Width and height are independent, so any aspect ratio works.
 			float fill = AtlasConfig.get().bookSize / 100.0F;
-			int availableW = Math.round(screenW * fill) - 2 * BOOKMARK_OUT;
+			int availableW = Math.round(screenW * fill) - 2 * Bookmark.OUT;
 			int availableH = Math.round(screenH * Math.min(fill, 0.96F)) - 12 - DimensionTabs.OUT;
 			int bookW = Math.max(MIN_BOOK_W, availableW) & ~1; // even, so both pages match
 			int bookH = Math.max(MIN_BOOK_H, availableH);
 			float scale = Math.min(1.0F, Math.min(availableW / (float) bookW, availableH / (float) bookH));
 			scale = Math.max(scale, 0.25F);
-			int x = Math.round((screenW - (bookW + 2 * BOOKMARK_OUT) * scale) / 2 + BOOKMARK_OUT * scale);
+			int x = Math.round((screenW - (bookW + 2 * Bookmark.OUT) * scale) / 2 + Bookmark.OUT * scale);
 			int y = Math.round((screenH - (bookH + DimensionTabs.OUT) * scale) / 2 + 6 * scale);
 			return new Layout(x, y, bookW, bookH, scale);
 		}
@@ -756,14 +709,6 @@ public class AtlasScreen extends Screen {
 		return bx >= MAP_X && bx < MAP_X + mapW && by >= MAP_Y && by < MAP_Y + mapH && !list.contains(bx, by);
 	}
 
-	private static int bookmarkY(Bookmark b) {
-		return BOOKMARK_Y + b.index * (BOOKMARK_H + BOOKMARK_GAP);
-	}
-
-	private int bookmarkX(Bookmark b) {
-		return b.right ? bookW - 10 : -BOOKMARK_OUT;
-	}
-
 	/** Whether a bookmark applies here: the portal overlay only in the Overworld and the Nether. */
 	private boolean available(Bookmark b) {
 		return b != Bookmark.PORTALS || portalPartner() != null;
@@ -844,13 +789,7 @@ public class AtlasScreen extends Screen {
 	}
 
 	private @Nullable Bookmark bookmarkAt(double bx, double by) {
-		for (Bookmark b : Bookmark.values()) {
-			if (!available(b)) continue;
-			int y = bookmarkY(b);
-			if (by < y || by >= y + BOOKMARK_H) continue;
-			if (b.right ? bx >= bookW - 4 && bx < bookW + BOOKMARK_OUT : bx >= -BOOKMARK_OUT && bx < 4) return b;
-		}
-		return null;
+		return Bookmark.at(bx, by, bookW, this::available);
 	}
 
 	private float markerScale() {
@@ -1209,9 +1148,6 @@ public class AtlasScreen extends Screen {
 		};
 	}
 
-	/** How far a hovered bookmark slides out (a switched-on one is pulled out fully). */
-	static final int HOVER_NUDGE = 2;
-
 	/** Bookmark tabs on both edges, drawn over the book's cover like Antique Atlas does. */
 	private void drawBookmarks(GuiGraphicsExtractor g, @Nullable Bookmark hovered) {
 		g.pose().pushMatrix();
@@ -1219,18 +1155,9 @@ public class AtlasScreen extends Screen {
 		g.pose().scale(bookScale, bookScale);
 		for (Bookmark b : Bookmark.values()) {
 			if (!available(b)) continue;
-			// Pulled all the way out while it's switched on; hovering only nudges it, so "on" never looks like "hovered".
-			boolean extended = isActive(b);
-			int nudge = b == hovered && !extended ? HOVER_NUDGE : 0;
-			int x = bookmarkX(b) + (b.right ? nudge : -nudge), y = bookmarkY(b);
-			g.blit(RenderPipelines.GUI_TEXTURED, b.right ? BOOKMARK_RIGHT : BOOKMARK_LEFT, x, y, 0.0F, extended ? 0.0F : BOOKMARK_H,
-				BOOKMARK_W, BOOKMARK_H, BOOKMARK_W, BOOKMARK_H * 2, ARGB.opaque(b.tint));
-			Identifier icon = b == Bookmark.VISIBILITY && markersHidden ? ParchmentAtlas.id("textures/gui/icons/show_markers.png")
-				: b == Bookmark.LOCK && AtlasConfig.get().markersLocked ? ParchmentAtlas.id("textures/gui/icons/lock_markers.png") : b.icon;
-			int iconX = x + 10 - b.iconW / 2 + (b.right ? (extended ? 1 : 0) : (extended ? 3 : 4));
-			int iconY = y + 9 - b.iconH / 2;
-			if (b != Bookmark.PLAYER) icon = Theme.texture(icon, Theme.Kind.INK);
-			g.blit(RenderPipelines.GUI_TEXTURED, icon, iconX, iconY, 0.0F, 0.0F, b.iconW, b.iconH, b.iconW, b.iconH);
+			Identifier icon = b == Bookmark.VISIBILITY && markersHidden ? Bookmark.icon("show_markers")
+				: b == Bookmark.LOCK && AtlasConfig.get().markersLocked ? Bookmark.icon("lock_markers") : b.icon;
+			b.draw(g, bookW, isActive(b), b == hovered, icon);
 		}
 		g.pose().popMatrix();
 	}

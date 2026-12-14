@@ -20,7 +20,7 @@ import java.util.List;
  */
 final class DimensionTabs {
 	/** Tab width, the gap between tabs, and how far they hang below the book. */
-	static final int W = AtlasScreen.BOOKMARK_H, GAP = 2, OUT = 14;
+	static final int W = Bookmark.H, GAP = 2, OUT = 14;
 
 	private DimensionTabs() {
 	}
@@ -76,13 +76,13 @@ final class DimensionTabs {
 			int x = x(i);
 			// Tabs not in use are tucked further under the book, so the open one clearly hangs lower; hovering one
 			// only nudges it down, like the bookmarks.
-			int drop = extended ? 0 : i == hovered ? -3 + AtlasScreen.HOVER_NUDGE : -3;
+			int drop = extended ? 0 : i == hovered ? -3 + Bookmark.HOVER_NUDGE : -3;
 			// The right-hand bookmark ribbon, turned a quarter clockwise so it hangs below the book.
 			g.pose().pushMatrix();
 			g.pose().translate(x + W, bookH - 10 + drop);
 			g.pose().rotate((float) (Math.PI / 2));
-			g.blit(RenderPipelines.GUI_TEXTURED, AtlasScreen.BOOKMARK_RIGHT, 0, 0, 0.0F, extended ? 0.0F : AtlasScreen.BOOKMARK_H,
-				AtlasScreen.BOOKMARK_W, AtlasScreen.BOOKMARK_H, AtlasScreen.BOOKMARK_W, AtlasScreen.BOOKMARK_H * 2, ARGB.opaque(tint(dimension)));
+			g.blit(RenderPipelines.GUI_TEXTURED, Bookmark.RIGHT_TEXTURE, 0, 0, 0.0F, extended ? 0.0F : Bookmark.H,
+				Bookmark.W, Bookmark.H, Bookmark.W, Bookmark.H * 2, ARGB.opaque(tint(dimension)));
 			g.pose().popMatrix();
 			g.pose().pushMatrix();
 			g.pose().translate(x + 3, bookH - 5 + drop + (extended ? 1 : 0));
