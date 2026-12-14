@@ -65,7 +65,7 @@ servers. Nothing is installed or sent server-side.
 | Go to coordinates | type them in the list's search box (`120 -45` or `120 64 -45`) and press `Enter` |
 | Copy coordinates | middle-click the map (or a marker) |
 | Share a marker | right-click it and pick *Copy to share*: you get `Home (120, -45)` to paste in chat. Pasted into the atlas search, `Enter` goes there and `Shift+Enter` adds it as a marker |
-| Share all your markers | *Export Markers* on the settings' Markers tab saves a file; dropping it onto a friend's open atlas adds the markers they don't have yet |
+| Share all your markers | *Share Markers* on the settings' Markers tab saves a file; dropping it onto a friend's open atlas adds the markers they don't have yet |
 | Share your explored map | *Share Map* on the settings' Markers tab saves a `.atlasmap` file; dropping it onto a friend's open atlas adds the chunks they haven't explored and the markers they don't have (click the notice to undo) |
 | Add a marker someone shared in chat | click the underlined `Name (x, z)` in chat |
 | Teleport to a marker | right-click it and pick *Teleport here* (needs cheats on or operator, and the marker in your dimension) |

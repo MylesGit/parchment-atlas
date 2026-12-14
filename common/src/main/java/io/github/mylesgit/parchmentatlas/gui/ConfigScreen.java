@@ -75,7 +75,7 @@ public class ConfigScreen extends Screen {
 	private boolean clearTrailsArmed;
 	/** The trails Clear Trails just erased, so the same button can put them back. */
 	private @Nullable Trails clearedTrails;
-	/** Where Export Markers wrote its file: clicking it again opens the folder. */
+	/** Where Share Markers wrote its file: clicking it again opens the folder. */
 	private java.nio.file.@Nullable Path exportedFolder;
 	private java.nio.file.@Nullable Path sharedMapFolder;
 	private int panelX, panelY, panelW, panelH;
@@ -203,7 +203,7 @@ public class ConfigScreen extends Screen {
 		for (Tab tab : Tab.values()) {
 			int n = 0;
 			for (Setting s : settings) if (s.tab() == tab) n++;
-			if (tab == Tab.TRAILS || tab == Tab.MARKERS || tab == Tab.GENERAL) n++; // Clear Trails, Export Markers, Run Setup Again
+			if (tab == Tab.TRAILS || tab == Tab.MARKERS || tab == Tab.GENERAL) n++; // Clear Trails, Share Markers, Run Setup Again
 			if (tab == Tab.MARKERS) n++; // Share Map
 			if (tab == Tab.GENERAL) n++; // World Atlases
 			max = Math.max(max, n);
@@ -329,7 +329,7 @@ public class ConfigScreen extends Screen {
 	}
 
 	/**
-	 * Export Markers: writes this world's markers (not death markers) to a file in the exports folder, to send to a
+	 * Share Markers: writes this world's markers (not death markers) to a file in the exports folder, to send to a
 	 * friend, who drops it onto their atlas. A second click opens the folder.
 	 */
 	/** Run Setup Again: back to the atlas with the first-open setup showing. Needs a world open. */
