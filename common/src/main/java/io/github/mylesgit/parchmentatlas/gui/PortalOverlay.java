@@ -29,7 +29,7 @@ final class PortalOverlay {
 	 * blocks per Nether block), 8 on the Overworld map. A partner position {@code p} is drawn at {@code p * factor}.
 	 */
 	static double factor(Identifier dimension) {
-		return dimension.equals(NETHER) ? 1.0 / 8 : 8.0;
+		return dimension.equals(Dimensions.NETHER) ? 1.0 / 8 : 8.0;
 	}
 
 	/**
