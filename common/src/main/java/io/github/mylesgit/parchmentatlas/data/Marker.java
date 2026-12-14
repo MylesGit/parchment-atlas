@@ -41,20 +41,14 @@ public record Marker(int x, int z, Identifier icon, String label, boolean colore
 		}
 	}
 
-	public Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death, Task task, UUID id, String note) {
-		this(x, z, icon, label, colored, death, task, id, note, OptionalInt.empty());
-	}
-
-	public Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death, Task task, UUID id) {
-		this(x, z, icon, label, colored, death, task, id, "");
-	}
-
-	public Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death) {
-		this(x, z, icon, label, colored, death, Task.NONE, UUID.randomUUID());
-	}
-
+	/** A new marker placed by the player: a fresh id, not a to-do, no note, no height yet. */
 	public Marker(int x, int z, Identifier icon, String label, boolean colored) {
-		this(x, z, icon, label, colored, false);
+		this(x, z, icon, label, colored, false, Task.NONE, UUID.randomUUID(), "", OptionalInt.empty());
+	}
+
+	/** A new death marker where the player died, at the height they died at. */
+	public static Marker death(int x, int y, int z, Identifier icon) {
+		return new Marker(x, z, icon, "", false, true, Task.NONE, UUID.randomUUID(), "", OptionalInt.of(y));
 	}
 
 	/** Same marker (same id), new contents; the note stays, and the height too unless it moved. */

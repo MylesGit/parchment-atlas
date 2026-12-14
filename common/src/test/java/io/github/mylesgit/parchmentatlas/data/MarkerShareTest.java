@@ -48,7 +48,7 @@ class MarkerShareTest {
 	@Test
 	void markerFilesRoundTripWithoutDeaths() {
 		Marker home = new Marker(10, 20, HOUSE, "Home", true).withTask(Marker.Task.OPEN).withNote("Bring a bucket");
-		Marker death = new Marker(5, 5, HOUSE, "", false, true);
+		Marker death = Marker.death(5, 64, 5, HOUSE);
 		JsonObject json = MarkerShare.toJson(Map.of(OVERWORLD, List.of(home, death)));
 		Map<Identifier, List<Marker>> read = MarkerShare.fromJson(JsonParser.parseString(json.toString()).getAsJsonObject());
 		assertEquals(List.of(home), read.get(OVERWORLD), "same marker, same id; deaths stay private");

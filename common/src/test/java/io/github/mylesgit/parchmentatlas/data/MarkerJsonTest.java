@@ -10,6 +10,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
+import java.util.UUID;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
@@ -24,7 +26,7 @@ class MarkerJsonTest {
 
 	@Test
 	void everyFieldRoundTrips() {
-		Marker death = new Marker(5, -5, HOUSE, "Fell", true, true).withTask(Marker.Task.DONE).withNote("Lava").withY(-12);
+		Marker death = new Marker(5, -5, HOUSE, "Fell", true, true, Marker.Task.DONE, UUID.randomUUID(), "Lava", OptionalInt.of(-12));
 		JsonObject o = MarkerJson.write(death);
 		assertTrue(MarkerJson.isDeath(o));
 		assertTrue(MarkerJson.hasId(o));
