@@ -194,14 +194,8 @@ public class AtlasScreen extends Screen {
 	private int helpLinkX0, helpLinkX1, helpLinkY;
 	private long undoNoticeUntil;
 	private @Nullable Component undoMessage;
-	/**
-	 * "This looks like a world you've mapped before": an atlas offered for this world while its own is new (see
-	 * {@link ParchmentAtlas#suggestion}), asked in a panel where the notice strip goes until the player answers.
-	 */
-	private WorldAtlases.@Nullable Entry match;
-	private @Nullable InkButton matchUse, matchFresh, matchAll;
-	/** The question's panel in screen space ({x, y, w, h}; 0 width when hidden). */
-	private int[] matchBox = new int[4];
+	/** "Use that atlas?": an earlier atlas offered for this world, until the player answers. */
+	private @Nullable MatchPrompt match;
 	/** The last thing done was a key press (not a mouse move): show the focused button's tooltip. */
 	private boolean keyboardFocus;
 
@@ -332,33 +326,29 @@ public class AtlasScreen extends Screen {
 	// ---- "Use that atlas?" ---------------------------------------------------------------------------------------
 
 	private void addMatchButtons() {
-		match = ParchmentAtlas.suggestion();
-		matchUse = matchFresh = matchAll = null;
-		matchBox = new int[4];
-		if (match == null) return;
-		matchUse = addRenderableWidget(new InkButton(0, 0, 10, 18, Component.translatable("gui.parchment_atlas.match.use"), b -> useMatch(), false));
-		matchFresh = addRenderableWidget(new InkButton(0, 0, 10, 18, Component.translatable("gui.parchment_atlas.match.fresh"), b -> declineMatch(), false));
-		matchAll = addRenderableWidget(new InkButton(0, 0, 10, 18, Component.translatable("gui.parchment_atlas.match.all"),
-			b -> minecraft.gui.setScreen(new WorldAtlasesScreen(this)), false));
-		for (InkButton b : matchButtons()) b.visible = false;
-	}
-
-	private List<InkButton> matchButtons() {
-		List<InkButton> list = new ArrayList<>(3);
-		if (matchUse != null) list.add(matchUse);
-		if (matchFresh != null) list.add(matchFresh);
-		if (matchAll != null) list.add(matchAll);
-		return list;
+		WorldAtlases.Entry entry = ParchmentAtlas.suggestion();
+		match = entry == null ? null : new MatchPrompt(entry, b -> addRenderableWidget(b), this::answerMatch);
 	}
 
 	/** Whether the question is up: there's an atlas to offer and nothing else (setup, shortcuts, a menu) is in front. */
 	private boolean matchShown() {
-		return match != null && matchUse != null && setup == null && !helpOpen && contextMenu == null;
+		return match != null && setup == null && !helpOpen && contextMenu == null;
+	}
+
+	private void answerMatch(MatchPrompt.Choice choice) {
+		switch (choice) {
+			case USE -> useMatch();
+			case FRESH -> {
+				ParchmentAtlas.declineSuggestion();
+				closeMatch();
+			}
+			case ALL -> minecraft.gui.setScreen(new WorldAtlasesScreen(this));
+		}
 	}
 
 	private void useMatch() {
-		WorldAtlases.Entry entry = match;
-		if (entry == null) return;
+		if (match == null) return;
+		WorldAtlases.Entry entry = match.entry();
 		closeMatch();
 		if (ParchmentAtlas.useAtlas(entry.folder())) {
 			AtlasSounds.turnPage();
@@ -371,70 +361,21 @@ public class AtlasScreen extends Screen {
 		}
 	}
 
-	private void declineMatch() {
-		ParchmentAtlas.declineSuggestion();
-		closeMatch();
-	}
-
 	private void closeMatch() {
+		if (match != null) for (InkButton b : match.buttons()) removeWidget(b);
 		match = null;
-		for (InkButton b : matchButtons()) removeWidget(b);
-		matchUse = matchFresh = matchAll = null;
-		matchBox = new int[4];
 		setFocused(null);
 	}
 
-	/**
-	 * The question's panel: parchment at the bottom middle of the visible map, two lines of text over three buttons.
-	 * Drawn in screen space (not scaled with the book) so its text matches the buttons'.
-	 */
+	/** The question's panel sits at the bottom middle of the visible map. */
 	private void drawMatch(GuiGraphicsExtractor g) {
-		List<InkButton> buttons = matchButtons();
-		boolean shown = matchShown();
-		for (InkButton b : buttons) b.visible = shown;
-		matchBox = new int[4];
-		if (!shown || match == null) return;
-		Component question = Component.translatable("gui.parchment_atlas.match.question");
-		Component which = Component.translatable("gui.parchment_atlas.match.atlas", match.displayName(), match.place(), match.markers());
-		int buttonW = 0;
-		for (InkButton b : buttons) buttonW = Math.max(buttonW, font.width(b.getMessage()) + 14);
-		int gap = 6;
-		int innerW = Math.max(Math.max(font.width(question), font.width(which)), buttons.size() * buttonW + (buttons.size() - 1) * gap);
-		int w = innerW + 16, h = 52;
+		if (match == null) return;
 		int cx = (toScreenX(visibleMapLeft()) + toScreenX(MAP_X + mapW)) / 2;
-		int x = cx - w / 2;
-		int y = toScreenY(MAP_Y + mapH) - 8 - h;
-		g.fill(x + 1, y + 1, x + w + 2, y + h + 2, 0x40000000);
-		g.fill(x - 1, y - 1, x + w + 1, y + h + 1, Theme.panelBorder());
-		g.fill(x, y, x + w, y + h, Theme.panel());
-		g.text(font, question, x + (w - font.width(question)) / 2, y + 6, Theme.inkSoft(), false);
-		g.text(font, which, x + (w - font.width(which)) / 2, y + 17, Theme.ink(), false);
-		int rowW = buttons.size() * buttonW + (buttons.size() - 1) * gap;
-		int bx = x + (w - rowW) / 2;
-		for (InkButton b : buttons) {
-			b.setX(bx);
-			b.setY(y + h - 6 - 18);
-			b.setWidth(buttonW);
-			bx += buttonW + gap;
-		}
-		matchBox = new int[]{x, y, w, h};
+		match.draw(g, font, matchShown(), cx, toScreenY(MAP_Y + mapH) - 8);
 	}
 
 	private boolean inMatch(double sx, double sy) {
-		return matchBox[2] > 0 && sx >= matchBox[0] && sx < matchBox[0] + matchBox[2] && sy >= matchBox[1] && sy < matchBox[1] + matchBox[3];
-	}
-
-	/** The tooltip of the question's button under the mouse, or focused from the keyboard. */
-	private @Nullable Component matchTooltip(int mouseX, int mouseY) {
-		if (!matchShown() || match == null) return null;
-		for (InkButton b : matchButtons()) {
-			boolean over = mouseX >= b.getX() && mouseX < b.getX() + b.getWidth() && mouseY >= b.getY() && mouseY < b.getY() + b.getHeight();
-			if (!over && !(b.isFocused() && keyboardFocus)) continue;
-			if (b == matchUse) return Component.translatable("gui.parchment_atlas.match.use.tooltip", match.markers());
-			if (b == matchFresh) return Component.translatable("gui.parchment_atlas.match.fresh.tooltip");
-			return Component.translatable("gui.parchment_atlas.match.all.tooltip");
-		}
-		return null;
+		return match != null && match.contains(sx, sy);
 	}
 
 	/** Opens the marker editor at your own position (switching to your dimension's map first if needed). */
@@ -1173,7 +1114,7 @@ public class AtlasScreen extends Screen {
 		}
 
 		List<Identifier> tabs = tabs();
-		Component matchTip = matchTooltip(mouseX, mouseY);
+		Component matchTip = matchShown() && match != null ? match.tooltip(mouseX, mouseY, keyboardFocus) : null;
 		if (matchTip != null) {
 			ParchmentTooltip.draw(g, font, font.split(matchTip, 200), mouseX, mouseY, width, height);
 		} else if (inMatch(mouseX, mouseY)) {
@@ -2550,20 +2491,15 @@ public class AtlasScreen extends Screen {
 			return true;
 		}
 		// The "Use that atlas?" panel from the keyboard: Tab steps through its buttons, Enter or Space presses one.
-		if (matchShown()) {
-			List<InkButton> buttons = matchButtons();
-			int at = buttons.indexOf(getFocused());
+		if (matchShown() && match != null) {
 			if (key == InputConstants.KEY_TAB) {
-				int next = at < 0 ? 0 : (at + (event.hasShiftDown() ? buttons.size() - 1 : 1)) % buttons.size();
-				setFocused(buttons.get(next));
+				setFocused(match.next(getFocused(), event.hasShiftDown()));
 				keyboardFocus = true;
 				return true;
 			}
-			if (at >= 0 && (enter || key == InputConstants.KEY_SPACE)) {
-				InkButton b = buttons.get(at);
-				if (b == matchUse) useMatch();
-				else if (b == matchFresh) declineMatch();
-				else minecraft.gui.setScreen(new WorldAtlasesScreen(this));
+			MatchPrompt.Choice choice = match.choiceOf(getFocused());
+			if (choice != null && (enter || key == InputConstants.KEY_SPACE)) {
+				answerMatch(choice);
 				return true;
 			}
 		}
