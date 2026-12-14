@@ -65,6 +65,7 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `RegionArtTest` | a whole region painted in each map style, in the order the atlas, minimap and export share |
 | `ThemeTest` | the binder shading laid over the colored map |
 | `MarkerLookTest`, `TrailsTest` | how a marker looks (to-do dimming and checkbox) and which trail lines a map shows and how strongly, shared by the atlas, minimap and export |
+| `DeathWatcherTest` | death markers from the death location the game reports: an old death on opening gets none, *Latest death only* keeps one |
 | `SettingsTest` | each setting's range, stepping, per-tab reset and the repair of a hand-edited config file |
 | `MapCameraTest`, `MapViewTest` | panning and zooming the atlas (zoom about the cursor, zoom limits), and placing the world, its regions and chunks on the page |
 
@@ -77,6 +78,7 @@ the art are tested too. Rendering, screens and chunk scanning need the game; che
 |---|---|
 | `AtlasConfig`, `Settings` | the settings file, and the table of every setting the settings screen shows: its tab, the values it takes and what else changes with it. The settings screen, the setup guide, Reset and the repair of a hand-edited file all use the table, so a new setting is a field in `AtlasConfig`, a line in `Settings` and its row on the settings screen |
 | `ParchmentAtlas` | the shared core the loader entry points call: keybind, events (chunk loads, joining and leaving worlds, deaths), autosave |
+| `WorldVisit`, `AtlasSession` | your time in one world (who it is, the "Use that atlas?" question and its undo; a new one on every join), and the atlas open for it (map textures, where each map was left, the death watcher) |
 | `Platform` | what differs per loader (folders, bound keys); implemented in `fabric/` and `neoforge/` |
 | `data` | what gets saved: `AtlasStorage` (per world), `DimensionAtlas` (explored chunks), `Marker`, `SurfaceColors` (measured biome colors), `Trails` (where you've walked), `BiomeFinder` (explored biomes split into areas, for the list's Biomes tab), `Markers` (a world's markers and every change to them, with undo and redo), `ChunkScanner` (biome and height of a chunk), `WorldIdentity` (who the world is: address, seed, save folder), `WorldMatcher` and `WorldAtlases` (which atlas folder a world uses, and the World Atlases list), `WorldInfo` (each atlas folder's `world.json`) |
 | `tiles` | the Antique Atlas tiling: tile sheets and their rules, the biome → tiles mapping, autotiling, and `BiomeLookalike` for modded biomes |

@@ -13,6 +13,7 @@ import io.github.mylesgit.parchmentatlas.render.BiomeColors;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.Platform;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
+import io.github.mylesgit.parchmentatlas.data.DeathWatcher;
 import io.github.mylesgit.parchmentatlas.data.ChunkScanner;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.data.Marker;
@@ -184,7 +185,7 @@ public class AtlasScreen extends Screen {
 		addMatchButtons();
 
 		// Died since the atlas was last open: say where the skull went, and take you there on a click.
-		ParchmentAtlas.DeathNotice death = ParchmentAtlas.takeDeathNotice();
+		DeathWatcher.Notice death = ParchmentAtlas.takeDeathNotice();
 		if (death != null) {
 			Marker skull = death.marker();
 			notice(Component.translatable("gui.parchment_atlas.death_notice", skull.x(), skull.z()),

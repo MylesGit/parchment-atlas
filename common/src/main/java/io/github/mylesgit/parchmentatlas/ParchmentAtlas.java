@@ -3,13 +3,11 @@ package io.github.mylesgit.parchmentatlas;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.ChunkScanner;
+import io.github.mylesgit.parchmentatlas.data.DeathWatcher;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.data.TileKey;
 import io.github.mylesgit.parchmentatlas.data.MapShare;
 import io.github.mylesgit.parchmentatlas.data.WorldAtlases;
-import io.github.mylesgit.parchmentatlas.data.WorldIdentity;
-import io.github.mylesgit.parchmentatlas.data.WorldMatcher;
-import com.google.gson.JsonObject;
 import io.github.mylesgit.parchmentatlas.gui.AtlasScreen;
 import io.github.mylesgit.parchmentatlas.gui.AtlasSounds;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
@@ -20,7 +18,6 @@ import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
 import io.github.mylesgit.parchmentatlas.tiles.TileTextures;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import io.github.mylesgit.parchmentatlas.data.Marker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.Identifier;
@@ -31,7 +28,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.file.Path;
 
 /**
  * The mod's shared core. Everything in this mod runs on the client: chunks are mapped as the client receives them,
@@ -49,54 +45,26 @@ public class ParchmentAtlas {
 	public static KeyMapping minimapKey;
 	/** Zoom the minimap in and out without opening the settings; unbound by default. */
 	public static KeyMapping minimapZoomInKey, minimapZoomOutKey;
-	/** The atlas open for the world you're in; null outside a world. */
-	private static @Nullable AtlasSession session;
-	/** The level object the current storage was chosen for; a different one means the world may have changed. */
-	private static @Nullable ClientLevel storageLevel;
-	/** Who the world the current storage was picked for is (address, seed, ...); null before joining. */
-	private static WorldMatcher.@Nullable Identity identity;
-	/**
-	 * An atlas that looks like this world's (same seed, or same address) while this world's own atlas is new: the
-	 * atlas asks "Use that atlas?" until the player answers. Null when there's nothing to ask.
-	 */
-	private static @Nullable String suggestion;
-	/** The last "Use that atlas", so its notice can take it back. */
-	private static @Nullable Adopted lastAdopted;
-
-	/** {@code fromStorage} is kept in memory, so undoing right away doesn't read files a background save is writing. */
-	private record Adopted(AtlasStorage fromStorage, String into, @Nullable JsonObject intoBefore) {
-		String from() {
-			return fromStorage.key();
-		}
-	}
-
-	/** The last death location the client knew about; a change means the player just died. */
-	private static @Nullable GlobalPos lastDeath;
-	/** Death location already known when joining (an old death): recorded without adding a marker. */
-	private static boolean deathKnown;
-	/** A death marked since the atlas was last opened, for the "you died here" notice. */
-	private static @Nullable DeathNotice pendingDeath;
-
-	/** Where a new death marker went, so the atlas can offer to take you there. */
-	public record DeathNotice(Identifier dimension, Marker marker) {
-	}
+	/** Your time in the world you're in: who it is and the atlas open for it. A new one starts on every join. */
+	private static WorldVisit visit = new WorldVisit();
 
 	/** The death marked since the atlas was last opened, if any; asking clears it, so it's shown once. */
-	public static @Nullable DeathNotice takeDeathNotice() {
-		DeathNotice notice = pendingDeath;
-		pendingDeath = null;
-		return notice;
+	public static DeathWatcher.@Nullable Notice takeDeathNotice() {
+		AtlasSession session = session();
+		return session == null ? null : session.deaths().takeNotice();
 	}
 
 	public static Identifier id(String path) {
 		return Identifier.fromNamespaceAndPath(MOD_ID, path);
 	}
 
+	/** The atlas open for the world you're in; null outside a world. */
 	public static @Nullable AtlasSession session() {
-		return session;
+		return visit.atlas();
 	}
 
 	public static @Nullable AtlasStorage storage() {
+		AtlasSession session = session();
 		return session == null ? null : session.storage();
 	}
 
@@ -143,13 +111,9 @@ public class ParchmentAtlas {
 
 	/** Joined a world or server. */
 	public static void onJoin(Minecraft client) {
-		closeSession();
-		storageLevel = null;
-		identity = null;
-		suggestion = null;
-		lastAdopted = null;
+		leave();
 		BiomeTileProviders.clearFallbacks();
-		ensureStorage(client, client.level);
+		visit.follow(client, client.level);
 	}
 
 	/**
@@ -157,19 +121,19 @@ public class ParchmentAtlas {
 	 * textures may only be freed on the render thread, and chunks are mapped there too; so the cleanup runs there.
 	 */
 	public static void onDisconnect(Minecraft client) {
-		client.execute(ParchmentAtlas::closeSession);
+		client.execute(ParchmentAtlas::leave);
 	}
 
 	/** The game is closing. Saves are written in the background; make sure they finish before it exits. */
 	public static void onStopping() {
-		closeSession();
+		leave();
 		BackgroundWork.finishSaves();
 	}
 
 	/** The client received a chunk. */
 	public static void onChunkLoad(ClientLevel level, LevelChunk chunk) {
 		// A server network can move you to another world without reconnecting: switch maps before mapping.
-		ensureStorage(Minecraft.getInstance(), level);
+		visit.follow(Minecraft.getInstance(), level);
 		AtlasStorage storage = storage();
 		if (storage == null) return;
 		ChunkPos pos = chunk.getPos();
@@ -184,7 +148,7 @@ public class ParchmentAtlas {
 
 	/** The end of every client tick. */
 	public static void onEndTick(Minecraft client) {
-		if (client.level != null && client.level != storageLevel && session != null) ensureStorage(client, client.level);
+		if (session() != null && visit.isNew(client.level)) visit.follow(client, client.level);
 		while (openKey.consumeClick()) {
 			if (client.level != null && client.player != null && client.gui.screen() == null) {
 				client.gui.setScreen(new AtlasScreen());
@@ -199,8 +163,11 @@ public class ParchmentAtlas {
 		// MINIMAP_ZOOMS runs from closest (index 0) to farthest.
 		while (minimapZoomInKey.consumeClick()) zoomMinimap(-1);
 		while (minimapZoomOutKey.consumeClick()) zoomMinimap(1);
-		if (session != null) session.tick();
-		checkForDeath(client);
+		AtlasSession session = session();
+		if (session != null) {
+			session.tick();
+			checkForDeath(client, session);
+		}
 		AtlasStorage storage = storage();
 		if (storage != null && client.level != null && client.player != null && AtlasConfig.get().trails > 0) {
 			storage.trails().record(dimensionId(client.level), client.player.getX(), client.player.getZ());
@@ -214,73 +181,23 @@ public class ParchmentAtlas {
 		return storage.getDimension(dimensionId(level));
 	}
 
-	/** Adds a skull marker where the player died, using the death location the game already sends to the client. */
-	private static void checkForDeath(Minecraft client) {
-		AtlasStorage storage = storage();
-		if (storage == null || client.player == null) return;
+	/** Passes on the death location the game already sends to the client, for death markers (see {@link DeathWatcher}). */
+	private static void checkForDeath(Minecraft client, AtlasSession session) {
+		if (client.player == null) return;
 		GlobalPos death = client.player.getLastDeathLocation().orElse(null);
-		if (!deathKnown) {
-			// The first value after joining is a death from an earlier session; don't re-add a marker the
-			// player may have deleted.
-			lastDeath = death;
-			deathKnown = true;
-			return;
-		}
-		if (death == null || death.equals(lastDeath)) return;
-		lastDeath = death;
-		AtlasConfig.DeathMarkers setting = AtlasConfig.get().deathMarkers;
-		if (setting == AtlasConfig.DeathMarkers.OFF) return;
-		// Blank label: it's shown as "Died here" in whatever language the game is in when you look at it.
-		Marker marker = Marker.death(death.pos().getX(), death.pos().getY(), death.pos().getZ(), id("custom/skull"));
-		storage.markers().addDeath(death.dimension().identifier(), marker, setting == AtlasConfig.DeathMarkers.LATEST);
-		pendingDeath = new DeathNotice(death.dimension().identifier(), marker);
-	}
-
-	/**
-	 * Makes sure the open atlas belongs to the world {@code level} is in. Cheap when nothing changed: the world is
-	 * only re-identified when the client's level object changes (joining, changing dimension, or a server network
-	 * sending you to another world), and the atlas folders are only looked through when the world is a different one.
-	 */
-	private static void ensureStorage(Minecraft client, @Nullable ClientLevel level) {
-		if (level == null || (level == storageLevel && session != null)) return;
-		storageLevel = level;
-		WorldMatcher.Identity id = WorldIdentity.identify(client, level);
-		if (session != null && id.equals(identity)) return; // same world, e.g. a new dimension
-		identity = id;
-		Path root = AtlasStorage.root();
-		String folder = id.folder();
-		String suggested = null;
-		try {
-			WorldMatcher.Resolution resolution = WorldMatcher.resolve(id, WorldAtlases.scan(root));
-			folder = resolution.folder();
-			suggested = resolution.suggestion();
-			WorldAtlases.recordUse(root, id, folder, suggested != null);
-		} catch (Exception e) {
-			LOGGER.warn("[Parchment Atlas] Couldn't look through the saved atlases; using this world's own folder", e);
-		}
-		suggestion = suggested;
-		lastAdopted = null;
-		if (session != null && session.storage().key().equals(folder)) return;
-		closeSession();
-		AtlasStorage storage = AtlasStorage.open(folder);
-		session = new AtlasSession(storage);
-		deathKnown = false;
-		pendingDeath = null;
-		LOGGER.info("[Parchment Atlas] Using atlas folder {}", storage.folder());
+		DeathWatcher.Death reported = death == null ? null
+			: new DeathWatcher.Death(death.dimension().identifier(), death.pos().getX(), death.pos().getY(), death.pos().getZ());
+		session.deaths().observe(reported, AtlasConfig.get().deathMarkers, session.storage().markers());
 	}
 
 	/** The atlas offered for this world ("This looks like a world you've mapped before"), or null. */
 	public static WorldAtlases.@Nullable Entry suggestion() {
-		if (suggestion == null || session == null) return null;
-		WorldAtlases.Entry entry = WorldAtlases.entry(AtlasStorage.root(), suggestion);
-		if (entry == null) suggestion = null;
-		return entry;
+		return visit.suggestion();
 	}
 
 	/** "Start fresh": keep this world's own atlas, and don't offer that one again. */
 	public static void declineSuggestion() {
-		if (session != null && suggestion != null) WorldAtlases.decline(AtlasStorage.root(), session.storage().key(), suggestion);
-		suggestion = null;
+		visit.declineSuggestion();
 	}
 
 	/**
@@ -289,30 +206,12 @@ public class ParchmentAtlas {
 	 * and that atlas stays on disk. Returns false if there's no world open or it's the atlas already in use.
 	 */
 	public static boolean useAtlas(String into) {
-		AtlasStorage from = storage();
-		WorldMatcher.Identity id = identity;
-		if (from == null || id == null || into.equals(from.key())) return false;
-		Path root = AtlasStorage.root();
-		from.save();
-		AtlasStorage target = AtlasStorage.open(into);
-		target.mergeFrom(from);
-		JsonObject before = WorldAtlases.adopt(root, id, from.key(), into);
-		lastAdopted = new Adopted(from, into, before);
-		suggestion = null;
-		replaceStorage(target);
-		LOGGER.info("[Parchment Atlas] This world now uses atlas folder {}", target.folder());
-		return true;
+		return visit.useAtlas(into);
 	}
 
 	/** Takes back the last {@link #useAtlas}: this world opens its own atlas again. Returns false if there's none. */
 	public static boolean undoUseAtlas() {
-		Adopted adopted = lastAdopted;
-		AtlasStorage storage = storage();
-		if (adopted == null || storage == null || !storage.key().equals(adopted.into())) return false;
-		WorldAtlases.undoAdopt(AtlasStorage.root(), adopted.from(), adopted.into(), adopted.intoBefore());
-		lastAdopted = null;
-		replaceStorage(adopted.fromStorage());
-		return true;
+		return visit.undoUseAtlas();
 	}
 
 	/**
@@ -320,24 +219,12 @@ public class ParchmentAtlas {
 	 * world's atlas doesn't have. That atlas is left as it was. Returns what was added, or null with no world open.
 	 */
 	public static MapShare.@Nullable Added mergeIntoCurrent(String folder) {
-		AtlasStorage storage = storage();
-		if (storage == null || folder.equals(storage.key())) return null;
-		MapShare.Added added = storage.mergeFrom(AtlasStorage.open(folder));
-		storage.save();
-		return added;
+		return visit.mergeIntoCurrent(folder);
 	}
 
-	/** Swaps the open atlas for another (saving the old one), keeping the world and the player's state. */
-	private static void replaceStorage(AtlasStorage next) {
-		closeSession();
-		session = new AtlasSession(next);
-		next.save();
-	}
-
-	/** Saves and closes the open atlas, if there is one. */
-	private static void closeSession() {
-		if (session == null) return;
-		session.close();
-		session = null;
+	/** Saves and closes the open atlas, and forgets the world: the next join starts a new visit. */
+	private static void leave() {
+		visit.close();
+		visit = new WorldVisit();
 	}
 }
