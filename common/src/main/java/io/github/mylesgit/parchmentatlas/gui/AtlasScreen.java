@@ -953,14 +953,6 @@ public class AtlasScreen extends Screen {
 		Identifier dimension = viewedDimension();
 		DimensionAtlas atlas = storage == null || dimension == null ? null : storage.getDimension(dimension);
 		double bx = toBookX(mouseX), by = toBookY(mouseY);
-		Bookmark hoveredBookmark = bookmarkAt(bx, by);
-		int hoveredTab = hoveredBookmark == null ? tabAt(bx, by) : -1;
-		Marker hoveredMarker = null;
-		MarkerLayout.Group hoveredGroup = null;
-		Marker hoveredPartnerMarker = null;
-		Marker hoveredRow = null;
-		BiomeFinder.Result hoveredBiome = null;
-		MarkerListPanel.Tab hoveredListTab = null;
 
 		g.pose().pushMatrix();
 		g.pose().translate(bookX, bookY);
@@ -969,25 +961,24 @@ public class AtlasScreen extends Screen {
 		g.pose().popMatrix();
 
 		if (atlas == null || level == null || storage == null || dimension == null) {
-			drawBookmarks(g, hoveredBookmark);
+			drawBookmarks(g, chromeAt(bx, by) instanceof Hit.OnBookmark(Bookmark b) ? b : null);
 			// Ink on the page, so no drop shadow (centeredText would add one and smudge it).
 			Component noWorld = Component.translatable("gui.parchment_atlas.no_world");
 			g.text(font, noWorld, (width - font.width(noWorld)) / 2, height / 2, Theme.ink(), false);
 			return;
 		}
 		List<Marker> markers = storage.getMarkers(dimension);
-		if (list.isOpen()) {
-			list.refresh(markers, atlas, searchBox == null ? "" : searchBox.getValue().strip().toLowerCase(Locale.ROOT));
-			hoveredRow = list.rowAt(bx, by);
-			hoveredBiome = list.biomeAt(bx, by);
-			hoveredListTab = list.tabAt(bx, by);
-		}
+		if (list.isOpen()) list.refresh(markers, atlas, searchBox == null ? "" : searchBox.getValue().strip().toLowerCase(Locale.ROOT));
 		// The ring on the map only makes sense for this dimension's markers.
-		highlighted = hoveredRow != null && dimension.equals(list.rowDimension(bx, by)) ? hoveredRow : list.selectedIn(dimension);
+		Marker rowUnder = list.isOpen() ? list.rowAt(bx, by) : null;
+		highlighted = rowUnder != null && dimension.equals(list.rowDimension(bx, by)) ? rowUnder : list.selectedIn(dimension);
+		// Laid out before asking what's under the cursor: grouping depends on the highlighted marker.
+		markerLayout = markersHidden ? MarkerLayout.EMPTY : layoutMarkers(markers);
+		Hit hover = hitAt(bx, by);
+		BiomeFinder.Result hoveredBiome = hover instanceof Hit.ListBiome(BiomeFinder.Result biome) ? biome : null;
 
 		// After "Measure from here" the ruler's far end follows the cursor until a click sets it.
 		if (ruler.following() && inMap(bx, by)) ruler.end(bookToWorldX(bx), bookToWorldZ(by));
-		boolean playerHovered = !helpOpen && setup == null && contextMenu == null && inMap(bx, by) && onPlayer(bx, by);
 
 		MapView view = view();
 		// Map contents, clipped to the page area. The scissor is set while the pose is still identity.
@@ -1008,13 +999,11 @@ public class AtlasScreen extends Screen {
 			MapFurniture.drawCompass(g, font, view);
 			if (AtlasConfig.get().edgeCoordinates) MapFurniture.drawEdgeTicks(g, font, view, list.isOpen() ? list.x() + list.w() : MAP_X);
 			if (!markersHidden) MapArt.drawTrails(g, view, storage, dimension);
-			markerLayout = markersHidden ? MarkerLayout.EMPTY : layoutMarkers(markers);
-			if (!markersHidden && portalOverlayShown()) hoveredPartnerMarker = drawPartnerMarkers(g, storage, dimension, markers, bx, by);
+			if (!markersHidden && portalOverlayShown()) {
+				drawPartnerMarkers(g, storage, dimension, hover instanceof Hit.OnPartnerMarker(Marker m) ? m : null);
+			}
 			if (!markersHidden) {
-				boolean overMap = inMap(bx, by);
-				hoveredMarker = overMap ? markerAt(markers, bx, by) : null;
-				hoveredGroup = hoveredMarker == null && overMap ? groupAt(bx, by) : null;
-				drawMarkers(g, hoveredMarker, hoveredGroup);
+				drawMarkers(g, hover instanceof Hit.OnMarker(Marker m) ? m : null, hover instanceof Hit.OnGroup(MarkerLayout.Group group) ? group : null);
 			}
 			if (viewingOwnDimension()) drawPlayer(g);
 			ruler.draw(g, font, view);
@@ -1030,20 +1019,21 @@ public class AtlasScreen extends Screen {
 		g.pose().scale(bookScale, bookScale);
 		BookRenderer.drawFrame(BookRenderer.of(g), 0, 0, bookW, bookH);
 		if (AtlasConfig.get().showScaleBar) MapFurniture.drawScaleBar(g, font, view, scaleBarX());
-		int hoveredZoom = helpOpen || setup != null ? 0 : zoomButtonAt(bx, by);
-		drawZoomButtons(g, hoveredZoom);
+		boolean overlay = helpOpen || setup != null;
+		drawZoomButtons(g, !overlay && hover instanceof Hit.Zoom(int direction) ? direction : 0);
 		drawZoomLabel(g);
 		drawNotice(g, storage, bx, by);
 		if (list.isOpen()) {
 			int[] typed = typedCoordinates();
-			list.draw(g, hoveredRow, hoveredBiome, hoveredListTab, markers, searchBox != null && searchBox.isFocused(),
+			list.draw(g, hover instanceof Hit.ListRow row ? row.marker() : null, hoveredBiome,
+				hover instanceof Hit.ListTab tab ? tab.tab() : null, markers, searchBox != null && searchBox.isFocused(),
 				searchBox != null && !searchBox.getValue().isBlank(), typed != null ? typedHint(typed) : null);
 		}
 		if (contextMenu != null) contextMenu.draw(g, font, menuArea(), bx, by);
 		g.pose().popMatrix();
 
-		drawBookmarks(g, hoveredBookmark);
-		drawTabs(g, hoveredTab);
+		drawBookmarks(g, hover instanceof Hit.OnBookmark(Bookmark b) ? b : null);
+		drawTabs(g, hover instanceof Hit.OnTab tab ? tab.index() : -1);
 		drawCursorInfo(g, atlas, bx, by);
 		boolean helpLinkHovered = drawHelpLink(g, mouseX, mouseY);
 		drawTabCaption(g);
@@ -1056,36 +1046,38 @@ public class AtlasScreen extends Screen {
 			g.text(font, list.searchPlaceholder(), searchBox.getX(), searchBox.getY(), Theme.inkSoft() & 0x99FFFFFF, false);
 		}
 
-		List<Identifier> tabs = tabs();
 		Component matchTip = matchShown() && match != null ? match.tooltip(mouseX, mouseY, keyboardFocus) : null;
+		List<FormattedCharSequence> tooltip;
 		if (matchTip != null) {
-			ParchmentTooltip.draw(g, font, font.split(matchTip, 200), mouseX, mouseY, width, height);
+			tooltip = font.split(matchTip, 200);
 		} else if (inMatch(mouseX, mouseY)) {
-			// Nothing under the question's panel gets a tooltip.
-		} else if (hoveredZoom != 0) {
-			ParchmentTooltip.draw(g, font, Component.translatable(hoveredZoom > 0 ? "gui.parchment_atlas.zoom_in" : "gui.parchment_atlas.zoom_out"), mouseX, mouseY, width, height);
+			tooltip = null; // nothing under the question's panel gets a tooltip
 		} else if (helpLinkHovered) {
-			ParchmentTooltip.draw(g, font, Component.translatable("gui.parchment_atlas.help.link_tooltip"), mouseX, mouseY, width, height);
-		} else if (helpOpen || setup != null) {
-			// No tooltips over the shortcut list or the guide.
-		} else if (hoveredBookmark != null) {
-			ParchmentTooltip.draw(g, font, bookmarkTooltip(hoveredBookmark), mouseX, mouseY, width, height);
-		} else if (hoveredGroup != null && mode != Mode.RULER) {
-			ParchmentTooltip.draw(g, font, groupTooltip(hoveredGroup), mouseX, mouseY, width, height);
-		} else if (hoveredRow != null) {
-			// Long names are cut short in the list; the tooltip has the full name and where it is.
-			ParchmentTooltip.draw(g, font, rowTooltip(hoveredRow, list.rowDimension(bx, by)), mouseX, mouseY, width, height);
-		} else if (hoveredBiome != null) {
-			ParchmentTooltip.draw(g, font, list.biomeTooltip(hoveredBiome), mouseX, mouseY, width, height);
-		} else if (hoveredTab >= 0 && hoveredTab < tabs.size()) {
-			ParchmentTooltip.draw(g, font, tabTooltip(tabs.get(hoveredTab)), mouseX, mouseY, width, height);
-		} else if (hoveredMarker != null && mode != Mode.RULER) {
-			ParchmentTooltip.draw(g, font, markerTooltip(hoveredMarker), mouseX, mouseY, width, height);
-		} else if (playerHovered && mode != Mode.RULER) {
-			ParchmentTooltip.draw(g, font, playerTooltip(), mouseX, mouseY, width, height);
-		} else if (hoveredPartnerMarker != null) {
-			ParchmentTooltip.draw(g, font, partnerMarkerTooltip(hoveredPartnerMarker, dimension), mouseX, mouseY, width, height);
+			tooltip = List.of(Component.translatable("gui.parchment_atlas.help.link_tooltip").getVisualOrderText());
+		} else if (overlay) {
+			tooltip = null; // no tooltips over the shortcut list or the guide
+		} else {
+			tooltip = tooltip(hover, dimension);
 		}
+		if (tooltip != null) ParchmentTooltip.draw(g, font, tooltip, mouseX, mouseY, width, height);
+	}
+
+	/** The tooltip for what's under the cursor, or null when it has none. */
+	private @Nullable List<FormattedCharSequence> tooltip(Hit hit, Identifier dimension) {
+		boolean ruling = mode == Mode.RULER;
+		return switch (hit) {
+			case Hit.Zoom(int direction) -> List.of(Component.translatable(direction > 0 ? "gui.parchment_atlas.zoom_in" : "gui.parchment_atlas.zoom_out").getVisualOrderText());
+			case Hit.OnBookmark(Bookmark b) -> bookmarkTooltip(b);
+			case Hit.OnTab tab -> tabTooltip(tab.dimension());
+			// Long names are cut short in the list; the tooltip has the full name and where it is.
+			case Hit.ListRow(Marker row, Identifier rowDimension) -> rowTooltip(row, rowDimension);
+			case Hit.ListBiome(BiomeFinder.Result biome) -> list.biomeTooltip(biome);
+			case Hit.OnGroup(MarkerLayout.Group group) when !ruling -> groupTooltip(group);
+			case Hit.OnMarker(Marker marker) when !ruling -> markerTooltip(marker);
+			case Hit.OnPlayer player when !ruling && contextMenu == null -> playerTooltip();
+			case Hit.OnPartnerMarker(Marker marker) -> partnerMarkerTooltip(marker, dimension);
+			default -> null;
+		};
 	}
 
 	private List<FormattedCharSequence> markerTooltip(Marker marker) {
@@ -1322,25 +1314,13 @@ public class AtlasScreen extends Screen {
 
 	/**
 	 * The other dimension's markers, faded, where they'd be on this side (portals a little brighter, since they're
-	 * what the overlay is for). Returns the one under the mouse, unless one of this dimension's markers is.
+	 * what the overlay is for), the hovered one brighter still.
 	 */
-	private @Nullable Marker drawPartnerMarkers(GuiGraphicsExtractor g, AtlasStorage storage, Identifier dimension,
-			List<Marker> own, double mouseBookX, double mouseBookY) {
+	private void drawPartnerMarkers(GuiGraphicsExtractor g, AtlasStorage storage, Identifier dimension, @Nullable Marker hovered) {
 		Identifier partner = PortalOverlay.partner(dimension);
-		if (partner == null) return null;
+		if (partner == null) return;
 		double factor = PortalOverlay.factor(dimension);
 		float scale = markerScale() * 0.85F;
-		Marker hovered = null;
-		if (mode == Mode.NORMAL && inMap(mouseBookX, mouseBookY) && markerAt(own, mouseBookX, mouseBookY) == null) {
-			double bestDistance = 12 * scale;
-			for (Marker m : storage.getMarkers(partner)) {
-				double d = Math.hypot(worldToBookX((m.x() + 0.5) * factor) - mouseBookX, worldToBookY((m.z() + 0.5) * factor) - mouseBookY);
-				if (d < bestDistance) {
-					hovered = m;
-					bestDistance = d;
-				}
-			}
-		}
 		for (Marker marker : storage.getMarkers(partner)) {
 			double mx = worldToBookX((marker.x() + 0.5) * factor);
 			double my = worldToBookY((marker.z() + 0.5) * factor);
@@ -1348,7 +1328,23 @@ public class AtlasScreen extends Screen {
 			float brightness = marker == hovered ? 0.85F : isPortal(marker) ? 0.65F : 0.5F;
 			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), brightness);
 		}
-		return hovered;
+	}
+
+	/** The other dimension's marker nearest a spot on the map, within reach of its (smaller) icon, or null. */
+	private @Nullable Marker partnerMarkerAt(AtlasStorage storage, Identifier dimension, double bx, double by) {
+		Identifier partner = PortalOverlay.partner(dimension);
+		if (partner == null) return null;
+		double factor = PortalOverlay.factor(dimension);
+		double bestDistance = 12 * markerScale() * 0.85F;
+		Marker best = null;
+		for (Marker m : storage.getMarkers(partner)) {
+			double d = Math.hypot(worldToBookX((m.x() + 0.5) * factor) - bx, worldToBookY((m.z() + 0.5) * factor) - by);
+			if (d < bestDistance) {
+				best = m;
+				bestDistance = d;
+			}
+		}
+		return best;
 	}
 
 	private static boolean isPortal(Marker marker) {
@@ -1679,6 +1675,94 @@ public class AtlasScreen extends Screen {
 		g.pose().popMatrix();
 	}
 
+	// ---- what's under the cursor --------------------------------------------------------------------------------
+
+	/**
+	 * Something on the atlas the cursor can be over. Hover, tooltips and clicks all ask {@link #hitAt}, so they
+	 * always agree on what's there. Overlays (the setup, the shortcut list, a menu, the "Use that atlas?" question)
+	 * sit above all of this and are handled before it.
+	 */
+	private sealed interface Hit {
+		/** Off the book, or on a part of it that does nothing. */
+		record Nothing() implements Hit {}
+		record Zoom(int direction) implements Hit {}
+		/** A notice that does something when clicked (undo, open the export folder...). */
+		record NoticeStrip(Notice notice, Runnable onClick) implements Hit {}
+		record OnBookmark(Bookmark bookmark) implements Hit {}
+		record OnTab(int index, Identifier dimension) implements Hit {}
+		/** Somewhere on the open marker list, which covers the map under it. */
+		sealed interface OnList extends Hit {}
+		record ListScrollbar() implements OnList {}
+		record ListSearch() implements OnList {}
+		record ListTab(MarkerListPanel.Tab tab) implements OnList {}
+		record ListBiome(BiomeFinder.Result biome) implements OnList {}
+		record ListRow(Marker marker, @Nullable Identifier dimension) implements OnList {}
+		/** The list's header or an empty row. */
+		record ListBlank() implements OnList {}
+		record OnMarker(Marker marker) implements Hit {}
+		record OnGroup(MarkerLayout.Group group) implements Hit {}
+		record OnPlayer() implements Hit {}
+		/** One of the other dimension's markers under the portal overlay. */
+		record OnPartnerMarker(Marker marker) implements Hit {}
+		/** The map itself, with nothing on it there. */
+		record MapSpot() implements Hit {}
+	}
+
+	private static final Hit NOTHING = new Hit.Nothing();
+
+	/** What's at a spot in book space: the book's controls first, then the page under them. */
+	private Hit hitAt(double bx, double by) {
+		Hit chrome = chromeAt(bx, by);
+		return chrome != NOTHING ? chrome : pageAt(bx, by);
+	}
+
+	/** The controls around and over the page: the zoom buttons, a clickable notice, bookmarks and dimension tabs. */
+	private Hit chromeAt(double bx, double by) {
+		int zoomButton = zoomButtonAt(bx, by);
+		if (zoomButton != 0) return new Hit.Zoom(zoomButton);
+		Notice shown = noticeShown;
+		Runnable onClick = shown == null ? null : shown.onClick();
+		if (onClick != null && inNotice(bx, by)) return new Hit.NoticeStrip(shown, onClick);
+		Bookmark bookmark = bookmarkAt(bx, by);
+		if (bookmark != null) return new Hit.OnBookmark(bookmark);
+		int tab = tabAt(bx, by);
+		List<Identifier> tabs = tabs();
+		if (tab >= 0 && tab < tabs.size()) return new Hit.OnTab(tab, tabs.get(tab));
+		return NOTHING;
+	}
+
+	/** The page: the marker list when it's open, then what's on the map. */
+	private Hit pageAt(double bx, double by) {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		Identifier dimension = viewedDimension();
+		if (storage == null || minecraft.level == null || dimension == null) return NOTHING;
+		if (list.contains(bx, by)) {
+			if (list.onScrollbar(bx, by)) return new Hit.ListScrollbar();
+			// The search field's whole strip counts, not just the text line.
+			if (list.inSearchStrip(by)) return new Hit.ListSearch();
+			MarkerListPanel.Tab tab = list.tabAt(bx, by);
+			if (tab != null) return new Hit.ListTab(tab);
+			BiomeFinder.Result biome = list.biomeAt(bx, by);
+			if (biome != null) return new Hit.ListBiome(biome);
+			Marker row = list.rowAt(bx, by);
+			if (row != null) return new Hit.ListRow(row, list.rowDimension(bx, by));
+			return new Hit.ListBlank();
+		}
+		if (!inMap(bx, by)) return NOTHING;
+		if (!markersHidden) {
+			Marker marker = markerAt(storage.getMarkers(dimension), bx, by);
+			if (marker != null) return new Hit.OnMarker(marker);
+			MarkerLayout.Group group = groupAt(bx, by);
+			if (group != null) return new Hit.OnGroup(group);
+		}
+		if (onPlayer(bx, by)) return new Hit.OnPlayer();
+		if (!markersHidden && mode == Mode.NORMAL && portalOverlayShown()) {
+			Marker partner = partnerMarkerAt(storage, dimension, bx, by);
+			if (partner != null) return new Hit.OnPartnerMarker(partner);
+		}
+		return new Hit.MapSpot();
+	}
+
 	// ---- input ------------------------------------------------------------------------------------------------------
 
 	@Override
@@ -1720,89 +1804,52 @@ public class AtlasScreen extends Screen {
 			helpOpen = false;
 			return true;
 		}
-		int zoomButton = left ? zoomButtonAt(bx, by) : 0;
-		if (zoomButton != 0) {
-			zoomStep(zoomButton);
-			return true;
-		}
-		// The notice strip: an export notice opens the folder, an add/edit/delete notice undoes it (once).
-		Notice clicked = noticeShown;
-		Runnable onClick = clicked == null ? null : clicked.onClick();
-		if (left && onClick != null && inNotice(bx, by)) {
-			if (clicked == notice) notice = null;
-			onClick.run();
-			return true;
+		// The book's controls only answer the left button; other clicks reach the page under them.
+		Hit hit = left ? hitAt(bx, by) : pageAt(bx, by);
+		switch (hit) {
+			case Hit.Zoom(int direction) -> {
+				zoomStep(direction);
+				return true;
+			}
+			case Hit.NoticeStrip(Notice clicked, Runnable onClick) -> {
+				// An export notice opens the folder; an add/edit/delete notice undoes it (once).
+				if (clicked == notice) notice = null;
+				onClick.run();
+				return true;
+			}
+			case Hit.OnBookmark(Bookmark bookmark) -> {
+				if (bookmark == Bookmark.EXPORT && event.hasShiftDown()) startExport(true);
+				else clickBookmark(bookmark);
+				return true;
+			}
+			case Hit.OnTab tab -> {
+				switchTo(tab.dimension());
+				return true;
+			}
+			case Hit.Nothing nothing -> {
+				return super.mouseClicked(event, doubleClick);
+			}
+			case Hit.OnList onList -> {
+				return clickList(onList, event, doubleClick, bx, by);
+			}
+			default -> {
+			}
 		}
 
-		Bookmark bookmark = bookmarkAt(bx, by);
-		if (bookmark != null && left) {
-			if (bookmark == Bookmark.EXPORT && event.hasShiftDown()) startExport(true);
-			else clickBookmark(bookmark);
-			return true;
-		}
-		int tab = bookmark == null ? tabAt(bx, by) : -1;
-		if (tab >= 0 && left) {
-			List<Identifier> tabs = tabs();
-			if (tab < tabs.size()) switchTo(tabs.get(tab));
-			return true;
-		}
-
+		// The map.
 		AtlasStorage storage = ParchmentAtlas.storage();
-		ClientLevel level = minecraft.level;
 		Identifier dimension = viewedDimension();
-		if (storage == null || level == null || dimension == null) return super.mouseClicked(event, doubleClick);
-
-		if (list.contains(bx, by)) {
-			if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
-				Marker row = list.rowAt(bx, by);
-				if (row != null) openRowMenu(row, list.rowDimension(bx, by), bx, by);
-				return true;
-			}
-			if (!left) return true;
-			if (list.onScrollbar(bx, by)) {
-				list.startScrollDrag(by);
-				return true;
-			}
-			// The search field's whole strip focuses it, not just the text line.
-			if (list.inSearchStrip(by)) {
-				focusSearch();
-				return true;
-			}
-			MarkerListPanel.Tab clickedTab = list.tabAt(bx, by);
-			if (clickedTab != null) {
-				list.setTab(clickedTab);
-				return true;
-			}
-			BiomeFinder.Result biome = list.biomeAt(bx, by);
-			if (biome != null) {
-				list.jumpTo(biome);
-				return true;
-			}
-			Marker row = list.rowAt(bx, by);
-			Identifier rowDim = list.rowDimension(bx, by);
-			if (row != null && rowDim != null) {
-				if (event.hasShiftDown() && row.isTodo()) {
-					toggleTask(storage, rowDim, row);
-					return true;
-				}
-				goToMarker(row, rowDim);
-				if (doubleClick) minecraft.gui.setScreen(new MarkerEditScreen(this, rowDim, row.x(), row.z(), row));
-			}
-			return true;
-		}
-		if (!inMap(bx, by)) return super.mouseClicked(event, doubleClick);
-
+		if (storage == null || dimension == null) return super.mouseClicked(event, doubleClick);
+		Marker under = hit instanceof Hit.OnMarker(Marker m) ? m : null;
 		if (event.button() == InputConstants.MOUSE_BUTTON_MIDDLE) {
 			// Middle-click copies coordinates: a marker's if you're on one, else the spot under the cursor.
-			Marker on = markersHidden ? null : markerAt(storage.getMarkers(dimension), bx, by);
-			if (on != null) copyCoordinates(on.x(), on.z());
+			if (under != null) copyCoordinates(under.x(), under.z());
 			else copyCoordinates(Mth.floor(bookToWorldX(bx)), Mth.floor(bookToWorldZ(by)));
 			return true;
 		}
 		if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
-			Marker on = mode == Mode.NORMAL && !markersHidden ? markerAt(storage.getMarkers(dimension), bx, by) : null;
-			if (on != null) {
-				openRowMenu(on, dimension, bx, by);
+			if (under != null && mode == Mode.NORMAL) {
+				openRowMenu(under, dimension, bx, by);
 				return true;
 			}
 			if (mode == Mode.RULER) {
@@ -1819,9 +1866,7 @@ public class AtlasScreen extends Screen {
 		}
 		if (!left) return true;
 
-		Marker under = markersHidden ? null : markerAt(storage.getMarkers(dimension), bx, by);
-		MarkerLayout.Group group = under == null && !markersHidden && mode == Mode.NORMAL ? groupAt(bx, by) : null;
-		if (group != null) {
+		if (hit instanceof Hit.OnGroup(MarkerLayout.Group group) && mode == Mode.NORMAL) {
 			openGroup(group);
 			return true;
 		}
@@ -1855,6 +1900,33 @@ public class AtlasScreen extends Screen {
 				} else {
 					dragging = true;
 				}
+			}
+		}
+		return true;
+	}
+
+	/** A click on the open marker list. Every click there is the list's, so none reaches the map under it. */
+	private boolean clickList(Hit.OnList hit, MouseButtonEvent event, boolean doubleClick, double bx, double by) {
+		if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+			if (hit instanceof Hit.ListRow(Marker row, Identifier dimension)) openRowMenu(row, dimension, bx, by);
+			return true;
+		}
+		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return true;
+		switch (hit) {
+			case Hit.ListScrollbar scrollbar -> list.startScrollDrag(by);
+			case Hit.ListSearch search -> focusSearch();
+			case Hit.ListTab(MarkerListPanel.Tab tab) -> list.setTab(tab);
+			case Hit.ListBiome(BiomeFinder.Result biome) -> list.jumpTo(biome);
+			case Hit.ListRow(Marker row, Identifier dimension) when dimension != null -> {
+				AtlasStorage storage = ParchmentAtlas.storage();
+				if (event.hasShiftDown() && row.isTodo()) {
+					if (storage != null) toggleTask(storage, dimension, row);
+				} else {
+					goToMarker(row, dimension);
+					if (doubleClick) minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, row.x(), row.z(), row));
+				}
+			}
+			default -> {
 			}
 		}
 		return true;
