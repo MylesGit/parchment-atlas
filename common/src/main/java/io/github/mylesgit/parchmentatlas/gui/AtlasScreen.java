@@ -421,7 +421,7 @@ public class AtlasScreen extends Screen {
 							return;
 						}
 						onClose();
-						Teleport.to(m.x(), m.z(), menu.dimension());
+						Teleport.to(m, menu.dimension());
 					}
 					case DELETE -> {
 						storage.history().delete(storage, menu.dimension(), m);
