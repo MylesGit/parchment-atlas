@@ -3,6 +3,7 @@ package io.github.mylesgit.parchmentatlas.gui;
 import com.mojang.blaze3d.platform.NativeImage;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.data.Trails;
 import io.github.mylesgit.parchmentatlas.render.PngEncoder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -51,6 +52,12 @@ public final class Theme {
 	/** Main text on pages and panels. */
 	public static int ink() {
 		return dark() ? 0xFFE8DAC0 : 0xFF3B2412;
+	}
+
+	/** Trail lines, per the Trail Color setting: the ink, or one of {@link Trails#COLORS}. Opaque. */
+	public static int trail() {
+		int setting = AtlasConfig.get().trailColor;
+		return setting == 0 ? ink() : 0xFF000000 | Trails.COLORS[setting - 1];
 	}
 
 	/**

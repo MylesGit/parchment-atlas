@@ -1,5 +1,6 @@
 package io.github.mylesgit.parchmentatlas.render;
 
+import io.github.mylesgit.parchmentatlas.Dimensions;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.data.TileKey;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
@@ -516,11 +517,10 @@ public final class BiomeColors {
 	 * theme's dark page already does this.
 	 */
 	public static final int END_SKY = 0xFF2A2433;
-	private static final net.minecraft.resources.Identifier THE_END = net.minecraft.resources.Identifier.withDefaultNamespace("the_end");
 
 	/** Whether a dimension's map gets {@link #END_SKY} behind it instead of parchment. */
 	public static boolean skyBackdrop(net.minecraft.resources.Identifier dimension, boolean colors, boolean dark) {
-		return colors && !dark && THE_END.equals(dimension);
+		return colors && !dark && Dimensions.END.equals(dimension);
 	}
 
 	/** WCAG contrast ratio between two colors (1 to 21). */

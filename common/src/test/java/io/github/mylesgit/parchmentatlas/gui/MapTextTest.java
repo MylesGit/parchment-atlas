@@ -15,6 +15,21 @@ class MapTextTest {
 	}
 
 	@Test
+	void scaleBarIsARoundLengthAtLeast40PixelsLong() {
+		assertEquals(50, MapText.scaleBarBlocks(1.0), "40 blocks isn't a round 1/2/5 length");
+		assertEquals(10, MapText.scaleBarBlocks(4.0));
+		assertEquals(2000, MapText.scaleBarBlocks(1.0 / 32));
+		assertEquals(1, MapText.scaleBarBlocks(40.0));
+	}
+
+	@Test
+	void blockCountsGroupThousandsTheSameInEveryLanguage() {
+		assertEquals("12,400", MapText.formatBlocks(12_400));
+		assertEquals("-1,000", MapText.formatBlocks(-1000));
+		assertEquals("7", MapText.formatBlocks(7));
+	}
+
+	@Test
 	void facingFollowsMinecraftYaw() {
 		assertEquals("s", MapText.facing(0));
 		assertEquals("w", MapText.facing(90));

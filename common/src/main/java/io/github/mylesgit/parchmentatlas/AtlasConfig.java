@@ -74,7 +74,7 @@ public final class AtlasConfig {
 	public boolean markersLocked = false;
 	/** Trail lines of where you've walked: 0 off (and not recorded), 1 this session, 2 the last three sessions. */
 	public int trails = 1;
-	/** Trail line color: 0 the theme's ink (dark on parchment, light at night), else 1 + an index into Marker.COLORS. */
+	/** Trail line color: 0 the theme's ink (dark on parchment, light at night), else 1 + an index into Trails.COLORS. */
 	public int trailColor = 0;
 	/** How far back trails reach before fading out: 0 short, 1 medium, 2 long, 3 unlimited (see Trails.LENGTHS). */
 	public int trailLength = 1;
@@ -167,7 +167,7 @@ public final class AtlasConfig {
 		trails = Math.max(0, Math.min(2, trails));
 		trailLength = Math.max(0, Math.min(3, trailLength));
 		markerLabels = Math.max(0, Math.min(2, markerLabels));
-		trailColor = Math.max(0, Math.min(io.github.mylesgit.parchmentatlas.data.Marker.COLORS.length, trailColor));
+		trailColor = Math.max(0, Math.min(io.github.mylesgit.parchmentatlas.data.Trails.COLORS.length, trailColor));
 		if (deathMarkers == null) deathMarkers = DeathMarkers.LATEST;
 		if (minimapShape == null) minimapShape = MinimapShape.SQUARE;
 		if (minimapCorner == null) minimapCorner = MinimapCorner.TOP_LEFT;

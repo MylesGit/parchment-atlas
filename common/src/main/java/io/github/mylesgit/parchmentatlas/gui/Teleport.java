@@ -1,5 +1,6 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
+import io.github.mylesgit.parchmentatlas.Dimensions;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -14,7 +15,6 @@ import java.util.Locale;
  */
 final class Teleport {
 	private static final String COMMAND = "spreadplayers";
-	private static final String NETHER = "minecraft:the_nether";
 
 	private Teleport() {
 	}
@@ -38,7 +38,7 @@ final class Teleport {
 		ClientPacketListener connection = Minecraft.getInstance().getConnection();
 		if (connection == null) return;
 		String center = String.format(Locale.ROOT, "%.1f %.1f", x + 0.5, z + 0.5);
-		String under = dimension.toString().equals(NETHER) ? "under 120 " : "";
+		String under = dimension.equals(Dimensions.NETHER) ? "under 120 " : "";
 		connection.sendCommand(COMMAND + " " + center + " 0 1 " + under + "false @s");
 	}
 }

@@ -115,7 +115,7 @@ public final class MapExporter {
 		int soft = Theme.inkSoft();
 		boolean ticks = AtlasConfig.get().edgeCoordinates;
 		List<Route> routes = routes(dimension);
-		int trailRgb = (AtlasConfig.get().trailColor == 0 ? Theme.ink() : Marker.COLORS[AtlasConfig.get().trailColor - 1]) & 0xFFFFFF;
+		int trailRgb = Theme.trail() & 0xFFFFFF;
 		Map<Identifier, MarkerTexture> markerTextures = new HashMap<>();
 		for (Marker m : markerCopy) markerTextures.put(m.icon(), MarkerTextures.get(m.icon()));
 		String fileName = dimension.getPath().replace('/', '_') + (area != null ? "_view" : "") + "_"
