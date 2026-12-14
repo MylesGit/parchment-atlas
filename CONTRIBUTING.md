@@ -67,6 +67,12 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 `BiomeColorsTest` and `SheetMasksTest` paint with the mod's real tile art from `common/src/main/resources`, so changes to
 the art are tested too. Rendering, screens and chunk scanning need the game; check those in `runClient`.
 
+## Words and decisions
+
+[GLOSSARY.md](GLOSSARY.md) lists what things in the atlas are called. Use its words in UI text, the docs and the
+code, and add a term there when you name something new. [docs/adr/](docs/adr/) records decisions that aren't obvious
+from the code, such as staying client-side only; read the one that covers what you're changing before going against it.
+
 ## How the code is organized
 
 | Package | What's in it |
