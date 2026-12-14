@@ -361,7 +361,7 @@ final class MarkerListPanel {
 		List<FormattedCharSequence> lines = new ArrayList<>();
 		lines.add(AtlasScreen.biomeName(r.biome()).getVisualOrderText());
 		lines.add(Component.translatable(r.areas().size() == 1 ? "gui.parchment_atlas.list.biome_chunks_one_area" : "gui.parchment_atlas.list.biome_chunks",
-			AtlasScreen.formatBlocks(r.chunkCount()), r.areas().size()).withColor(Theme.tooltipSoft()).getVisualOrderText());
+			MapText.formatBlocks(r.chunkCount()), r.areas().size()).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		if (r.biome().equals(biomeCycle) && biomeCycleTargets.size() > 1) {
 			lines.add(Component.translatable("gui.parchment_atlas.list.biome_area", biomeCycleIndex + 1, biomeCycleTargets.size()).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		}
@@ -490,7 +490,7 @@ final class MarkerListPanel {
 
 	/** "1,234 blocks", as the list writes distances (the same unit as tooltips and the scale bar). */
 	private static String blocksText(long blocks) {
-		return Component.translatable("gui.parchment_atlas.blocks", AtlasScreen.formatBlocks(blocks)).getString();
+		return Component.translatable("gui.parchment_atlas.blocks", MapText.formatBlocks(blocks)).getString();
 	}
 
 	/**

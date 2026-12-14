@@ -27,6 +27,22 @@ public final class MapText {
 		}
 	}
 
+	/** A block count with thousands separators, the same in every language: "12,400". */
+	public static String formatBlocks(long blocks) {
+		return String.format(java.util.Locale.ROOT, "%,d", blocks);
+	}
+
+	/** A length in blocks of the form 1, 2 or 5 x 10^n that is at least 40 book pixels long at this zoom (the scale bar). */
+	static int scaleBarBlocks(double pixelsPerBlock) {
+		int[] nice = {1, 2, 5};
+		for (long magnitude = 1; ; magnitude *= 10) {
+			for (int n : nice) {
+				long blocks = n * magnitude;
+				if (blocks * pixelsPerBlock >= 40) return (int) blocks;
+			}
+		}
+	}
+
 	/**
 	 * Where a marker past the minimap's edge sits on its rim: the point {@code reach} pixels from the middle (round
 	 * minimap) or on the square {@code reach} pixels out (square one), in the marker's direction. dx and dy are its
