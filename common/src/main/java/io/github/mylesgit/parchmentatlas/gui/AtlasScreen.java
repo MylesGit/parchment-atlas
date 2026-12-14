@@ -156,20 +156,15 @@ public class AtlasScreen extends Screen {
 	private boolean rulerFollowing;
 
 	// Export feedback
-	private static @Nullable Component exportMessage;
-	private static long exportMessageUntil;
-	private static @Nullable Path exportFolder;
+	/** How the last export went; kept across reopening the atlas so the notice outlasts a quick look away. */
+	private static @Nullable Notice exportNotice;
 	private int statusY;
-	/**
-	 * The notice strip at the bottom of the page, in book space ({x, y, w, h}; 0 width when hidden), and what it
-	 * shows, so a click can tell an export notice (opens the folder) from an undoable one.
-	 */
+	/** The notice strip at the bottom of the page, in book space ({x, y, w, h}; 0 width when hidden), and what it shows. */
 	private int[] noticeBox = new int[4];
-	private @Nullable Component noticeShown;
+	private @Nullable Notice noticeShown;
 	/** A short notice after an add, edit, delete, undo or redo; some can be clicked to undo them. */
 	private static final long UNDO_NOTICE_MILLIS = 8000, DEATH_NOTICE_MILLIS = 15_000;
-	/** What clicking the notice does (undo, or go to a death), or null when it can't be clicked. */
-	private @Nullable Runnable noticeClick;
+	private @Nullable Notice notice;
 	/** A marker pressed in normal mode: a click opens its editor on release, a drag moves it. */
 	private @Nullable Marker pressedMarker;
 	private double pressX, pressY;
@@ -192,8 +187,6 @@ public class AtlasScreen extends Screen {
 	private static boolean setupRequested;
 	/** The "? Shortcuts" link below the book, in screen space (0 width when not shown). */
 	private int helpLinkX0, helpLinkX1, helpLinkY;
-	private long undoNoticeUntil;
-	private @Nullable Component undoMessage;
 	/** "Use that atlas?": an earlier atlas offered for this world, until the player answers. */
 	private @Nullable MatchPrompt match;
 	/** The last thing done was a key press (not a mouse move): show the focused button's tooltip. */
@@ -317,10 +310,7 @@ public class AtlasScreen extends Screen {
 	}
 
 	private void notice(Component message, @Nullable Runnable onClick, long millis) {
-		undoMessage = message;
-		noticeClick = onClick;
-		// Options > Accessibility > Notification Time stretches or shortens every notice.
-		undoNoticeUntil = System.currentTimeMillis() + Math.round(millis * VanillaOptions.notificationTime());
+		notice = Notice.timed(message, onClick, millis);
 	}
 
 	// ---- "Use that atlas?" ---------------------------------------------------------------------------------------
@@ -1196,15 +1186,21 @@ public class AtlasScreen extends Screen {
 		}
 	}
 
-	/** What the notice strip says now: what's happening, what a mode wants from you, or a first hint. */
-	private @Nullable Component noticeMessage(AtlasStorage storage) {
+	/** What the notice strip shows now: what's happening, what you just did, or a hint for a mode or a new player. */
+	private @Nullable Notice currentNotice(AtlasStorage storage) {
 		long now = System.currentTimeMillis();
-		int[] typed = typedCoordinates();
-		if (MapExporter.isRunning()) return Component.translatable("gui.parchment_atlas.export.running");
-		if (exportMessage != null && now < exportMessageUntil) return exportMessage;
+		if (MapExporter.isRunning()) return Notice.hint(Component.translatable("gui.parchment_atlas.export.running"));
+		if (exportNotice != null && exportNotice.live(now)) return exportNotice;
 		// What you're typing now wins over notices about earlier actions.
-		if (typed != null && searchBox != null && searchBox.isFocused()) return typedHint(typed);
-		if (undoMessage != null && now < undoNoticeUntil) return undoMessage;
+		int[] typed = typedCoordinates();
+		if (typed != null && searchBox != null && searchBox.isFocused()) return Notice.hint(typedHint(typed));
+		if (notice != null && notice.live(now)) return notice;
+		Component hint = hintMessage(storage);
+		return hint == null ? null : Notice.hint(hint);
+	}
+
+	/** What a mode wants from you, or the first hint for a new player. */
+	private @Nullable Component hintMessage(AtlasStorage storage) {
 		if (movingMarker && pressedMarker != null) return Component.translatable("gui.parchment_atlas.moving_hint", moveX, moveZ);
 		if (mode == Mode.RULER) {
 			if (rulerFollowing) return Component.translatable("gui.parchment_atlas.ruler_follow_hint");
@@ -1232,10 +1228,11 @@ public class AtlasScreen extends Screen {
 	 * buttons, or just above them when it doesn't fit between. Long messages wrap. Drawn in book space.
 	 */
 	private void drawNotice(GuiGraphicsExtractor g, AtlasStorage storage, double bx, double by) {
-		Component message = noticeMessage(storage);
-		noticeShown = message;
+		Notice shown = currentNotice(storage);
+		noticeShown = shown;
 		noticeBox = new int[4];
-		if (message == null || matchShown()) return; // the "Use that atlas?" panel stands where the strip goes
+		if (shown == null || matchShown()) return; // the "Use that atlas?" panel stands where the strip goes
+		Component message = shown.message();
 		int left = visibleMapLeft() + 6, right = MAP_X + mapW - 6;
 		List<FormattedCharSequence> lines = font.split(message, Math.max(40, right - left - 16));
 		int textW = 0;
@@ -1245,8 +1242,7 @@ public class AtlasScreen extends Screen {
 		int y = MAP_Y + mapH - 8 - h;
 		int gapLeft = AtlasConfig.get().showScaleBar ? scaleBarRight() + 4 : left;
 		if (x < gapLeft || x + w > zoomLabelLeft() - 4) y = zoomButtonY() - 6 - h;
-		boolean clickable = message == exportMessage && exportFolder != null || message == undoMessage && noticeClick != null;
-		boolean hovered = clickable && bx >= x && bx < x + w && by >= y && by < y + h;
+		boolean hovered = shown.clickable() && bx >= x && bx < x + w && by >= y && by < y + h;
 		g.fill(x - 1, y - 1, x + w + 1, y + h + 1, Theme.panelBorder());
 		g.fill(x, y, x + w, y + h, Theme.panel());
 		if (hovered) g.fill(x, y, x + w, y + h, Theme.hover());
@@ -2144,18 +2140,13 @@ public class AtlasScreen extends Screen {
 			zoomStep(zoomButton);
 			return true;
 		}
-		// The notice strip: an export notice opens the folder, an add/edit/delete notice undoes it.
-		if (left && inNotice(bx, by) && noticeShown != null) {
-			if (noticeShown == exportMessage && exportFolder != null) {
-				OpenInSystem.open(exportFolder.toUri());
-				return true;
-			}
-			Runnable click = noticeClick;
-			if (noticeShown == undoMessage && click != null) {
-				undoNoticeUntil = 0;
-				click.run();
-				return true;
-			}
+		// The notice strip: an export notice opens the folder, an add/edit/delete notice undoes it (once).
+		Notice clicked = noticeShown;
+		Runnable onClick = clicked == null ? null : clicked.onClick();
+		if (left && onClick != null && inNotice(bx, by)) {
+			if (clicked == notice) notice = null;
+			onClick.run();
+			return true;
 		}
 
 		Bookmark bookmark = bookmarkAt(bx, by);
@@ -2337,20 +2328,13 @@ public class AtlasScreen extends Screen {
 		boolean started = MapExporter.start(atlas, storage.getMarkers(dimension), dimension, folder,
 			player != null ? player.getX() : 0, player != null ? player.getZ() : 0, player != null ? player.getYRot() : 0, player != null,
 			visibleOnly ? visibleChunks() : null, result -> {
-				if (result.file() != null) {
-					exportFolder = result.file().getParent();
-					exportMessage = Component.translatable("gui.parchment_atlas.export.done", result.file().getFileName().toString(), result.width(), result.height());
-				} else {
-					exportFolder = null;
-					exportMessage = Component.translatable("gui.parchment_atlas.export.failed", String.valueOf(result.error()));
-				}
-				exportMessageUntil = System.currentTimeMillis() + Math.round((EXPORT_MESSAGE_MILLIS) * VanillaOptions.notificationTime());
+				Path file = result.file();
+				exportNotice = file != null
+					? Notice.timed(Component.translatable("gui.parchment_atlas.export.done", file.getFileName().toString(), result.width(), result.height()),
+						() -> OpenInSystem.open(file.getParent().toUri()), EXPORT_MESSAGE_MILLIS)
+					: Notice.timed(Component.translatable("gui.parchment_atlas.export.failed", String.valueOf(result.error())), null, EXPORT_MESSAGE_MILLIS);
 			});
-		if (!started) {
-			exportFolder = null;
-			exportMessage = Component.translatable("gui.parchment_atlas.export.nothing");
-			exportMessageUntil = System.currentTimeMillis() + Math.round((EXPORT_MESSAGE_MILLIS) * VanillaOptions.notificationTime());
-		}
+		if (!started) exportNotice = Notice.timed(Component.translatable("gui.parchment_atlas.export.nothing"), null, EXPORT_MESSAGE_MILLIS);
 	}
 
 	private @Nullable Marker markerAt(List<Marker> markers, double bx, double by) {
