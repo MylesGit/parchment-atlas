@@ -19,6 +19,10 @@ public final class Trails {
 	/** Version of trails.json. */
 	static final int FORMAT = 1;
 	public static final int MAX_TRIPS = 3;
+	/** The trail line colors to pick from (see the Trail Color setting), besides the theme's ink. */
+	public static final int[] COLORS = {
+		0xB02E26, 0xF9801D, 0xFED83D, 0x5E7C16, 0x3AB3DA, 0x3C44AA, 0x8932B8, 0xF9FFFE, 0x474F52, 0x835432
+	};
 	/** A new point once you're this many blocks from the last one: fine enough for paths, small enough to keep. */
 	static final int STEP = 6;
 	/** Moving further than this between two checks breaks the line instead of drawing across the gap. */

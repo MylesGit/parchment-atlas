@@ -1,6 +1,7 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
+import io.github.mylesgit.parchmentatlas.AtlasSession;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
@@ -211,7 +212,9 @@ public final class Minimap {
 	 * out ({@link MinimapCanvas}) and draws that as a single quad.
 	 */
 	private static void drawTiles(GuiGraphicsExtractor g, View v, DimensionAtlas atlas) {
-		MapTileCache cache = ParchmentAtlas.mapCache(atlas);
+		AtlasSession session = ParchmentAtlas.session();
+		if (session == null) return;
+		MapTileCache cache = session.mapCache(atlas);
 		cache.beginFrame();
 		int step = Math.max(1, (int) v.blocksPerPixel());
 		float pixelsPerTexel = (float) (step / v.blocksPerPixel());

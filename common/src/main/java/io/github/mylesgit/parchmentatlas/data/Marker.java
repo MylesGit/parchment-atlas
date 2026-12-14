@@ -4,6 +4,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
+import java.util.OptionalInt;
 import java.util.UUID;
 
 /**
@@ -16,12 +17,10 @@ import java.util.UUID;
  * @param task  whether this marker is a to-do ("come back with silk touch"), and if so whether it's done
  * @param id    permanent identity, so edits and deletes always hit this marker even if another looks identical
  * @param note  an optional line of text ("3 diamonds left"), shown in the marker's tooltip and the list; may be blank
- * @param y     the height it marks ({@link #NO_Y} if unknown), so the atlas can say it's above or below you: where you
+ * @param y     the height it marks (empty if unknown), so the atlas can say it's above or below you: where you
  *              stood for "mark where I'm standing" and death markers, the ground there for markers placed on the map
  */
-public record Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death, Task task, UUID id, String note, int y) {
-	/** The height of a marker made before heights were kept, or placed where the ground wasn't known. */
-	public static final int NO_Y = Integer.MIN_VALUE;
+public record Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death, Task task, UUID id, String note, OptionalInt y) {
 
 	/** To-do state. Saved by name in markers.json ({@code "task": "open"}); absent means {@link #NONE}. */
 	public enum Task {
@@ -42,30 +41,19 @@ public record Marker(int x, int z, Identifier icon, String label, boolean colore
 		}
 	}
 
-	/** The trail line colors (see the Trail Color setting). */
-	public static final int[] COLORS = {
-		0xB02E26, 0xF9801D, 0xFED83D, 0x5E7C16, 0x3AB3DA, 0x3C44AA, 0x8932B8, 0xF9FFFE, 0x474F52, 0x835432
-	};
-
-	public Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death, Task task, UUID id, String note) {
-		this(x, z, icon, label, colored, death, task, id, note, NO_Y);
-	}
-
-	public Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death, Task task, UUID id) {
-		this(x, z, icon, label, colored, death, task, id, "");
-	}
-
-	public Marker(int x, int z, Identifier icon, String label, boolean colored, boolean death) {
-		this(x, z, icon, label, colored, death, Task.NONE, UUID.randomUUID());
-	}
-
+	/** A new marker placed by the player: a fresh id, not a to-do, no note, no height yet. */
 	public Marker(int x, int z, Identifier icon, String label, boolean colored) {
-		this(x, z, icon, label, colored, false);
+		this(x, z, icon, label, colored, false, Task.NONE, UUID.randomUUID(), "", OptionalInt.empty());
+	}
+
+	/** A new death marker where the player died, at the height they died at. */
+	public static Marker death(int x, int y, int z, Identifier icon) {
+		return new Marker(x, z, icon, "", false, true, Task.NONE, UUID.randomUUID(), "", OptionalInt.of(y));
 	}
 
 	/** Same marker (same id), new contents; the note stays, and the height too unless it moved. */
 	public Marker edited(int newX, int newZ, Identifier newIcon, String newLabel, boolean newColored, Task newTask) {
-		return new Marker(newX, newZ, newIcon, newLabel, newColored, death, newTask, id, note, newX == x && newZ == z ? y : NO_Y);
+		return new Marker(newX, newZ, newIcon, newLabel, newColored, death, newTask, id, note, newX == x && newZ == z ? y : OptionalInt.empty());
 	}
 
 	public Marker withTask(Task newTask) {
@@ -76,12 +64,12 @@ public record Marker(int x, int z, Identifier icon, String label, boolean colore
 		return new Marker(x, z, icon, label, colored, death, task, id, newNote, y);
 	}
 
-	public Marker withY(int newY) {
+	public Marker withY(OptionalInt newY) {
 		return new Marker(x, z, icon, label, colored, death, task, id, note, newY);
 	}
 
-	public boolean hasY() {
-		return y != NO_Y;
+	public Marker withY(int newY) {
+		return withY(OptionalInt.of(newY));
 	}
 
 	public boolean hasNote() {

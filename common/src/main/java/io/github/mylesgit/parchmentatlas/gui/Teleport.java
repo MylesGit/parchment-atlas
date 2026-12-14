@@ -1,5 +1,6 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
+import io.github.mylesgit.parchmentatlas.Dimensions;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.Marker;
 import net.minecraft.client.Minecraft;
@@ -8,6 +9,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.resources.Identifier;
 
 import java.util.Locale;
+import java.util.OptionalInt;
 
 /**
  * Teleporting to a marker. It runs a command for you, so it works only where you could type that command yourself:
@@ -24,8 +26,6 @@ import java.util.Locale;
  * stand on, which /spreadplayers refuses rather than dropping you into it.
  */
 final class Teleport {
-	private static final String NETHER = "minecraft:the_nether";
-	private static final String END = "minecraft:the_end";
 	private static final String SPREAD = "spreadplayers";
 
 	private Teleport() {
@@ -46,33 +46,40 @@ final class Teleport {
 		if (connection == null || !ownDimension(dimension)) return false;
 		var root = connection.getCommands().getRoot();
 		if (root.getChild("tp") == null) return false;
-		return spreads(dimension.toString()) ? root.getChild(SPREAD) != null : root.getChild("execute") != null;
+		return spreads(dimension) ? root.getChild(SPREAD) != null : root.getChild("execute") != null;
 	}
 
 	static void to(Marker marker, Identifier dimension) {
 		ClientPacketListener connection = Minecraft.getInstance().getConnection();
 		if (connection == null) return;
-		// A height outside the world (a death in the void) would only drop you into it: use the top block instead.
 		ClientLevel level = Minecraft.getInstance().level;
-		int y = marker.y();
-		if (marker.hasY() && level != null && (y < level.getMinY() || y > level.getMaxY())) y = Marker.NO_Y;
-		connection.sendCommand(command(marker.x(), y, marker.z(), dimension.toString()));
+		OptionalInt y = level == null ? marker.y() : usableHeight(marker.y(), level.getMinY(), level.getMaxY());
+		connection.sendCommand(command(marker.x(), y, marker.z(), dimension));
 	}
 
 	/**
-	 * The command that takes you to x, z in {@code dimension} (an id like {@code minecraft:overworld}): to height
-	 * {@code y}, or when that's {@link Marker#NO_Y}, onto the top block there that has air above it (the
-	 * world_surface heightmap, which counts water).
+	 * The marker's height if it's somewhere you can stand, else none. A height at or below the world's floor (a death
+	 * in the void, or a marker placed on the map over the End's empty void before such markers stopped getting one)
+	 * or above its top would only drop you, so those use the top block instead.
 	 */
-	static String command(int x, int y, int z, String dimension) {
+	static OptionalInt usableHeight(OptionalInt y, int minY, int maxY) {
+		return y.isPresent() && y.getAsInt() > minY && y.getAsInt() <= maxY ? y : OptionalInt.empty();
+	}
+
+	/**
+	 * The command that takes you to x, z in {@code dimension}: to height {@code y}, or without one, onto the top
+	 * block there that has air above it (the world_surface heightmap, which counts water).
+	 */
+	static String command(int x, OptionalInt y, int z, Identifier dimension) {
 		double cx = x + 0.5, cz = z + 0.5;
-		if (y != Marker.NO_Y) return String.format(Locale.ROOT, "tp @s %.1f %d %.1f", cx, y, cz);
-		if (dimension.equals(NETHER)) return String.format(Locale.ROOT, "%s %.1f %.1f 0 1 under 120 false @s", SPREAD, cx, cz);
-		if (dimension.equals(END)) return String.format(Locale.ROOT, "%s %.1f %.1f 0 1 false @s", SPREAD, cx, cz);
+		if (y.isPresent()) return String.format(Locale.ROOT, "tp @s %.1f %d %.1f", cx, y.getAsInt(), cz);
+		if (dimension.equals(Dimensions.NETHER)) return String.format(Locale.ROOT, "%s %.1f %.1f 0 1 under 120 false @s", SPREAD, cx, cz);
+		if (dimension.equals(Dimensions.END)) return String.format(Locale.ROOT, "%s %.1f %.1f 0 1 false @s", SPREAD, cx, cz);
 		return String.format(Locale.ROOT, "execute positioned %.1f 0 %.1f positioned over world_surface run tp @s ~ ~ ~", cx, cz);
 	}
 
-	private static boolean spreads(String dimension) {
-		return dimension.equals(NETHER) || dimension.equals(END);
+	/** The Nether and the End use /spreadplayers when there's no height (see the class comment). */
+	private static boolean spreads(Identifier dimension) {
+		return dimension.equals(Dimensions.NETHER) || dimension.equals(Dimensions.END);
 	}
 }

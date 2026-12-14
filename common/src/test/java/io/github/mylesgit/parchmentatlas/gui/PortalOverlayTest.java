@@ -3,27 +3,27 @@ package io.github.mylesgit.parchmentatlas.gui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import io.github.mylesgit.parchmentatlas.Dimensions;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 class PortalOverlayTest {
-	private static final Identifier END = Identifier.withDefaultNamespace("the_end");
 
 	@Test
 	void onlyTheOverworldAndTheNetherArePartners() {
-		assertEquals(PortalOverlay.NETHER, PortalOverlay.partner(PortalOverlay.OVERWORLD));
-		assertEquals(PortalOverlay.OVERWORLD, PortalOverlay.partner(PortalOverlay.NETHER));
-		assertNull(PortalOverlay.partner(END), "no overlay in the End");
+		assertEquals(Dimensions.NETHER, PortalOverlay.partner(Dimensions.OVERWORLD));
+		assertEquals(Dimensions.OVERWORLD, PortalOverlay.partner(Dimensions.NETHER));
+		assertNull(PortalOverlay.partner(Dimensions.END), "no overlay in the End");
 		assertNull(PortalOverlay.partner(Identifier.fromNamespaceAndPath("somemod", "sky")), "no overlay in modded dimensions");
 	}
 
 	@Test
 	void positionsFollowTheEightToOneRule() {
 		// An Overworld portal at (800, -1600) links to Nether (100, -200), and back.
-		assertEquals(100.0, 800 * PortalOverlay.factor(PortalOverlay.NETHER), 1e-9);
-		assertEquals(-200.0, -1600 * PortalOverlay.factor(PortalOverlay.NETHER), 1e-9);
-		assertEquals(800.0, 100 * PortalOverlay.factor(PortalOverlay.OVERWORLD), 1e-9);
-		assertEquals(1.0, PortalOverlay.factor(PortalOverlay.NETHER) * PortalOverlay.factor(PortalOverlay.OVERWORLD), 1e-9);
+		assertEquals(100.0, 800 * PortalOverlay.factor(Dimensions.NETHER), 1e-9);
+		assertEquals(-200.0, -1600 * PortalOverlay.factor(Dimensions.NETHER), 1e-9);
+		assertEquals(800.0, 100 * PortalOverlay.factor(Dimensions.OVERWORLD), 1e-9);
+		assertEquals(1.0, PortalOverlay.factor(Dimensions.NETHER) * PortalOverlay.factor(Dimensions.OVERWORLD), 1e-9);
 	}
 
 	@Test
