@@ -207,8 +207,8 @@ final class MapArt {
 		int dot = trailWidth(view);
 		TrailStrokes.View strokeView = new TrailStrokes.View(view::worldToBookX, view::worldToBookY,
 			view.left() - 4, view.top() - 4, view.right() + 4, view.bottom() + 4, dot);
-		List<TrailStrokes.Stroke> strokes = TrailStrokes.of(storage.trails().trips(), setting == 1, dimension,
-			Trails.reach(AtlasConfig.get().trailLength), strokeView);
+		double reach = Trails.reach(AtlasConfig.get().trailLength);
+		List<TrailStrokes.Stroke> strokes = TrailStrokes.of(storage.trails().shown(dimension, setting == 1, reach), reach, strokeView);
 		// Halos first, all of them, so no halo covers another line's ink where trails cross.
 		int halo = Theme.halo() & 0xFFFFFF, ink = Theme.trail() & 0xFFFFFF;
 		for (TrailStrokes.Stroke stroke : strokes) drawStroke(g, stroke, dot, true, halo | (stroke.alpha() * 0xB0 / 255) << 24);

@@ -10,6 +10,7 @@ import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.Trails;
 import io.github.mylesgit.parchmentatlas.gui.IconOutline;
 import io.github.mylesgit.parchmentatlas.gui.MapLettering;
+import io.github.mylesgit.parchmentatlas.gui.MarkerLook;
 import io.github.mylesgit.parchmentatlas.gui.MapText;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
@@ -117,6 +118,7 @@ public final class MapExporter {
 		boolean dark = style.dark();
 		boolean sky = BiomeColors.skyBackdrop(dimension, style.colors(), dark);
 		int border = Theme.ink();
+		int badgePaper = BookRenderer.plainPaper();
 
 		BackgroundWork.PAINTER.execute(() -> {
 			Result result;
@@ -152,7 +154,7 @@ public final class MapExporter {
 					if (img == null) continue;
 					double x = ((m.x() + 0.5) - originChunkX * 16.0) * pixelsPerBlock - cropX;
 					double y = ((m.z() + 0.5) - originChunkZ * 16.0) * pixelsPerBlock - cropZ;
-					drawMarker(g, dark ? convert(img, false) : img, t, x, y, halo);
+					drawMarker(g, dark ? convert(img, false) : img, t, x, y, halo, MarkerLook.of(m, false), border, badgePaper);
 				}
 				if (playerHere && playerIcon != null) {
 					double x = (playerX - originChunkX * 16.0) * pixelsPerBlock - cropX;
@@ -205,8 +207,9 @@ public final class MapExporter {
 		g.drawRect(2, 2, width - 5, height - 5);
 	}
 
-	/** A marker icon on its paper halo, as on the atlas. */
-	private static void drawMarker(Graphics2D g, BufferedImage img, MarkerTexture t, double x, double y, int halo) {
+	/** A marker icon on its paper halo, dimmed and with a to-do checkbox as on the atlas (see {@link MarkerLook}). */
+	private static void drawMarker(Graphics2D g, BufferedImage img, MarkerTexture t, double x, double y, int halo,
+			MarkerLook look, int ink, int paper) {
 		AffineTransform saved = g.getTransform();
 		g.translate(x, y);
 		g.scale(MARKER_SCALE, MARKER_SCALE);
@@ -214,9 +217,39 @@ public final class MapExporter {
 		int[] silhouette = IconOutline.grow(img.getRGB(0, 0, w, h, null, 0, w), w, w, h);
 		BufferedImage outline = new BufferedImage(w + 2 * grow, h + 2 * grow, BufferedImage.TYPE_INT_ARGB);
 		outline.setRGB(0, 0, w + 2 * grow, h + 2 * grow, silhouette, 0, w + 2 * grow);
-		g.drawImage(tint(outline, halo & 0xFFFFFF | 0xD0 << 24), t.offsetX() - grow, t.offsetY() - grow, null);
-		g.drawImage(img, t.offsetX(), t.offsetY(), t.offsetX() + t.width(), t.offsetY() + t.height(), 0, 0, t.width(), t.height(), null);
+		g.drawImage(tint(outline, halo & 0xFFFFFF | MarkerLook.HALO_ALPHA << 24), t.offsetX() - grow, t.offsetY() - grow, null);
+		BufferedImage icon = look.brightness() < 1 ? dimmed(img, look.brightness()) : img;
+		g.drawImage(icon, t.offsetX(), t.offsetY(), t.offsetX() + t.width(), t.offsetY() + t.height(), 0, 0, t.width(), t.height(), null);
+		if (look.badge() != null) drawTaskBadge(g, 5, -13, look.badge(), halo, ink, paper);
 		g.setTransform(saved);
+	}
+
+	/** The atlas's to-do checkbox, its top-left corner at x, y. */
+	private static void drawTaskBadge(Graphics2D g, int x, int y, Marker.Task task, int halo, int ink, int paper) {
+		int size = MarkerLook.BADGE_SIZE;
+		g.setColor(new java.awt.Color(halo, true));
+		g.fillRect(x - 1, y - 1, size, size);
+		g.setColor(new java.awt.Color(ink, true));
+		g.fillRect(x, y, size - 2, size - 2);
+		g.setColor(new java.awt.Color(paper, true));
+		g.fillRect(x + 1, y + 1, size - 4, size - 4);
+		if (task == Marker.Task.DONE) {
+			g.setColor(new java.awt.Color(MarkerLook.CHECK, true));
+			for (int[] p : MarkerLook.CHECK_PIXELS) g.fillRect(x + p[0], y + p[1], 1, 1);
+		}
+	}
+
+	/** A copy of an icon with its color scaled by {@code brightness}, as the atlas draws a checked-off to-do. */
+	private static BufferedImage dimmed(BufferedImage img, float brightness) {
+		BufferedImage out = new BufferedImage(img.getWidth(), img.getHeight(), BufferedImage.TYPE_INT_ARGB);
+		int[] pixels = img.getRGB(0, 0, img.getWidth(), img.getHeight(), null, 0, img.getWidth());
+		for (int i = 0; i < pixels.length; i++) {
+			int p = pixels[i];
+			int r = Math.round(((p >> 16) & 0xFF) * brightness), gr = Math.round(((p >> 8) & 0xFF) * brightness), b = Math.round((p & 0xFF) * brightness);
+			pixels[i] = p & 0xFF000000 | r << 16 | gr << 8 | b;
+		}
+		out.setRGB(0, 0, img.getWidth(), img.getHeight(), pixels, 0, img.getWidth());
+		return out;
 	}
 
 	/** A trail line copied for the export thread: x, z block pairs and how strongly to draw it (0-255). */
@@ -233,26 +266,17 @@ public final class MapExporter {
 		int setting = AtlasConfig.get().trails;
 		if (storage == null || setting == 0) return out;
 		double reach = Trails.reach(AtlasConfig.get().trailLength);
-		List<Trails.Trip> trips = storage.trails().trips();
-		int first = Math.max(0, setting == 1 ? trips.size() - 1 : 0);
-		double behind = 0;
-		for (int t = trips.size() - 1; t >= first && behind < reach; t--) {
-			int age = trips.size() - 1 - t;
-			int alpha = age == 0 ? 0xE6 : age == 1 ? 0xA0 : 0x70;
-			List<Trails.Line> lines = trips.get(t).lines();
-			for (int l = lines.size() - 1; l >= 0 && behind < reach; l--) {
-				Trails.Line line = lines.get(l);
-				int a = Math.round(alpha * Trails.fade(behind, reach));
-				if (line.dimension().equals(dimension) && line.size() >= 2 && a >= 8) {
-					int[] points = new int[line.size() * 2];
-					for (int i = 0; i < line.size(); i++) {
-						points[2 * i] = line.x(i);
-						points[2 * i + 1] = line.z(i);
-					}
-					out.add(new Route(points, a));
-				}
-				behind += line.length();
+		for (Trails.Shown shown : storage.trails().shown(dimension, setting == 1, reach)) {
+			// One strength per line, from its newest point (the atlas fades along each dash instead).
+			int a = shown.newestAlpha(reach);
+			Trails.Line line = shown.line();
+			if (line.size() < 2 || a < 8) continue;
+			int[] points = new int[line.size() * 2];
+			for (int i = 0; i < line.size(); i++) {
+				points[2 * i] = line.x(i);
+				points[2 * i + 1] = line.z(i);
 			}
+			out.add(new Route(points, a));
 		}
 		return out;
 	}

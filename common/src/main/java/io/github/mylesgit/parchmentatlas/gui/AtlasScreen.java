@@ -1257,17 +1257,16 @@ public class AtlasScreen extends Screen {
 		float scale = markerScale();
 		List<MarkerLayout.Placed> singles = markerLayout.singles();
 		// Paper halos first, all of them, so one icon's halo never covers its neighbour.
-		int halo = Theme.halo() & 0xFFFFFF | 0xD0 << 24;
+		int halo = Theme.halo() & 0xFFFFFF | MarkerLook.HALO_ALPHA << 24;
 		for (MarkerLayout.Placed p : singles) {
 			MarkerTextures.get(p.marker().icon()).drawHalo(g, (float) p.x(), (float) p.y(), scale, p.marker().colored(), halo);
 		}
 		for (MarkerLayout.Placed p : singles) {
 			Marker marker = p.marker();
 			double mx = p.x(), my = p.y();
-			float brightness = marker == hovered ? 0.85F : 1.0F;
-			if (marker.task() == Marker.Task.DONE) brightness *= 0.6F;
-			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), brightness);
-			if (marker.isTodo()) drawTaskBadge(g, mx + 5 * scale, my - 13 * scale, marker.task());
+			MarkerLook look = MarkerLook.of(marker, marker == hovered);
+			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), look.brightness());
+			if (look.badge() != null) drawTaskBadge(g, mx + 5 * scale, my - 13 * scale, look.badge());
 			if (marker == highlighted) drawRing(g, mx, my, 14 * scale + 3);
 		}
 		// A group is just its count, so no one member's icon looks like a marker left beside it.
@@ -1289,7 +1288,7 @@ public class AtlasScreen extends Screen {
 	private void drawMarkerLabel(GuiGraphicsExtractor g, Marker marker, double cx, double top) {
 		String name = marker.label();
 		int max = 90;
-		int ink = marker.task() == Marker.Task.DONE ? Theme.inkSoft() : Theme.ink();
+		int ink = MarkerLook.of(marker, false).faintName() ? Theme.inkSoft() : Theme.ink();
 		String lettered = MapLettering.fit(name, max);
 		int[] at = anchor(g, cx - MapLettering.width(lettered) / 2.0, top);
 		boolean done = MapLabels.drawAt(g, lettered, at[0], at[1], ink);
@@ -1500,9 +1499,7 @@ public class AtlasScreen extends Screen {
 		g.fill(x, y, x + 7, y + 7, Theme.ink());
 		g.fill(x + 1, y + 1, x + 6, y + 6, BookRenderer.plainPaper());
 		if (task == Marker.Task.DONE) {
-			int check = 0xFF2E7D32;
-			int[][] px = {{1, 3}, {2, 4}, {2, 3}, {3, 3}, {3, 2}, {4, 2}, {4, 1}, {5, 1}};
-			for (int[] p : px) g.fill(x + p[0], y + p[1], x + p[0] + 1, y + p[1] + 1, check);
+			for (int[] p : MarkerLook.CHECK_PIXELS) g.fill(x + p[0], y + p[1], x + p[0] + 1, y + p[1] + 1, MarkerLook.CHECK);
 		}
 		g.pose().popMatrix();
 	}

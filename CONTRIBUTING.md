@@ -64,6 +64,7 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
 | `RegionArtTest` | a whole region painted in each map style, in the order the atlas, minimap and export share |
 | `ThemeTest` | the binder shading laid over the colored map |
+| `MarkerLookTest`, `TrailsTest` | how a marker looks (to-do dimming and checkbox) and which trail lines a map shows and how strongly, shared by the atlas, minimap and export |
 | `SettingsTest` | each setting's range, stepping, per-tab reset and the repair of a hand-edited config file |
 | `MapCameraTest`, `MapViewTest` | panning and zooming the atlas (zoom about the cursor, zoom limits), and placing the world, its regions and chunks on the page |
 

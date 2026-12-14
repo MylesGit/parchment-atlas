@@ -1,7 +1,6 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.data.Trails;
-import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,25 +26,12 @@ final class TrailStrokes {
 	}
 
 	/**
-	 * The strokes for the trips (oldest first) shown in {@code dimension}: the latest one only, or all of them. They
-	 * reach {@code reach} blocks walked back from your latest step, counting walking in every dimension.
+	 * The strokes for the trail lines the map shows (see {@link Trails#shown}), out to {@code reach} blocks walked
+	 * back from your latest step.
 	 */
-	static List<Stroke> of(List<Trails.Trip> trips, boolean latestOnly, Identifier dimension, double reach, View view) {
+	static List<Stroke> of(List<Trails.Shown> shown, double reach, View view) {
 		List<Stroke> strokes = new ArrayList<>();
-		int first = latestOnly ? Math.max(0, trips.size() - 1) : 0;
-		// Newest line first, adding up how far behind your latest step each line ends.
-		double behind = 0;
-		for (int t = trips.size() - 1; t >= first && behind < reach; t--) {
-			int age = trips.size() - 1 - t;
-			int alpha = age == 0 ? 0xE6 : age == 1 ? 0xA0 : 0x70;
-			List<Trails.Line> lines = trips.get(t).lines();
-			for (int l = lines.size() - 1; l >= 0 && behind < reach; l--) {
-				Trails.Line line = lines.get(l);
-				double length = line.length();
-				if (line.dimension().equals(dimension)) addDashes(strokes, line, alpha, behind, length, reach, view);
-				behind += length;
-			}
-		}
+		for (Trails.Shown s : shown) addDashes(strokes, s.line(), s.alpha(), s.endBehind(), s.line().length(), reach, view);
 		return strokes;
 	}
 

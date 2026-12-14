@@ -300,7 +300,7 @@ public final class Minimap {
 				far.add(m);
 				continue;
 			}
-			MarkerTextures.get(m.icon()).draw(g, (float) sx, (float) sy, scale, m.colored(), 1.0F);
+			MarkerTextures.get(m.icon()).draw(g, (float) sx, (float) sy, scale, m.colored(), MarkerLook.of(m, false).brightness());
 		}
 		far.sort(Comparator.comparingDouble(m -> Math.hypot(m.x() + 0.5 - v.centerX(), m.z() + 0.5 - v.centerZ())));
 		int halo = Theme.halo();
@@ -312,7 +312,7 @@ public final class Minimap {
 			float ix = (float) (v.cx() + at[0]), iy = (float) (v.cy() + at[1]);
 			// The thin paper outline the atlas uses round its icons, so it reads over the map without a big disc.
 			MarkerTextures.get(m.icon()).drawHalo(g, ix, iy, scale * 0.85F, m.colored(), halo);
-			MarkerTextures.get(m.icon()).draw(g, ix, iy, scale * 0.85F, m.colored(), 1.0F);
+			MarkerTextures.get(m.icon()).draw(g, ix, iy, scale * 0.85F, m.colored(), MarkerLook.of(m, false).brightness());
 			// The pointer: a red arrowhead just outside the icon, on a paper outline so it shows over any terrain.
 			g.pose().pushMatrix();
 			g.pose().translate(ix, iy);
