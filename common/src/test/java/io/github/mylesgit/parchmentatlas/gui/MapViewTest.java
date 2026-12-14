@@ -47,4 +47,40 @@ class MapViewTest {
 		double at = view.worldToBookX(0);
 		assertEquals(at - Math.floor(at), view.gridX(), 1e-6);
 	}
+
+	@Test
+	void regionsCoverTheWholeMap() {
+		// 200 blocks wide at 1 px per block, centered on x 0: blocks -100 to 100, so regions -1 and 0 of 256.
+		MapView view = at(0, 0, 1);
+		MapView.Regions r = view.regions(256, 1, 0);
+		assertEquals(-1, r.minX());
+		assertEquals(0, r.maxX());
+		assertEquals(-1, r.minZ());
+		assertEquals(0, r.maxZ());
+		assertEquals(4, r.count());
+		assertTrue(r.contains(-1, 0));
+	}
+
+	@Test
+	void aMarginReachesFurtherOut() {
+		MapView.Regions r = at(0, 0, 1).regions(256, 1, 200);
+		assertEquals(-2, r.minX());
+		assertEquals(1, r.maxX());
+	}
+
+	@Test
+	void theOtherDimensionsRegionsAreInItsOwnBlocks() {
+		// On the Nether map (factor 1/8), blocks -100 to 100 are Overworld blocks -800 to 800: regions -4 to 3 of 256.
+		MapView.Regions r = at(0, 0, 1).regions(256, 1 / 8.0, 0);
+		assertEquals(-4, r.minX());
+		assertEquals(3, r.maxX());
+	}
+
+	@Test
+	void chunksAreSixteenBlockRegions() {
+		MapView view = at(40, -40, 1);
+		MapView.Regions chunks = view.regions(16, 1, 0);
+		assertEquals(Math.floorDiv((int) Math.floor(view.bookToWorldX(view.left())), 16), chunks.minX());
+		assertEquals(Math.floorDiv((int) Math.floor(view.bookToWorldZ(view.bottom())), 16), chunks.maxZ());
+	}
 }

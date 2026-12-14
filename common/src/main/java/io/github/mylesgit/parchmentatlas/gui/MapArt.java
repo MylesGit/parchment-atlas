@@ -47,10 +47,8 @@ final class MapArt {
 		tileCache.beginFrame();
 		int step = chunksPerTile;
 		int regionBlocks = RegionPainter.REGION_TILES * step * 16;
-		int minRegionX = Math.floorDiv(Mth.floor(view.bookToWorldX(view.left())), regionBlocks);
-		int minRegionZ = Math.floorDiv(Mth.floor(view.bookToWorldZ(view.top())), regionBlocks);
-		int maxRegionX = Math.floorDiv(Mth.floor(view.bookToWorldX(view.right())), regionBlocks);
-		int maxRegionZ = Math.floorDiv(Mth.floor(view.bookToWorldZ(view.bottom())), regionBlocks);
+		MapView.Regions visible = view.regions(regionBlocks, 1, 0);
+		int minRegionX = visible.minX(), minRegionZ = visible.minZ();
 
 		// Regions are laid out from one origin at whole-pixel spacing, so they meet without seams. The origin isn't
 		// rounded here: worldToBookX already keeps the view on whole screen pixels, and rounding again would let the
@@ -62,7 +60,7 @@ final class MapArt {
 		int size = RegionPainter.REGION_PX;
 		// Visit regions nearest the center first, so the middle of the map is painted first after zooming.
 		// The visiting order only depends on how many regions fit, so it is rebuilt only when that changes.
-		int columns = maxRegionX - minRegionX + 1, rows = maxRegionZ - minRegionZ + 1;
+		int columns = visible.columns(), rows = visible.rows();
 		if (regionOrder == null || regionOrderColumns != columns || regionOrderRows != rows) {
 			regionOrder = centerFirstOrder(columns, rows);
 			regionOrderColumns = columns;
@@ -100,25 +98,19 @@ final class MapArt {
 		cache.beginFrame();
 		double factor = PortalOverlay.factor(dimension);
 		double partnerPixelsPerBlock = view.pixelsPerBlock() * factor;
-		// The visible area, in the other dimension's block coordinates.
-		double x0 = view.bookToWorldX(view.left()) / factor, x1 = view.bookToWorldX(view.right()) / factor;
-		double z0 = view.bookToWorldZ(view.top()) / factor, z1 = view.bookToWorldZ(view.bottom()) / factor;
 		int step = PortalOverlay.step(partnerPixelsPerBlock);
-		int regionBlocks, minRX, minRZ, maxRX, maxRZ;
+		int regionBlocks;
+		MapView.Regions visible;
 		while (true) {
 			regionBlocks = RegionPainter.REGION_TILES * step * 16;
-			minRX = Math.floorDiv(Mth.floor(x0), regionBlocks);
-			maxRX = Math.floorDiv(Mth.floor(x1), regionBlocks);
-			minRZ = Math.floorDiv(Mth.floor(z0), regionBlocks);
-			maxRZ = Math.floorDiv(Mth.floor(z1), regionBlocks);
-			long count = (long) (maxRX - minRX + 1) * (maxRZ - minRZ + 1);
-			if (count <= PortalOverlay.MAX_REGIONS || step >= 16) break;
+			visible = view.regions(regionBlocks, factor, 0);
+			if (visible.count() <= PortalOverlay.MAX_REGIONS || step >= 16) break;
 			step *= 2;
 		}
 		int color = ARGB.color(PORTAL_OVERLAY_ALPHA, 0xFF, 0xFF, 0xFF);
 		int size = RegionPainter.REGION_PX;
-		for (int rz = minRZ; rz <= maxRZ; rz++) {
-			for (int rx = minRX; rx <= maxRX; rx++) {
+		for (int rz = visible.minZ(); rz <= visible.maxZ(); rz++) {
+			for (int rx = visible.minX(); rx <= visible.maxX(); rx++) {
 				Identifier texture = cache.get(step, rx, rz);
 				if (texture == null) continue;
 				// Edges from shared positions, so neighboring regions meet without seams. Not rounded, so the faint art
@@ -139,8 +131,9 @@ final class MapArt {
 
 	/** The other dimension's explored chunks as a flat area with an edge where exploration stops. */
 	private static void drawPartnerArea(GuiGraphicsExtractor g, MapView view, DimensionAtlas other, double factor) {
-		int minCX = Math.floorDiv(Mth.floor(view.bookToWorldX(view.left()) / factor), 16), maxCX = Math.floorDiv(Mth.floor(view.bookToWorldX(view.right()) / factor), 16);
-		int minCZ = Math.floorDiv(Mth.floor(view.bookToWorldZ(view.top()) / factor), 16), maxCZ = Math.floorDiv(Mth.floor(view.bookToWorldZ(view.bottom()) / factor), 16);
+		// The other dimension's chunks are its 16-block regions.
+		MapView.Regions chunks = view.regions(16, factor, 0);
+		int minCX = chunks.minX(), maxCX = chunks.maxX(), minCZ = chunks.minZ(), maxCZ = chunks.maxZ();
 		float gridX = view.gridX(), gridY = view.gridY();
 		g.pose().pushMatrix();
 		g.pose().translate(gridX, gridY);
@@ -176,8 +169,8 @@ final class MapArt {
 	/** Shades every explored chunk (or zoomed-out tile) of a biome, for the hovered row in the biome list. */
 	static void drawBiomeHighlight(GuiGraphicsExtractor g, MapView view, BiomeFinder finder, Identifier biome, int chunksPerTile) {
 		int step = chunksPerTile, shift = Integer.numberOfTrailingZeros(step);
-		int minCX = Mth.floor(view.bookToWorldX(view.left())) >> 4, maxCX = Mth.floor(view.bookToWorldX(view.right())) >> 4;
-		int minCZ = Mth.floor(view.bookToWorldZ(view.top())) >> 4, maxCZ = Mth.floor(view.bookToWorldZ(view.bottom())) >> 4;
+		MapView.Regions chunks = view.regions(16, 1, 0);
+		int minCX = chunks.minX(), maxCX = chunks.maxX(), minCZ = chunks.minZ(), maxCZ = chunks.maxZ();
 		int color = (Theme.accent() & 0xFFFFFF) | 0x70000000;
 		LongOpenHashSet drawn = new LongOpenHashSet();
 		int budget = 8000;

@@ -130,35 +130,28 @@ public final class Minimap {
 			return size / 2.0;
 		}
 
+		/**
+		 * The minimap as a {@link MapView}, the atlas page's own world-to-screen math: the map art is moved by under
+		 * half a screen pixel so world 0 lands on a whole screen pixel, so it doesn't shimmer as it scrolls by
+		 * fractions. Markers go through screenX and toScreen too, so they get the same nudge and stay on the spot
+		 * they mark instead of gliding over the art as you walk.
+		 */
+		MapView map() {
+			return MapView.of(x0, y0, size, size, centerX, centerZ, 1 / blocksPerPixel, 0, 0, 1, gs);
+		}
+
 		double screenX(double worldX) {
-			return cx() + (worldX - centerX) / blocksPerPixel + snapX();
+			return map().worldToBookX(worldX);
 		}
 
 		double screenY(double worldZ) {
-			return cy() + (worldZ - centerZ) / blocksPerPixel + snapY();
-		}
-
-		/*
-		 * The map art is moved by under half a screen pixel so world 0 lands on a whole screen pixel, so it doesn't
-		 * shimmer as it scrolls by fractions. Markers go through screenX and toScreen too, so they get the same nudge
-		 * and stay on the spot they mark instead of gliding over the art as you walk.
-		 */
-		private double snapX() {
-			return snap(cx() - centerX / blocksPerPixel);
-		}
-
-		private double snapY() {
-			return snap(cy() - centerZ / blocksPerPixel);
-		}
-
-		private double snap(double guiPos) {
-			double screen = guiPos * gs;
-			return (Math.rint(screen) - screen) / gs;
+			return map().worldToBookY(worldZ);
 		}
 
 		/** Where a world point is on screen, with the map's turn: {x, y}. ({@link #screenX} and Y leave the turn out.) */
 		double[] toScreen(double worldX, double worldZ) {
-			double dx = (worldX - centerX) / blocksPerPixel + snapX(), dz = (worldZ - centerZ) / blocksPerPixel + snapY();
+			MapView map = map();
+			double dx = map.worldToBookX(worldX) - cx(), dz = map.worldToBookY(worldZ) - cy();
 			if (turn == 0) return new double[]{cx() + dx, cy() + dz};
 			double cos = Math.cos(turn), sin = Math.sin(turn);
 			return new double[]{cx() + dx * cos - dz * sin, cy() + dx * sin + dz * cos};
@@ -220,9 +213,10 @@ public final class Minimap {
 		float pixelsPerTexel = (float) (step / v.blocksPerPixel());
 		int regionBlocks = RegionPainter.REGION_TILES * step * 16;
 		// A turned square map shows its corners from farther out, up to the half-diagonal.
-		double reach = v.radius() * v.blocksPerPixel() * (v.turn() != 0 && !v.round() ? Math.sqrt(2) : 1);
-		int minRX = Math.floorDiv(Mth.floor(v.centerX() - reach), regionBlocks), maxRX = Math.floorDiv(Mth.floor(v.centerX() + reach), regionBlocks);
-		int minRZ = Math.floorDiv(Mth.floor(v.centerZ() - reach), regionBlocks), maxRZ = Math.floorDiv(Mth.floor(v.centerZ() + reach), regionBlocks);
+		double corners = v.turn() != 0 && !v.round() ? v.radius() * v.blocksPerPixel() * (Math.sqrt(2) - 1) : 0;
+		MapView map = v.map();
+		MapView.Regions shown = map.regions(regionBlocks, 1, corners);
+		int minRX = shown.minX(), maxRX = shown.maxX(), minRZ = shown.minZ(), maxRZ = shown.maxZ();
 		// The first region starts on a whole screen pixel (View#screenX sees to that, for markers too), and the rest
 		// follow at whole-pixel steps from it, so neighbors meet without a hairline gap between them.
 		float originX = (float) v.screenX((double) minRX * regionBlocks);
@@ -230,10 +224,10 @@ public final class Minimap {
 		int regionPixels = Math.round(RegionPainter.REGION_PX * pixelsPerTexel);
 		// Regions just outside the view are asked for too, so they are painted before you walk them into view.
 		// Otherwise a region coming in where the circle touches its edge shows as bare paper for a frame or two.
-		double ahead = reach + PREFETCH_BLOCKS;
-		for (int rz = Math.floorDiv(Mth.floor(v.centerZ() - ahead), regionBlocks); rz <= Math.floorDiv(Mth.floor(v.centerZ() + ahead), regionBlocks); rz++) {
-			for (int rx = Math.floorDiv(Mth.floor(v.centerX() - ahead), regionBlocks); rx <= Math.floorDiv(Mth.floor(v.centerX() + ahead), regionBlocks); rx++) {
-				if (rx < minRX || rx > maxRX || rz < minRZ || rz > maxRZ) {
+		MapView.Regions ahead = map.regions(regionBlocks, 1, corners + PREFETCH_BLOCKS);
+		for (int rz = ahead.minZ(); rz <= ahead.maxZ(); rz++) {
+			for (int rx = ahead.minX(); rx <= ahead.maxX(); rx++) {
+				if (!shown.contains(rx, rz)) {
 					// The round map reads the pixels, so it asks for those, and they're kept ready too.
 					if (v.round()) cache.pixels(step, rx, rz);
 					else cache.get(step, rx, rz);
@@ -241,8 +235,8 @@ public final class Minimap {
 			}
 		}
 		if (v.round()) {
-			int gs = v.gs(), columns = maxRX - minRX + 1;
-			int[][] regions = new int[columns * (maxRZ - minRZ + 1)][];
+			int gs = v.gs(), columns = shown.columns();
+			int[][] regions = new int[(int) shown.count()][];
 			for (int rz = minRZ; rz <= maxRZ; rz++) {
 				for (int rx = minRX; rx <= maxRX; rx++) regions[(rz - minRZ) * columns + rx - minRX] = cache.pixels(step, rx, rz);
 			}

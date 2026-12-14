@@ -64,6 +64,7 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
 | `RegionArtTest` | a whole region painted in each map style, in the order the atlas, minimap and export share |
 | `ThemeTest` | the binder shading laid over the colored map |
+| `MapCameraTest`, `MapViewTest` | panning and zooming the atlas (zoom about the cursor, zoom limits), and placing the world, its regions and chunks on the page |
 
 `BiomeColorsTest` and `SheetMasksTest` paint with the mod's real tile art from `common/src/main/resources`, so changes to
 the art are tested too. Rendering, screens and chunk scanning need the game; check those in `runClient`.
