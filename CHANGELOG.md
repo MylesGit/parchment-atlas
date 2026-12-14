@@ -9,6 +9,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - *Teleport here* takes you to the marker's height when it kept one (where you stood when you marked it, where you died, or the ground or water it was placed on), with `/tp`. For a marker without a height it puts you on the top block that has air above it, so markers out at sea, on lakes and on rivers put you on the water's surface. Before, it always used `/spreadplayers`, which won't put anyone on water, so those markers failed. Without a height, the Nether and the End still use `/spreadplayers`.
 - Markers placed on the map over the End's void no longer say they're far below you: there's no ground there to measure from.
 - *Export Markers* on the settings' Markers tab is now *Share Markers*, next to *Share Map*: both make a file for a friend's atlas, and "export" now only means saving the map as a PNG.
+- Death markers stay in the atlas they were made in: *Merge into This World* no longer copies another atlas's death markers, and a death marker's right-click menu no longer offers *Copy to share*. Share Markers and Share Map already left them out.
 - On Fabric, the mod list (Mod Menu) now links to the issue tracker and source code, as NeoForge's already did.
 
 ## 1.4.1

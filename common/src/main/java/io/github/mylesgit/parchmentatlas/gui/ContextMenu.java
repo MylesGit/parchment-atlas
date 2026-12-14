@@ -45,7 +45,9 @@ final class ContextMenu {
 	}
 
 	static ContextMenu forMarker(Marker marker, Identifier dimension, double x, double y) {
-		return new ContextMenu(new Target(marker, dimension, marker.x(), marker.z()), MARKER_ACTIONS, x, y);
+		// A death marker stays in this atlas, so there's nothing to share.
+		List<Action> actions = marker.death() ? MARKER_ACTIONS.stream().filter(a -> a != Action.SHARE).toList() : MARKER_ACTIONS;
+		return new ContextMenu(new Target(marker, dimension, marker.x(), marker.z()), actions, x, y);
 	}
 
 	static ContextMenu forSpot(Identifier dimension, int wx, int wz, double x, double y) {

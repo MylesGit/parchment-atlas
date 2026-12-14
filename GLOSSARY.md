@@ -18,8 +18,8 @@ The part of an **Atlas** that covers one dimension: which chunks are **Explored*
 _Avoid_: dimension atlas
 
 **Explored**:
-Said of a chunk the player's game has loaded, whether or not they walked there; an explored chunk is drawn on
-its **Dimension Map**.
+Said of a chunk that is on a **Dimension Map**: one the player's game loaded, whether or not they walked there,
+or one that came in with a **Share** or a **Merge**.
 _Avoid_: visited, discovered, seen
 
 ## Markers

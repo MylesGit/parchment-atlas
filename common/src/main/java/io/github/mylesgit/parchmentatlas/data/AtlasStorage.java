@@ -136,7 +136,8 @@ public final class AtlasStorage {
 
 	/**
 	 * Adds another atlas's explored chunks and markers that this one doesn't have (its trails stay where they are),
-	 * like dropping a shared map onto the atlas. Returns what was added, so it can be taken back out.
+	 * like dropping a shared map onto the atlas. Death markers stay behind: they belong to the atlas they were made
+	 * in. Returns what was added, so it can be taken back out.
 	 */
 	public MapShare.Added mergeFrom(AtlasStorage other) {
 		Map<Identifier, DimensionAtlas> maps = new HashMap<>();
@@ -144,7 +145,9 @@ public final class AtlasStorage {
 			DimensionAtlas atlas = other.getDimension(dimension);
 			if (atlas.size() > 0) maps.put(dimension, atlas);
 		}
-		return MapShare.merge(this, new MapShare.Shared(maps, other.markersSnapshot()));
+		Map<Identifier, List<Marker>> markers = new HashMap<>();
+		other.markersSnapshot().forEach((dimension, list) -> markers.put(dimension, list.stream().filter(m -> !m.death()).toList()));
+		return MapShare.merge(this, new MapShare.Shared(maps, markers));
 	}
 
 	/** Puts back trails taken earlier with {@link Trails#copy} (Clear Trails' undo). */
