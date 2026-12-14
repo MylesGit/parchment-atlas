@@ -62,6 +62,7 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `WorldMatcherTest`, `WorldAtlasesTest` | finding a world's atlas again under a new address, port, seed or save folder; World Atlases' list, Use and Merge bookkeeping |
 | `SheetMasksTest` | reading outlines from tile art (shores, ponds, beaches) |
 | `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
+| `RegionArtTest` | a whole region painted in each map style, in the order the atlas, minimap and export share |
 | `ThemeTest` | the binder shading laid over the colored map |
 
 `BiomeColorsTest` and `SheetMasksTest` paint with the mod's real tile art from `common/src/main/resources`, so changes to
@@ -75,7 +76,7 @@ the art are tested too. Rendering, screens and chunk scanning need the game; che
 | `Platform` | what differs per loader (folders, bound keys); implemented in `fabric/` and `neoforge/` |
 | `data` | what gets saved: `AtlasStorage` (per world), `DimensionAtlas` (explored chunks), `Marker`, `SurfaceColors` (measured biome colors), `Trails` (where you've walked), `BiomeFinder` (explored biomes split into areas, for the list's Biomes tab), `Markers` (a world's markers and every change to them, with undo and redo), `ChunkScanner` (biome and height of a chunk), `WorldIdentity` (who the world is: address, seed, save folder), `WorldMatcher` and `WorldAtlases` (which atlas folder a world uses, and the World Atlases list), `WorldInfo` (each atlas folder's `world.json`) |
 | `tiles` | the Antique Atlas tiling: tile sheets and their rules, the biome → tiles mapping, autotiling, and `BiomeLookalike` for modded biomes |
-| `render` | the map image: `RegionPainter` paints 16×16-tile regions, `MapTileCache` paints them in the background and uploads them, `BiomeColors` and `SheetMasks` do the colored style, `BlockColorSampler` measures block colors, `MapExporter` writes PNGs |
+| `render` | the map image: `RegionArt` paints a region in the current map style (tiles, biome colors or night ink, torn edge) for the atlas, minimap and export alike, `RegionPainter` paints 16×16-tile regions, `MapTileCache` paints them in the background and uploads them, `BiomeColors` and `SheetMasks` do the colored style, `BlockColorSampler` measures block colors, `MapExporter` writes PNGs |
 | `gui` | the atlas screen, marker editor, settings screen, book drawing, `Theme` (night theme, binder shading), `CoordinateQuery` (reading "x z" typed in search), `MarkerGroups` (which markers overlap on screen), and `PortalOverlay` (the 8:1 scale math for the portal planning overlay; the overlay keeps its own `MapTileCache` so toggling it never repaints the main map) |
 | `marker` | marker icons |
 | `compat` (in `fabric/`) | Mod Menu integration |

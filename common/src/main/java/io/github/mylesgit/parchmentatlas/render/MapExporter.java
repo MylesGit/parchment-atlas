@@ -14,8 +14,6 @@ import io.github.mylesgit.parchmentatlas.gui.MapText;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
-import io.github.mylesgit.parchmentatlas.tiles.TileTexture;
-import io.github.mylesgit.parchmentatlas.tiles.TileTextures;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
@@ -33,7 +31,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -88,16 +85,12 @@ public final class MapExporter {
 		int maxRX = Math.floorDiv(bounds[2], span), maxRZ = Math.floorDiv(bounds[3], span);
 
 		// Copy everything the background thread needs.
-		List<TileGrid> grids = new ArrayList<>();
-		Map<TileTexture, int[]> sheets = new IdentityHashMap<>();
+		RegionArt.Style style = RegionArt.Style.current();
+		List<RegionArt.Job> regions = new ArrayList<>();
 		for (int rz = minRZ; rz <= maxRZ; rz++) {
 			for (int rx = minRX; rx <= maxRX; rx++) {
-				TileGrid grid = TileGrid.capture(atlas, rx, rz, step, AtlasConfig.get().biomeColors);
-				grids.add(grid);
-				for (TileTexture t : grid.textures()) {
-					int[] pixels = TileTextures.pixels(t);
-					if (pixels != null) sheets.put(t, pixels);
-				}
+				RegionArt.Job job = RegionArt.capture(atlas, rx, rz, step, style);
+				if (job != null) regions.add(job);
 			}
 		}
 		List<Marker> markerCopy = List.copyOf(markers);
@@ -121,10 +114,8 @@ public final class MapExporter {
 		String fileName = dimension.getPath().replace('/', '_') + (area != null ? "_view" : "") + "_"
 			+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")) + ".png";
 		int finalStep = step;
-		boolean dark = Theme.dark();
-		boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, dark);
-		int blend = AtlasConfig.get().biomeBlend;
-		boolean torn = AtlasConfig.get().tornEdge;
+		boolean dark = style.dark();
+		boolean sky = BiomeColors.skyBackdrop(dimension, style.colors(), dark);
 		int border = Theme.ink();
 
 		BackgroundWork.PAINTER.execute(() -> {
@@ -142,22 +133,12 @@ public final class MapExporter {
 				g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 				drawParchment(g, sky ? null : parchment, width, height, dark, border, sky);
 
-				int columns = maxRX - minRX + 1;
-				for (int i = 0; i < grids.size(); i++) {
-					int rx = minRX + i % columns, rz = minRZ + i / columns;
-					byte[] outline = grids.get(i).hasColors() ? new byte[RegionPainter.REGION_PX * RegionPainter.REGION_PX] : null;
-					int[] pixels = RegionPainter.paint(grids.get(i), rx, rz, finalStep, sheets::get, outline, torn);
-					// Colored land may reach a few pixels into a neighboring region that has nothing explored (see TornEdge).
-					if (pixels == null && torn && grids.get(i).hasColors()) pixels = new int[RegionPainter.REGION_PX * RegionPainter.REGION_PX];
-					if (pixels != null) {
-						if (grids.get(i).hasColors()) BiomeColors.apply(pixels, outline, grids.get(i), rx, rz, finalStep, dark, blend, torn);
-						else if (dark) for (int p = 0; p < pixels.length; p++) pixels[p] = Theme.ink(pixels[p]);
-					}
-					if (torn) pixels = TornEdge.apply(pixels, grids.get(i), rx, rz, finalStep, dark);
+				for (RegionArt.Job job : regions) {
+					int[] pixels = job.paint();
 					if (pixels == null) continue;
 					BufferedImage region = new BufferedImage(RegionPainter.REGION_PX, RegionPainter.REGION_PX, BufferedImage.TYPE_INT_ARGB);
 					region.setRGB(0, 0, RegionPainter.REGION_PX, RegionPainter.REGION_PX, pixels, 0, RegionPainter.REGION_PX);
-					g.drawImage(region, (i % columns) * RegionPainter.REGION_PX - cropX, (i / columns) * RegionPainter.REGION_PX - cropZ, null);
+					g.drawImage(region, (job.regionX() - minRX) * RegionPainter.REGION_PX - cropX, (job.regionZ() - minRZ) * RegionPainter.REGION_PX - cropZ, null);
 				}
 
 				// Trails under the markers, as on the atlas.
