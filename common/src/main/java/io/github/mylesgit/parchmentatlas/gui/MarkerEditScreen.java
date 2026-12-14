@@ -20,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import java.util.List;
+import java.util.OptionalInt;
 
 /**
  * Pick an icon, a name and a style for a marker. Opened by clicking the map in "add marker" mode, or by clicking an
@@ -61,12 +62,12 @@ public class MarkerEditScreen extends Screen {
 	private @Nullable StyleButton defaultStyle, coloredStyle;
 	private @Nullable InkButton todoBox;
 	private @Nullable Layout layout;
-	/** The player's height for "mark where I'm standing" ({@link Marker#NO_Y} otherwise): the marker keeps it. */
-	private int standingY = Marker.NO_Y;
+	/** The player's height for "mark where I'm standing" (empty otherwise): the marker keeps it. */
+	private OptionalInt standingY = OptionalInt.empty();
 
 	/** For "mark where I'm standing": the new marker gets the height you're at, not the ground above a cave. */
 	public MarkerEditScreen standingAt(int y) {
-		this.standingY = y;
+		this.standingY = OptionalInt.of(y);
 		return this;
 	}
 
@@ -302,11 +303,11 @@ public class MarkerEditScreen extends Screen {
 			Marker saved;
 			if (existing != null) {
 				saved = existing.edited(x, z, icon, label.strip(), style, task).withNote(note.strip());
-				if (!saved.hasY()) saved = saved.withY(MarkerHeight.ground(dimension, x, z));
+				if (saved.y().isEmpty()) saved = saved.withY(MarkerHeight.ground(dimension, x, z));
 				storage.history().edit(storage, dimension, existing, saved);
 			} else {
 				saved = new Marker(x, z, icon, label.strip(), style).withTask(task).withNote(note.strip())
-					.withY(standingY != Marker.NO_Y ? standingY : MarkerHeight.ground(dimension, x, z));
+					.withY(standingY.isPresent() ? standingY : MarkerHeight.ground(dimension, x, z));
 				storage.history().add(storage, dimension, saved);
 			}
 			AtlasSounds.mark();

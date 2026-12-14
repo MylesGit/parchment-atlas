@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 /**
@@ -40,7 +41,7 @@ public final class MarkerJson {
 		JsonObject o = new JsonObject();
 		o.addProperty("x", m.x());
 		o.addProperty("z", m.z());
-		if (m.hasY()) o.addProperty("y", m.y());
+		m.y().ifPresent(y -> o.addProperty("y", y));
 		o.addProperty("icon", m.icon().toString());
 		o.addProperty("label", m.label());
 		if (m.colored()) o.addProperty("colored", true);
@@ -66,7 +67,7 @@ public final class MarkerJson {
 			o.has("task") ? Marker.Task.byId(o.get("task").getAsString()) : Marker.Task.NONE,
 			id != null ? id : UUID.randomUUID(),
 			o.has("note") ? o.get("note").getAsString() : "",
-			o.has("y") ? o.get("y").getAsInt() : Marker.NO_Y);
+			o.has("y") ? OptionalInt.of(o.get("y").getAsInt()) : OptionalInt.empty());
 	}
 
 	/** Whether the marker has an id {@link #read} can use; one that hasn't gets a new id, worth saving back. */
