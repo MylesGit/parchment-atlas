@@ -446,7 +446,7 @@ final class MarkerListPanel {
 			// An arrow after the distance when the marker is well above or below you.
 			String distance = here
 				? blocksText(Math.round(Math.hypot(m.x() - origin[0], m.z() - origin[1]))) + MarkerHeight.arrow(m, screen.viewedDimension())
-				: AtlasScreen.dimensionName(rowDim).getString();
+				: DimensionTabs.name(rowDim).getString();
 			// An arrow shows which way it lies on the map (north is up), from you or from the map's middle.
 			int direction = here ? MapText.direction(m.x() - origin[0], m.z() - origin[1]) : -1;
 			drawRowText(g, AtlasScreen.displayName(m), m.note(), distance, direction, x, ry, w, m == hoveredRow || scroll + r == selected, m.task() == Marker.Task.DONE);

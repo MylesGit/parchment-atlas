@@ -58,17 +58,16 @@ import java.util.Locale;
  * Everything is laid out in "book space" (book pixels) and scaled down only on very small windows.
  */
 public class AtlasScreen extends Screen {
-	private static final Identifier BOOKMARK_RIGHT = ParchmentAtlas.id("textures/gui/bookmark_right.png");
+	static final Identifier BOOKMARK_RIGHT = ParchmentAtlas.id("textures/gui/bookmark_right.png");
 	private static final Identifier BOOKMARK_LEFT = ParchmentAtlas.id("textures/gui/bookmark_left.png");
 
 	/** Behind the cursor info above the book, so it reads over any world (snow, sky, lava...). */
 	/** Page border around the map, in book pixels. */
 	static final int MAP_X = 17, MAP_Y = 11;
-	private static final int BOOKMARK_W = 24, BOOKMARK_H = 18, BOOKMARK_Y = 18, BOOKMARK_GAP = 2;
+	static final int BOOKMARK_W = 24, BOOKMARK_H = 18;
+	private static final int BOOKMARK_Y = 18, BOOKMARK_GAP = 2;
 	/** How far bookmarks stick out past the book's left and right edges. */
 	private static final int BOOKMARK_OUT = 14;
-	/** Dimension tabs along the bottom edge: the bookmark ribbon turned on its side. */
-	private static final int TAB_W = BOOKMARK_H, TAB_GAP = 2, TAB_OUT = 14;
 	/** Below this the book is drawn at this size and scaled down instead (tiny windows / huge GUI scale). */
 	private static final int MIN_BOOK_W = 240, MIN_BOOK_H = 170;
 	/** Caps map regions on screen (each is one cached texture) by limiting how far out you can zoom on huge screens. */
@@ -253,13 +252,13 @@ public class AtlasScreen extends Screen {
 			// sides and a status line above. Width and height are independent, so any aspect ratio works.
 			float fill = AtlasConfig.get().bookSize / 100.0F;
 			int availableW = Math.round(screenW * fill) - 2 * BOOKMARK_OUT;
-			int availableH = Math.round(screenH * Math.min(fill, 0.96F)) - 12 - TAB_OUT;
+			int availableH = Math.round(screenH * Math.min(fill, 0.96F)) - 12 - DimensionTabs.OUT;
 			int bookW = Math.max(MIN_BOOK_W, availableW) & ~1; // even, so both pages match
 			int bookH = Math.max(MIN_BOOK_H, availableH);
 			float scale = Math.min(1.0F, Math.min(availableW / (float) bookW, availableH / (float) bookH));
 			scale = Math.max(scale, 0.25F);
 			int x = Math.round((screenW - (bookW + 2 * BOOKMARK_OUT) * scale) / 2 + BOOKMARK_OUT * scale);
-			int y = Math.round((screenH - (bookH + TAB_OUT) * scale) / 2 + 6 * scale);
+			int y = Math.round((screenH - (bookH + DimensionTabs.OUT) * scale) / 2 + 6 * scale);
 			return new Layout(x, y, bookW, bookH, scale);
 		}
 	}
@@ -608,8 +607,8 @@ public class AtlasScreen extends Screen {
 	private void drawTabCaption(GuiGraphicsExtractor g) {
 		Identifier viewed = viewedDimension();
 		if (viewed == null || statusY > bookY) return; // tiny screens: the status line sits below the book
-		Component name = dimensionName(viewed);
-		int x = toScreenX(tabX(tabs().size()) + 4), y = toScreenY(bookH) + 3;
+		Component name = DimensionTabs.name(viewed);
+		int x = toScreenX(DimensionTabs.x(tabs().size()) + 4), y = toScreenY(bookH) + 3;
 		int limit = helpLinkX1 > helpLinkX0 ? helpLinkX0 - 8 : toScreenX(bookW - MAP_X);
 		if (x + font.width(name) <= limit) g.text(font, name, x, y, 0xFFC8C0B0, true);
 	}
@@ -793,27 +792,8 @@ public class AtlasScreen extends Screen {
 		return viewing == null || viewing.equals(playerDimension());
 	}
 
-	/** One tab per dimension with a map or markers, plus the one you're in and the one shown. */
 	private List<Identifier> tabs() {
-		AtlasStorage storage = ParchmentAtlas.storage();
-		List<Identifier> tabs = new ArrayList<>(storage == null ? List.of() : storage.mappedDimensions());
-		Identifier own = playerDimension(), viewed = viewedDimension();
-		if (own != null && !tabs.contains(own)) tabs.add(own);
-		if (viewed != null && !tabs.contains(viewed)) tabs.add(viewed);
-		// As many as fit along the bottom edge.
-		int fit = Math.max(1, (bookW - 2 * MAP_X - 10) / (TAB_W + TAB_GAP));
-		return tabs.size() > fit ? tabs.subList(0, fit) : tabs;
-	}
-
-	private static int tabX(int index) {
-		return MAP_X + 10 + index * (TAB_W + TAB_GAP);
-	}
-
-	private int tabAt(double bx, double by) {
-		if (by < bookH - 4 || by >= bookH + TAB_OUT) return -1;
-		List<Identifier> tabs = tabs();
-		for (int i = 0; i < tabs.size(); i++) if (bx >= tabX(i) && bx < tabX(i) + TAB_W) return i;
-		return -1;
+		return DimensionTabs.of(ParchmentAtlas.storage(), playerDimension(), viewedDimension(), bookW);
 	}
 
 	/** Shows another dimension's map, picking up where it was left (or near where you'd be). */
@@ -852,66 +832,6 @@ public class AtlasScreen extends Screen {
 		if (tabs.size() < 2) return;
 		int i = Math.max(0, tabs.indexOf(viewedDimension()));
 		switchTo(tabs.get(Math.floorMod(i + direction, tabs.size())));
-	}
-
-	static Component dimensionName(Identifier dimension) {
-		String key = "gui.parchment_atlas.dimension_tab." + dimension.getNamespace() + "." + dimension.getPath().replace('/', '.');
-		return Language.getInstance().has(key) ? Component.translatable(key) : Component.literal(readableName(dimension.getPath()));
-	}
-
-	/** Vanilla's own block texture for each vanilla dimension (so resource packs restyle it), a map for others. */
-	private static Identifier tabIcon(Identifier dimension) {
-		String texture = dimension.equals(Dimensions.OVERWORLD) ? "block/grass_block_side"
-			: dimension.equals(Dimensions.NETHER) ? "block/netherrack"
-			: dimension.equals(Dimensions.END) ? "block/end_stone"
-			: "item/map";
-		return Identifier.withDefaultNamespace("textures/" + texture + ".png");
-	}
-
-	private static int tabTint(Identifier dimension) {
-		if (dimension.equals(Dimensions.OVERWORLD)) return 0x5D8A3A;
-		if (dimension.equals(Dimensions.NETHER)) return 0x8E2B2B;
-		if (dimension.equals(Dimensions.END)) return 0xC9C38A;
-		return 0x6F7F86;
-	}
-
-	private void drawTabs(GuiGraphicsExtractor g, int hovered) {
-		List<Identifier> tabs = tabs();
-		Identifier viewed = viewedDimension();
-		g.pose().pushMatrix();
-		g.pose().translate(bookX, bookY);
-		g.pose().scale(bookScale, bookScale);
-		for (int i = 0; i < tabs.size(); i++) {
-			Identifier dimension = tabs.get(i);
-			boolean extended = dimension.equals(viewed);
-			int x = tabX(i);
-			// Tabs not in use are tucked further under the book, so the open one clearly hangs lower; hovering one
-			// only nudges it down, like the bookmarks.
-			int drop = extended ? 0 : i == hovered ? -3 + HOVER_NUDGE : -3;
-			// The right-hand bookmark ribbon, turned a quarter clockwise so it hangs below the book.
-			g.pose().pushMatrix();
-			g.pose().translate(x + TAB_W, bookH - 10 + drop);
-			g.pose().rotate((float) (Math.PI / 2));
-			g.blit(RenderPipelines.GUI_TEXTURED, BOOKMARK_RIGHT, 0, 0, 0.0F, extended ? 0.0F : BOOKMARK_H,
-				BOOKMARK_W, BOOKMARK_H, BOOKMARK_W, BOOKMARK_H * 2, ARGB.opaque(tabTint(dimension)));
-			g.pose().popMatrix();
-			g.pose().pushMatrix();
-			g.pose().translate(x + 3, bookH - 5 + drop + (extended ? 1 : 0));
-			g.pose().scale(0.75F, 0.75F);
-			g.blit(RenderPipelines.GUI_TEXTURED, tabIcon(dimension), 0, 0, 0.0F, 0.0F, 16, 16, 16, 16);
-			g.pose().popMatrix();
-		}
-		g.pose().popMatrix();
-	}
-
-	private List<FormattedCharSequence> tabTooltip(Identifier dimension) {
-		List<FormattedCharSequence> lines = new ArrayList<>();
-		lines.add(dimensionName(dimension).getVisualOrderText());
-		if (dimension.equals(playerDimension())) {
-			lines.add(Component.translatable("gui.parchment_atlas.dimension_tab.here").withColor(Theme.tooltipSoft()).getVisualOrderText());
-		}
-		lines.add(Component.translatable("gui.parchment_atlas.dimension_tab.keys").withColor(Theme.tooltipSoft()).getVisualOrderText());
-		return lines;
 	}
 
 	private boolean portalOverlayShown() {
@@ -1033,7 +953,11 @@ public class AtlasScreen extends Screen {
 		g.pose().popMatrix();
 
 		drawBookmarks(g, hover instanceof Hit.OnBookmark(Bookmark b) ? b : null);
-		drawTabs(g, hover instanceof Hit.OnTab tab ? tab.index() : -1);
+		g.pose().pushMatrix();
+		g.pose().translate(bookX, bookY);
+		g.pose().scale(bookScale, bookScale);
+		DimensionTabs.draw(g, tabs(), viewedDimension(), hover instanceof Hit.OnTab tab ? tab.index() : -1, bookH);
+		g.pose().popMatrix();
 		drawCursorInfo(g, atlas, bx, by);
 		boolean helpLinkHovered = drawHelpLink(g, mouseX, mouseY);
 		drawTabCaption(g);
@@ -1068,7 +992,7 @@ public class AtlasScreen extends Screen {
 		return switch (hit) {
 			case Hit.Zoom(int direction) -> List.of(Component.translatable(direction > 0 ? "gui.parchment_atlas.zoom_in" : "gui.parchment_atlas.zoom_out").getVisualOrderText());
 			case Hit.OnBookmark(Bookmark b) -> bookmarkTooltip(b);
-			case Hit.OnTab tab -> tabTooltip(tab.dimension());
+			case Hit.OnTab tab -> DimensionTabs.tooltip(tab.dimension(), tab.dimension().equals(playerDimension()));
 			// Long names are cut short in the list; the tooltip has the full name and where it is.
 			case Hit.ListRow(Marker row, Identifier rowDimension) -> rowTooltip(row, rowDimension);
 			case Hit.ListBiome(BiomeFinder.Result biome) -> list.biomeTooltip(biome);
@@ -1109,7 +1033,7 @@ public class AtlasScreen extends Screen {
 
 	/** Biome and coordinates under the cursor, above the book's top-left corner (below the book on tiny screens). */
 	private void drawCursorInfo(GuiGraphicsExtractor g, DimensionAtlas atlas, double bx, double by) {
-		statusY = bookY >= 15 ? bookY - 12 : toScreenY(bookH + TAB_OUT) + 4;
+		statusY = bookY >= 15 ? bookY - 12 : toScreenY(bookH + DimensionTabs.OUT) + 4;
 		if (!AtlasConfig.get().showCursorInfo || !inMap(bx, by)) return;
 		int left = bookX, right = toScreenX(bookW);
 		int wx = Mth.floor(bookToWorldX(bx));
@@ -1286,7 +1210,7 @@ public class AtlasScreen extends Screen {
 	}
 
 	/** How far a hovered bookmark slides out (a switched-on one is pulled out fully). */
-	private static final int HOVER_NUDGE = 2;
+	static final int HOVER_NUDGE = 2;
 
 	/** Bookmark tabs on both edges, drawn over the book's cover like Antique Atlas does. */
 	private void drawBookmarks(GuiGraphicsExtractor g, @Nullable Bookmark hovered) {
@@ -1355,7 +1279,7 @@ public class AtlasScreen extends Screen {
 	private List<FormattedCharSequence> rowTooltip(Marker marker, @Nullable Identifier dimension) {
 		List<FormattedCharSequence> lines = new ArrayList<>(markerTooltip(marker, dimension != null ? dimension : viewedDimension()));
 		if (dimension != null && !dimension.equals(viewedDimension())) {
-			lines.add(1, Component.translatable("gui.parchment_atlas.list.in_dimension", dimensionName(dimension)).withColor(Theme.tooltipSoft()).getVisualOrderText());
+			lines.add(1, Component.translatable("gui.parchment_atlas.list.in_dimension", DimensionTabs.name(dimension)).withColor(Theme.tooltipSoft()).getVisualOrderText());
 		}
 		lines.add(Component.translatable("gui.parchment_atlas.list.row_hint").withColor(Theme.tooltipSoft()).getVisualOrderText());
 		return lines;
@@ -1725,8 +1649,8 @@ public class AtlasScreen extends Screen {
 		if (onClick != null && inNotice(bx, by)) return new Hit.NoticeStrip(shown, onClick);
 		Bookmark bookmark = bookmarkAt(bx, by);
 		if (bookmark != null) return new Hit.OnBookmark(bookmark);
-		int tab = tabAt(bx, by);
 		List<Identifier> tabs = tabs();
+		int tab = DimensionTabs.at(tabs, bookH, bx, by);
 		if (tab >= 0 && tab < tabs.size()) return new Hit.OnTab(tab, tabs.get(tab));
 		return NOTHING;
 	}
