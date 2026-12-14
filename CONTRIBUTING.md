@@ -64,6 +64,7 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
 | `RegionArtTest` | a whole region painted in each map style, in the order the atlas, minimap and export share |
 | `ThemeTest` | the binder shading laid over the colored map |
+| `SettingsTest` | each setting's range, stepping, per-tab reset and the repair of a hand-edited config file |
 | `MapCameraTest`, `MapViewTest` | panning and zooming the atlas (zoom about the cursor, zoom limits), and placing the world, its regions and chunks on the page |
 
 `BiomeColorsTest` and `SheetMasksTest` paint with the mod's real tile art from `common/src/main/resources`, so changes to
@@ -73,6 +74,7 @@ the art are tested too. Rendering, screens and chunk scanning need the game; che
 
 | Package | What's in it |
 |---|---|
+| `AtlasConfig`, `Settings` | the settings file, and the table of every setting the settings screen shows: its tab, the values it takes and what else changes with it. The settings screen, the setup guide, Reset and the repair of a hand-edited file all use the table, so a new setting is a field in `AtlasConfig`, a line in `Settings` and its row on the settings screen |
 | `ParchmentAtlas` | the shared core the loader entry points call: keybind, events (chunk loads, joining and leaving worlds, deaths), autosave |
 | `Platform` | what differs per loader (folders, bound keys); implemented in `fabric/` and `neoforge/` |
 | `data` | what gets saved: `AtlasStorage` (per world), `DimensionAtlas` (explored chunks), `Marker`, `SurfaceColors` (measured biome colors), `Trails` (where you've walked), `BiomeFinder` (explored biomes split into areas, for the list's Biomes tab), `Markers` (a world's markers and every change to them, with undo and redo), `ChunkScanner` (biome and height of a chunk), `WorldIdentity` (who the world is: address, seed, save folder), `WorldMatcher` and `WorldAtlases` (which atlas folder a world uses, and the World Atlases list), `WorldInfo` (each atlas folder's `world.json`) |

@@ -11,11 +11,11 @@ import java.nio.file.Path;
 
 /**
  * Settings, stored as {@code config/parchment_atlas.json}. Edited in-game from the atlas's settings bookmark, or from
- * Mod Menu if it's installed.
+ * Mod Menu if it's installed. The fields hold the values; {@link Settings} says, for each one the settings screen
+ * shows, which tab it's on, what values it takes and what else changes with it.
  */
 public final class AtlasConfig {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static final Path FILE = Platform.get().configDir().resolve("parchment_atlas.json");
 
 	public enum DeathMarkers { OFF, LATEST, ALL }
 
@@ -109,16 +109,22 @@ public final class AtlasConfig {
 		return instance;
 	}
 
+	/** The config file, found when it's first read or written (so settings can be made in tests without a game). */
+	private static Path file() {
+		return Platform.get().configDir().resolve("parchment_atlas.json");
+	}
+
 	public static void load() {
-		if (!Files.isRegularFile(FILE)) {
+		Path file = file();
+		if (!Files.isRegularFile(file)) {
 			save();
 			return;
 		}
-		try (Reader reader = Files.newBufferedReader(FILE, StandardCharsets.UTF_8)) {
+		try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
 			AtlasConfig loaded = GSON.fromJson(reader, AtlasConfig.class);
 			if (loaded != null) instance = loaded.sanitized();
 		} catch (Exception e) {
-			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't read {}, using defaults", FILE, e);
+			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't read {}, using defaults", file, e);
 		}
 	}
 
@@ -130,51 +136,25 @@ public final class AtlasConfig {
 		instance.seenGuide = seenGuide;
 		instance.recentMarkers = recent;
 		instance.seenMapMenu = seenMapMenu;
-	}
-
-	/**
-	 * Puts the named settings (field names) back to their defaults, leaving every other setting as it is: the
-	 * settings screen's per-tab reset.
-	 */
-	public static void resetFields(java.util.Collection<String> names) {
-		AtlasConfig defaults = new AtlasConfig();
-		for (String name : names) {
-			try {
-				java.lang.reflect.Field field = AtlasConfig.class.getField(name);
-				field.set(instance, field.get(defaults));
-			} catch (ReflectiveOperationException e) {
-				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't reset setting {}", name, e);
-			}
-		}
+		Settings.themeChanged();
 	}
 
 	public static void save() {
+		Path file = file();
 		try {
-			Files.createDirectories(FILE.getParent());
-			try (Writer writer = Files.newBufferedWriter(FILE, StandardCharsets.UTF_8)) {
+			Files.createDirectories(file.getParent());
+			try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
 				GSON.toJson(instance, writer);
 			}
 		} catch (Exception e) {
-			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't save {}", FILE, e);
+			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't save {}", file, e);
 		}
 	}
 
-	/** Repairs values a hand-edited file might have broken. */
-	private AtlasConfig sanitized() {
-		if (markerSize == null) markerSize = MarkerSize.NORMAL;
+	/** Repairs values a hand-edited file might have broken (see {@link Settings} for each setting's range). */
+	AtlasConfig sanitized() {
 		if (recentMarkers == null) recentMarkers = new java.util.ArrayList<>();
-		biomeBlend = Math.max(0, Math.min(3, biomeBlend));
-		trails = Math.max(0, Math.min(2, trails));
-		trailLength = Math.max(0, Math.min(3, trailLength));
-		markerLabels = Math.max(0, Math.min(2, markerLabels));
-		trailColor = Math.max(0, Math.min(io.github.mylesgit.parchmentatlas.data.Trails.COLORS.length, trailColor));
-		if (deathMarkers == null) deathMarkers = DeathMarkers.LATEST;
-		if (minimapShape == null) minimapShape = MinimapShape.SQUARE;
-		if (minimapCorner == null) minimapCorner = MinimapCorner.TOP_LEFT;
-		minimapSize = Math.max(0, Math.min(MINIMAP_SIZES.length - 1, minimapSize));
-		minimapZoom = Math.max(0, Math.min(MINIMAP_ZOOMS.length - 1, minimapZoom));
-		bookSize = Math.max(50, Math.min(100, bookSize));
-		autosaveMinutes = Math.max(1, Math.min(60, autosaveMinutes));
+		Settings.repair(this);
 		return this;
 	}
 }

@@ -107,6 +107,8 @@ public class ParchmentAtlas {
 	/** Loads the settings and creates the key mapping. Called once by the loader's entry point, before anything else. */
 	public static void init() {
 		AtlasConfig.load();
+		// Dark copies of the art are made again on demand when the theme changes; the map repaints itself.
+		Settings.onThemeChange(Theme::clear);
 		// Keys are named through InputConstants (GLFW codes on 26.2, SDL on 26.3); the 3-argument constructor means
 		// "a keyboard key" on both.
 		openKey = new KeyMapping("key.parchment_atlas.open", InputConstants.KEY_M, KeyMapping.Category.MISC);
@@ -117,10 +119,10 @@ public class ParchmentAtlas {
 
 	private static void zoomMinimap(int direction) {
 		AtlasConfig config = AtlasConfig.get();
-		int zoom = Math.max(0, Math.min(AtlasConfig.MINIMAP_ZOOMS.length - 1, config.minimapZoom + direction));
-		if (zoom == config.minimapZoom || !config.minimap) return;
-		config.minimapZoom = zoom;
-		AtlasConfig.save();
+		int before = config.minimapZoom;
+		if (!config.minimap) return;
+		Settings.MINIMAP_ZOOM.set(config, before + direction);
+		if (config.minimapZoom != before) AtlasConfig.save();
 	}
 
 	/** Reloads the atlas's textures and biome tiles when resource packs change. The loader registers it. */
