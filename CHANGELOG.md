@@ -7,6 +7,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 ## Unreleased
 
 - The Nether is mapped like the Overworld. The map looks through the roof to the highest cavern floor, so it shows the ground you walk on, with its hills and valleys (soul sand valleys show their plateaus and islands), instead of the biome at one fixed height. With *Map Colors: Biomes*, Nether biomes take the color of their real floor blocks, measured as in the Overworld, and the lava sea and lava lakes are painted lava orange. Chunks you've already mapped update the next time they load.
+- On the colored map, Nether lava is drawn as lava: molten craters with a rim round each lake and the lava sea, instead of the trees or basalt of the ground around it. The sea shows through thin ledges and bridges, but thicker ground over it (cliffs, soul sand terraces, delta basalt) is drawn as that ground, so every Nether biome keeps its look. With the Night theme, lava keeps glowing instead of dimming to brown.
 
 ## 1.4.2
 

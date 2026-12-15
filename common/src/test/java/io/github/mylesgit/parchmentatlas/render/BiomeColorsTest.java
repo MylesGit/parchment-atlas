@@ -68,6 +68,16 @@ class BiomeColorsTest {
 	}
 
 	@Test
+	void lavaGlowsAtNight() {
+		// At night the ground dims, but lava keeps a bright paper under dark ink, so it still reads as molten.
+		int paper = BiomeColors.paper(BiomeColors.LAVA, true);
+		int ink = BiomeColors.ink(BiomeColors.LAVA, paper, true);
+		int wastes = BiomeColors.paper(0xFF612727, true);
+		assertTrue(BiomeColors.luminance(paper) > 2 * BiomeColors.luminance(wastes), "lava brighter than the wastes at night");
+		assertTrue(BiomeColors.luminance(ink) < BiomeColors.luminance(paper) / 3, "dark crust on the lava, not pale ink");
+	}
+
+	@Test
 	void lavaKeepsItsColorAmongLand() {
 		// One lava chunk in Nether wastes: blending must not fade it into the ground round it.
 		int wastes = 0xFF6F3534;

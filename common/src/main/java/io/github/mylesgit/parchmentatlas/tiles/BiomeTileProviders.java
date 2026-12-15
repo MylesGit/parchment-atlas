@@ -33,6 +33,8 @@ import java.util.Optional;
 public final class BiomeTileProviders {
 	private static final FileToIdConverter PROVIDERS = FileToIdConverter.json("atlas/biome");
 	public static final Identifier PLAINS = Identifier.withDefaultNamespace("plains");
+	/** The lava art (a molten crater with a rim), drawn on the colored map where a chunk is mostly lava from above. */
+	public static final Identifier LAVA = Identifier.fromNamespaceAndPath("parchment_atlas", "feature/lava");
 
 	private static Map<Identifier, TerrainTileProvider> providers = Map.of();
 	private static final Map<Identifier, Optional<TerrainTileProvider>> fallbackCache = new HashMap<>();
@@ -47,6 +49,12 @@ public final class BiomeTileProviders {
 		TerrainTileProvider exact = providers.get(biomeId);
 		if (exact != null) return exact;
 		return fallbackCache.computeIfAbsent(biomeId, BiomeTileProviders::computeFallback).orElse(providers.get(PLAINS));
+	}
+
+	/** The lava art for a chunk, or null if no resource pack provides it. */
+	public static @Nullable TileTexture lavaTexture(int chunkX, int chunkZ) {
+		TerrainTileProvider lava = providers.get(LAVA);
+		return lava == null ? null : lava.getTexture(chunkX, chunkZ, null);
 	}
 
 	public static void clearFallbacks() {

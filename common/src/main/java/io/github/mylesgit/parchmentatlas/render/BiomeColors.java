@@ -26,6 +26,9 @@ public final class BiomeColors {
 	 */
 	public static final int LAVA = 0xFFD5631A;
 
+	/** Lava at night keeps glowing instead of dimming like the ground: a hot orange paper with a dark crust for ink. */
+	private static final int LAVA_NIGHT_PAPER = 0xC2531A, LAVA_NIGHT_INK = 0x2E1206;
+
 	/**
 	 * A tile's color: what its biome measured from the real blocks seen there, else the biome file's built-in
 	 * color; then lightened or darkened a little by height, so hills and valleys read at a glance. 0 for none.
@@ -289,6 +292,7 @@ public final class BiomeColors {
 	/** The paper color for a biome color: what bare ground in that biome is drawn as. */
 	static int paper(int wash, boolean dark) {
 		wash &= 0xFFFFFF;
+		if (dark && wash == (LAVA & 0xFFFFFF)) return LAVA_NIGHT_PAPER;
 		// Night: scaled in RGB (not HSL) so near-white snow dims to gray instead of picking up a hue.
 		return dark ? scale(saturate(wash, PAPER_SATURATION), Math.min(0.5F, 0.3F / Math.max(0.01F, lightness(wash)))) : paperFor(wash);
 	}
@@ -296,6 +300,7 @@ public final class BiomeColors {
 	/** The ink color for a biome color: a deep shade of it by day, a pale one at night. */
 	static int ink(int wash, int paper, boolean dark) {
 		wash &= 0xFFFFFF;
+		if (dark && wash == (LAVA & 0xFFFFFF)) return LAVA_NIGHT_INK;
 		if (dark) return mix(saturate(wash, PAPER_SATURATION), 0xF2EAD8, 0.6F);
 		// The ink is a deep shade of the ground's own color (dark green lines in a forest, navy at sea), so the
 		// whole tile carries the color instead of brown lines on top of it.

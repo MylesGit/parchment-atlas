@@ -14,6 +14,8 @@ import org.jspecify.annotations.Nullable;
 public final class TileGrid implements TileRenderIterator.TileSource {
 	/** Tiles copied on each side beyond the region; covers the painter's margins and the iterator's look-ahead. */
 	private static final int BORDER = 4;
+	/** {@link #biomes} value for lava tiles: all lava counts as one biome. */
+	private static final int LAVA_BIOME = 0x1A7A_0001;
 
 	private final int originX, originZ, step, size;
 	private final @Nullable TileTexture[] tiles;
@@ -60,7 +62,16 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 			if (key == null) continue;
 			if (colors != null) {
 				int cx = originX + (i % size) * step, cz = originZ + (i / size) * step;
-				colors[i] = atlas.isLavaSea(cx, cz, step) ? BiomeColors.LAVA : BiomeColors.tileColor(atlas, key);
+				if (atlas.isLavaSea(cx, cz, step)) {
+					// Lava is drawn as lava, not as the trees or basalt of the ledges above it, so lava seas and
+					// lakes read as one body with a rim, like water does.
+					colors[i] = BiomeColors.LAVA;
+					TileTexture lava = BiomeTileProviders.lavaTexture(cx, cz);
+					if (lava != null) tiles[i] = lava;
+					biomes[i] = LAVA_BIOME;
+					continue;
+				}
+				colors[i] = BiomeColors.tileColor(atlas, key);
 			}
 			wet[i] = BiomeTileProviders.isWater(key.biome());
 			if (biomes != null) biomes[i] = key.biome().hashCode() | 1;

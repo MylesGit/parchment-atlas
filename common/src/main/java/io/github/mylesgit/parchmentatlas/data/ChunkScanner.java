@@ -216,16 +216,24 @@ public final class ChunkScanner {
 	/** Open air above the lava sea, in blocks, for it to count: more than a crack under a ledge. */
 	static final int LAVA_SEA_HEADROOM = 4;
 
+	/** The thickest shelf over the lava sea that still lets the sea show: thicker ground is land seen from above. */
+	static final int LAVA_SHELF_MAX = 4;
+
 	/**
-	 * Whether the column has open lava sea below its floor: lava at the top of the sea with clear air above it. The
-	 * Nether's caverns are stacked, so the highest floor is often a ledge or a pocket over the sea; the lava is still
-	 * what you see down there, so the colored map shows it.
+	 * Whether the column has open lava sea below its floor: lava at the top of the sea with clear air above it, under
+	 * a shelf no thicker than {@link #LAVA_SHELF_MAX}. The Nether's caverns are stacked, so the highest floor is often
+	 * a thin ledge or bridge over the sea; the lava is still what you see there, so the colored map shows it. Thick
+	 * ground over the sea (a cliff, a soul sand valley's terraces, a delta's basalt) is drawn as that ground.
 	 */
 	static boolean openLavaSea(ClientLevel level, BlockPos.MutableBlockPos pos, int x, int z, int seaLevel, int floor) {
 		if (floor < seaLevel || seaLevel - 1 < level.getMinY()) return false;
 		if (!level.getFluidState(pos.set(x, seaLevel - 1, z)).is(FluidTags.LAVA)) return false;
 		for (int y = seaLevel; y < seaLevel + LAVA_SEA_HEADROOM; y++) {
 			if (isGround(level, pos.set(x, y, z))) return false;
+		}
+		int shelf = 0;
+		for (int y = floor; y >= seaLevel && isGround(level, pos.set(x, y, z)); y--) {
+			if (++shelf > LAVA_SHELF_MAX) return false;
 		}
 		return true;
 	}
