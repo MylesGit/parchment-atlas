@@ -811,9 +811,11 @@ public class AtlasScreen extends Screen {
 		}
 		List<Marker> markers = storage.markers().in(dimension);
 		if (list.isOpen()) list.refresh(markers, atlas, searchBox == null ? "" : searchBox.getValue().strip().toLowerCase(Locale.ROOT));
-		// The ring on the map only makes sense for this dimension's markers.
-		Marker rowUnder = list.isOpen() ? list.rowAt(bx, by) : null;
-		highlighted = rowUnder != null && dimension.equals(list.rowDimension(bx, by)) ? rowUnder : list.selectedIn(dimension);
+		// The ring follows the row the cursor is on, asked the same way as hover and clicks (so not through the
+		// scrollbar or a control over the list). It only makes sense for this dimension's markers.
+		Hit listHit = chromeAt(bx, by) == NOTHING ? listAt(bx, by) : null;
+		highlighted = listHit instanceof Hit.ListRow(Marker row, Identifier rowDimension) && dimension.equals(rowDimension)
+			? row : list.selectedIn(dimension);
 		// Laid out before asking what's under the cursor: grouping depends on the highlighted marker.
 		markerLayout = markersHidden ? MarkerLayout.EMPTY : layoutMarkers(markers);
 		Hit hover = hitAt(bx, by);
@@ -1561,23 +1563,28 @@ public class AtlasScreen extends Screen {
 		return NOTHING;
 	}
 
+	/** What's under a point on the marker list, or null if the point isn't on it. Doesn't depend on the map's layout. */
+	private @Nullable Hit listAt(double bx, double by) {
+		if (!list.contains(bx, by)) return null;
+		if (list.onScrollbar(bx, by)) return new Hit.ListScrollbar();
+		// The search field's whole strip counts, not just the text line.
+		if (list.inSearchStrip(by)) return new Hit.ListSearch();
+		MarkerListPanel.Tab tab = list.tabAt(bx, by);
+		if (tab != null) return new Hit.ListTab(tab);
+		BiomeFinder.Result biome = list.biomeAt(bx, by);
+		if (biome != null) return new Hit.ListBiome(biome);
+		Marker row = list.rowAt(bx, by);
+		if (row != null) return new Hit.ListRow(row, list.rowDimension(bx, by));
+		return new Hit.ListBlank();
+	}
+
 	/** The page: the marker list when it's open, then what's on the map. */
 	private Hit pageAt(double bx, double by) {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		Identifier dimension = viewedDimension();
 		if (storage == null || minecraft.level == null || dimension == null) return NOTHING;
-		if (list.contains(bx, by)) {
-			if (list.onScrollbar(bx, by)) return new Hit.ListScrollbar();
-			// The search field's whole strip counts, not just the text line.
-			if (list.inSearchStrip(by)) return new Hit.ListSearch();
-			MarkerListPanel.Tab tab = list.tabAt(bx, by);
-			if (tab != null) return new Hit.ListTab(tab);
-			BiomeFinder.Result biome = list.biomeAt(bx, by);
-			if (biome != null) return new Hit.ListBiome(biome);
-			Marker row = list.rowAt(bx, by);
-			if (row != null) return new Hit.ListRow(row, list.rowDimension(bx, by));
-			return new Hit.ListBlank();
-		}
+		Hit listHit = listAt(bx, by);
+		if (listHit != null) return listHit;
 		if (!inMap(bx, by)) return NOTHING;
 		if (!markersHidden) {
 			Marker marker = markerAt(storage.markers().in(dimension), bx, by);
