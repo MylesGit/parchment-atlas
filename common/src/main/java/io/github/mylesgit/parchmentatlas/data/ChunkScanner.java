@@ -206,15 +206,16 @@ public final class ChunkScanner {
 	 */
 	static int cavernFloor(ClientLevel level, BlockPos.MutableBlockPos pos, int x, int z, int roofTop, int minY) {
 		int y = roofTop;
-		while (y >= minY && !isGround(level.getBlockState(pos.set(x, y, z)))) y--; // void above a roof that ends lower
-		while (y >= minY && isGround(level.getBlockState(pos.set(x, y, z)))) y--; // the roof
+		while (y >= minY && !isGround(level, pos.set(x, y, z))) y--; // void above a roof that ends lower
+		while (y >= minY && isGround(level, pos.set(x, y, z))) y--; // the roof
 		if (y < minY) return Integer.MIN_VALUE;
-		while (y >= minY && !isGround(level.getBlockState(pos.set(x, y, z)))) y--; // the cavern
+		while (y >= minY && !isGround(level, pos.set(x, y, z))) y--; // the cavern
 		return y < minY ? Integer.MIN_VALUE : y;
 	}
 
 	/** Ground as the Overworld's height map sees it: blocks you can't walk through, and liquids. */
-	private static boolean isGround(BlockState state) {
-		return state.blocksMotion() || !state.getFluidState().isEmpty();
+	private static boolean isGround(ClientLevel level, BlockPos pos) {
+		BlockState state = level.getBlockState(pos);
+		return !state.getFluidState().isEmpty() || !state.getCollisionShape(level, pos).isEmpty();
 	}
 }
