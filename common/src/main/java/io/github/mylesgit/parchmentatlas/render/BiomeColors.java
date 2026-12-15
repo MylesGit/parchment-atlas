@@ -164,10 +164,10 @@ public final class BiomeColors {
 					w[2] = (1 - wx) * wz;
 					w[3] = wx * wz;
 				}
-				boolean ownWater = water[ownIndex];
+				boolean ownWater = water[ownIndex], ownLava = colors[ownIndex] == LAVA;
 				float total = 0;
 				for (int k = 0; k < 4; k++) {
-					if (colors[corner[k]] == 0 || water[corner[k]] != ownWater) w[k] = 0;
+					if (colors[corner[k]] == 0 || water[corner[k]] != ownWater || (colors[corner[k]] == LAVA) != ownLava) w[k] = 0;
 					total += w[k];
 				}
 				int paper, ink;
@@ -312,11 +312,14 @@ public final class BiomeColors {
 		return withLightness(wash, Math.min(0.08F + 0.12F * t, lightness(paper) * 0.3F), 0.6F);
 	}
 
-	/** Weighted average of the colored tiles of the same kind within {@code radius} tiles; falls off with distance. */
+	/**
+	 * Weighted average of the colored tiles of the same kind within {@code radius} tiles; falls off with distance.
+	 * Lava only blends with lava, so a lava lake keeps its color instead of fading into the ground round it.
+	 */
 	private static int blur(int[] raw, boolean[] rawWater, int rawSide, int center, int radius) {
 		int own = raw[center];
 		if (own == 0) return 0;
-		boolean w = rawWater[center];
+		boolean w = rawWater[center], lava = own == LAVA;
 		float r = 0, g = 0, b = 0, total = 0, reach = (radius + 1) * (radius + 1);
 		for (int dz = -radius; dz <= radius; dz++) {
 			for (int dx = -radius; dx <= radius; dx++) {
@@ -324,7 +327,7 @@ public final class BiomeColors {
 				if (d2 > radius * radius + radius) continue; // round, not square
 				int k = center + dz * rawSide + dx;
 				int c = raw[k];
-				if (c == 0 || rawWater[k] != w) continue;
+				if (c == 0 || rawWater[k] != w || (c == LAVA) != lava) continue;
 				float weight = 1 - d2 / reach;
 				r += weight * ((c >> 16) & 0xFF);
 				g += weight * ((c >> 8) & 0xFF);

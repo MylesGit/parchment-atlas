@@ -127,7 +127,7 @@ public final class ChunkScanner {
 					} else {
 						y = floor;
 						elevation = TileElevation.fromBlocksAboveSea(y - seaLevel, bandScale);
-						if (level.getFluidState(pos.set(x, y, z)).is(FluidTags.LAVA)) lavaSamples++;
+						if (level.getFluidState(pos.set(x, y, z)).is(FluidTags.LAVA) || openLavaSea(level, pos, x, z, seaLevel, y)) lavaSamples++;
 					}
 				} else {
 					int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
@@ -211,6 +211,23 @@ public final class ChunkScanner {
 		if (y < minY) return Integer.MIN_VALUE;
 		while (y >= minY && !isGround(level, pos.set(x, y, z))) y--; // the cavern
 		return y < minY ? Integer.MIN_VALUE : y;
+	}
+
+	/** Open air above the lava sea, in blocks, for it to count: more than a crack under a ledge. */
+	static final int LAVA_SEA_HEADROOM = 4;
+
+	/**
+	 * Whether the column has open lava sea below its floor: lava at the top of the sea with clear air above it. The
+	 * Nether's caverns are stacked, so the highest floor is often a ledge or a pocket over the sea; the lava is still
+	 * what you see down there, so the colored map shows it.
+	 */
+	static boolean openLavaSea(ClientLevel level, BlockPos.MutableBlockPos pos, int x, int z, int seaLevel, int floor) {
+		if (floor < seaLevel || seaLevel - 1 < level.getMinY()) return false;
+		if (!level.getFluidState(pos.set(x, seaLevel - 1, z)).is(FluidTags.LAVA)) return false;
+		for (int y = seaLevel; y < seaLevel + LAVA_SEA_HEADROOM; y++) {
+			if (isGround(level, pos.set(x, y, z))) return false;
+		}
+		return true;
 	}
 
 	/** Ground as the Overworld's height map sees it: blocks you can't walk through, and liquids. */
