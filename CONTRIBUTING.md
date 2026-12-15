@@ -67,6 +67,10 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `MarkerLookTest`, `TrailsTest` | how a marker looks (to-do dimming and checkbox) and which trail lines a map shows and how strongly, shared by the atlas, minimap and export |
 | `DeathWatcherTest` | death markers from the death location the game reports: an old death on opening gets none, *Latest death only* keeps one |
 | `SettingsTest` | each setting's range, stepping, per-tab reset and the repair of a hand-edited config file |
+| `MarkerJsonTest`, `MarkerShareTest` | the marker JSON layout that markers.json and shared marker files use; shared marker text and files round-tripping (heights kept, death markers left out, importing twice adds nothing) |
+| `MarkerLayoutTest` | which markers on the map group together, and finding a group under its count badge |
+| `TeleportTest` | the command *Teleport here* sends: `/tp` to a marker's height, onto the surface, or `/spreadplayers` in the Nether and End |
+| `MapTextTest` | the map's words and numbers: zoom labels, the scale bar, block counts, facing and direction arrows, edge tick steps, markers on the minimap rim |
 | `MapCameraTest`, `MapViewTest` | panning and zooming the atlas (zoom about the cursor, zoom limits), and placing the world, its regions and chunks on the page |
 
 `BiomeColorsTest` and `SheetMasksTest` paint with the mod's real tile art from `common/src/main/resources`, so changes to
@@ -85,11 +89,12 @@ from the code, such as staying client-side only; read the one that covers what y
 | `AtlasConfig`, `Settings` | the settings file, and the table of every setting the settings screen shows: its tab, the values it takes and what else changes with it. The settings screen, the setup guide, Reset and the repair of a hand-edited file all use the table, so a new setting is a field in `AtlasConfig`, a line in `Settings` and its row on the settings screen |
 | `ParchmentAtlas` | the shared core the loader entry points call: keybind, events (chunk loads, joining and leaving worlds, deaths), autosave |
 | `WorldVisit`, `AtlasSession` | your time in one world (who it is, the "Use that atlas?" question and its undo; a new one on every join), and the atlas open for it (map textures, where each map was left, the death watcher) |
+| `Dimensions` | the vanilla dimensions' ids, to compare a dimension against instead of its id as text |
 | `Platform` | what differs per loader (folders, bound keys); implemented in `fabric/` and `neoforge/` |
 | `data` | what gets saved: `AtlasStorage` (per world), `DimensionAtlas` (explored chunks), `Marker`, `SurfaceColors` (measured biome colors), `Trails` (where you've walked), `BiomeFinder` (explored biomes split into areas, for the list's Biomes tab), `Markers` (a world's markers and every change to them, with undo and redo), `ChunkScanner` (biome and height of a chunk), `WorldIdentity` (who the world is: address, seed, save folder), `WorldMatcher` and `WorldAtlases` (which atlas folder a world uses, and the World Atlases list), `WorldInfo` (each atlas folder's `world.json`) |
 | `tiles` | the Antique Atlas tiling: tile sheets and their rules, the biome → tiles mapping, autotiling, and `BiomeLookalike` for modded biomes |
 | `render` | the map image: `RegionArt` paints a region in the current map style (tiles, biome colors or night ink, torn edge) for the atlas, minimap and export alike, `RegionPainter` paints 16×16-tile regions, `MapTileCache` paints them in the background and uploads them, `BiomeColors` and `SheetMasks` do the colored style, `BlockColorSampler` measures block colors, `MapExporter` writes PNGs |
-| `gui` | the atlas screen, marker editor, settings screen, book drawing, `Theme` (night theme, binder shading), `CoordinateQuery` (reading "x z" typed in search), `MarkerGroups` (which markers overlap on screen), and `PortalOverlay` (the 8:1 scale math for the portal planning overlay; the overlay keeps its own `MapTileCache` so toggling it never repaints the main map) |
+| `gui` | the atlas screen and the pieces it's split into: `MapView` (where the world sits on the page this frame), `MapArt` (map tiles, portal overlay, biome shading, trails), `MapFurniture` (compass, edge ticks, scale bar), `MarkerLayout` (where markers and groups go each frame), `MarkerListPanel`, `ContextMenu`, `HelpOverlay`, `MatchPrompt` ("Use that atlas?"), `Ruler`, `DimensionTabs`, `Bookmark` and `Notice`. Also the marker editor, settings screen, book drawing, `Theme` (night theme, binder shading), `CoordinateQuery` (reading "x z" typed in search), `MarkerGroups` (which markers overlap on screen), and `PortalOverlay` (the 8:1 scale math for the portal planning overlay; the overlay keeps its own `MapTileCache` so toggling it never repaints the main map) |
 | `marker` | marker icons |
 | `compat` (in `fabric/`) | Mod Menu integration |
 
@@ -104,7 +109,7 @@ Each world's folder in `.minecraft/parchment_atlas/` holds:
 | File | Format version |
 |---|---|
 | `map_<dimension>.dat` | `DimensionAtlas.FORMAT` |
-| `markers.json` | `AtlasStorage.MARKERS_FORMAT` (a marker's optional `"task"` is `"open"` or `"done"`; an optional `"note"` is a line of text; an optional `"y"` is the height it marks) |
+| `markers.json` | `MarkerJson.FORMAT`, read and written by `MarkerJson`, which shared marker files use too (a marker's optional `"task"` is `"open"` or `"done"`; an optional `"note"` is a line of text; an optional `"y"` is the height it marks) |
 | `colors_<dimension>.json` | `SurfaceColors.FORMAT` |
 | `trails.json` | `Trails.FORMAT` (rebuilt empty if unreadable: trails are a convenience) |
 | `world.json` | `WorldInfo.FORMAT`: the atlas's name and every address and seed it was used under, so a world is found again under a new address; `"mergedInto"` names the atlas a world was switched to. Ignored if unreadable: the folder name still works |
