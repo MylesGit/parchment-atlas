@@ -68,6 +68,36 @@ class BiomeColorsTest {
 	}
 
 	@Test
+	void lavaGlowsAtNight() {
+		// At night the ground dims, but lava keeps a bright paper under dark ink, so it still reads as molten.
+		int paper = BiomeColors.paper(BiomeColors.LAVA, true);
+		int ink = BiomeColors.ink(BiomeColors.LAVA, paper, true);
+		int wastes = BiomeColors.paper(0xFF612727, true);
+		assertTrue(BiomeColors.luminance(paper) > 2 * BiomeColors.luminance(wastes), "lava brighter than the wastes at night");
+		assertTrue(BiomeColors.luminance(ink) < BiomeColors.luminance(paper) / 3, "dark crust on the lava, not pale ink");
+	}
+
+	@Test
+	void lavaKeepsItsColorAmongLand() {
+		// One lava chunk in Nether wastes: blending must not fade it into the ground round it.
+		int wastes = 0xFF6F3534;
+		IntBinaryOperator pool = (x, z) -> x == 8 && z == 8 ? BiomeColors.LAVA : wastes;
+		int[] off = paint(pool, 0), high = paint(pool, 3);
+		int center = (8 * 16 + 8) * W + 8 * 16 + 8;
+		assertEquals(off[center], high[center], "the lava's middle is the same with or without blending");
+		long r = 0, g = 0, b = 0;
+		for (int y = 8 * 16 + 4; y < 8 * 16 + 12; y++) {
+			for (int x = 8 * 16 + 4; x < 8 * 16 + 12; x++) {
+				int c = high[y * W + x];
+				r += (c >> 16) & 0xFF;
+				g += (c >> 8) & 0xFF;
+				b += c & 0xFF;
+			}
+		}
+		assertTrue(r > g && g > b + 20 * 64, "lava orange, not wastes maroon: " + r / 64 + "," + g / 64 + "," + b / 64);
+	}
+
+	@Test
 	void landFillsUpToTheShoreLine() {
 		int[] px = paint((x, z) -> x < 5 ? OCEAN : FOREST, 2);
 		int landInShoreTile = 0, landInOpenSea = 0;

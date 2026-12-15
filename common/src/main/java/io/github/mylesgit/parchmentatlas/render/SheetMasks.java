@@ -23,6 +23,12 @@ public final class SheetMasks {
 	public static final byte DRAWN = 2;
 	/** Flag: a corner piece of shore art that is all ripples: the whole piece is water. */
 	public static final byte ALL_WATER = 4;
+	/**
+	 * Flag: past the rim, for a liquid drawn with a bold rim and strokes reaching out from it (lava's crater rim and
+	 * its spikes): everything a flood from outside reaches through light marks, plus the bold strokes it touches.
+	 * Past this the ground is the shore's, so lava's color stays inside its rim.
+	 */
+	public static final byte PAST_RIM = 8;
 
 	/** Opacity from which a pixel is part of an outline rather than light shading (ripples, specks). */
 	static final int LINE_ALPHA = 130;
@@ -58,6 +64,11 @@ public final class SheetMasks {
 				// Blank space past the outline: any ink is a wall (water art draws its shore line lightly).
 				int[] region = flood(sheet, w, ox, oy, left, top, fromSide, fromEnd, fromCorner, 1);
 				if (region != null) for (int k : region) mask[(oy + k / SUB) * w + ox + k % SUB] |= BLANK;
+				int[] rim = flood(sheet, w, ox, oy, left, top, fromSide, fromEnd, fromCorner, LINE_ALPHA);
+				if (rim != null) {
+					for (int k : rim) mask[(oy + k / SUB) * w + ox + k % SUB] |= PAST_RIM;
+					for (int k : boldStrokesTouching(sheet, w, ox, oy, rim)) mask[(oy + k / SUB) * w + ox + k % SUB] |= PAST_RIM;
+				}
 				// Water drawn past a strong outline (shore art): light ripples don't stop this one. Never in an inner
 				// corner: there the water tile on the diagonal draws its own shore, and shore art fills the corner with
 				// its ground (whose texture, a stony shore's rocks or a mangrove's trees, could pass for ripples).

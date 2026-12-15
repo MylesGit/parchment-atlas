@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A whole region painted in each map style, in the order the atlas, minimap and export all use. */
 class RegionArtTest {
@@ -79,5 +80,46 @@ class RegionArtTest {
 	void theBlendOnlyCountsWithBiomeColors() {
 		assertEquals(new RegionArt.Style(false, 0, false, true), new RegionArt.Style(false, 3, false, true));
 		assertFalse(new RegionArt.Style(true, 0, false, true).equals(new RegionArt.Style(true, 3, false, true)));
+	}
+
+	/** True for the lava's orange (its paper, or ink laid over it), not the Nether wastes' mauve or dark ink. */
+	private static boolean lavaOrange(int argb) {
+		int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
+		return r > 150 && g > 60 && g < 160 && b < 90 && r - b > 110;
+	}
+
+	@Test
+	void lavaColorStaysInsideItsRim() {
+		// Nether wastes with a 4x4-tile lava lake and a one-tile pond. Like water, lava's color must stop at the rim
+		// its art draws: past it (the rim's spikes, faint marks round the pond) is the wastes' ground.
+		int wastes = 0xFF6F3534;
+		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
+		int[] colors = new int[SIZE * SIZE];
+		boolean[] water = new boolean[SIZE * SIZE];
+		boolean[] lava = new boolean[SIZE * SIZE];
+		for (int i = 0; i < tiles.length; i++) {
+			int x = i % SIZE - BORDER, z = i / SIZE - BORDER;
+			lava[i] = (x >= 5 && x <= 8 && z >= 5 && z <= 8) || (x == 2 && z == 2);
+			tiles[i] = TestSheets.texture(lava[i] ? "feature/lava/crater_lava_1" : "biome/nether/wastes/nether_wastes_low");
+			colors[i] = lava[i] ? BiomeColors.LAVA : wastes;
+			water[i] = lava[i];
+		}
+		TileGrid grid = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, water);
+		int[] pixels = RegionArt.paint(grid, 0, 0, 1, TestSheets::pixels, new RegionArt.Style(true, 2, false, false));
+		assertNotNull(pixels);
+		int n = RegionPainter.REGION_PX, px = RegionPainter.TILE_PX, inside = 0;
+		for (int y = 0; y < n; y++) {
+			for (int x = 0; x < n; x++) {
+				boolean lavaTile = lava[(y / px + BORDER) * SIZE + x / px + BORDER];
+				boolean orange = lavaOrange(pixels[y * n + x]);
+				if (!lavaTile) assertFalse(orange, "lava color on the wastes at " + x + "," + y);
+				else if (orange) inside++;
+				// The lake's outer ring of pixels lies past its rim.
+				boolean ring = lavaTile && (x % px == 0 || y % px == 0 || x % px == px - 1 || y % px == px - 1)
+					&& !lava[(Math.floorDiv(y + (y % px == 0 ? -1 : y % px == px - 1 ? 1 : 0), px) + BORDER) * SIZE + Math.floorDiv(x + (x % px == 0 ? -1 : x % px == px - 1 ? 1 : 0), px) + BORDER];
+				if (ring) assertFalse(orange, "lava color past the rim at " + x + "," + y);
+			}
+		}
+		assertTrue(inside > 4 * 4 * px * px / 3, "the lake itself is lava-colored: " + inside);
 	}
 }

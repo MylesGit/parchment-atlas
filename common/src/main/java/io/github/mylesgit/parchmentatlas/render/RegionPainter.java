@@ -1,5 +1,6 @@
 package io.github.mylesgit.parchmentatlas.render;
 
+import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
 import io.github.mylesgit.parchmentatlas.tiles.SubTile;
 import io.github.mylesgit.parchmentatlas.tiles.SubTileQuartet;
 import io.github.mylesgit.parchmentatlas.tiles.TileRenderIterator;
@@ -65,10 +66,11 @@ public final class RegionPainter {
 				int tileChunkZ = minChunkZ - marginBefore * step + sub.y / 2 * step;
 				if (s.shape != SubTile.Shape.FULL && source instanceof TileGrid grid
 					&& ((outlineMask != null && amongLandOnly(grid, tileChunkX, tileChunkZ, step, s.texture))
-						|| (tornEdge && nextToUnexplored(grid, tileChunkX, tileChunkZ, step)))) {
+						|| (tornEdge && nextToUnexplored(grid, tileChunkX, tileChunkZ, step) && !BiomeTileProviders.isLava(s.texture)))) {
 					// A soft-edged tile among colored land: the colors show the border, so its edge line (a
 					// snowfield's box) would only read as a fence. At the map's edge with the torn edge on, the
-					// tear is the outline. Either way the tile is drawn whole.
+					// tear is the outline. Either way the tile is drawn whole. Lava keeps its rim even at the map's edge,
+					// so its color always stays inside the art.
 					s = new SubTile(sub.part);
 					s.texture = sub.texture;
 					s.shape = SubTile.Shape.FULL;
@@ -89,7 +91,7 @@ public final class RegionPainter {
 						for (int col = 0; col < SUB; col++) {
 							byte m = mask[from + col];
 							// Only shore art draws water; elsewhere light marks past an outline are just shading.
-							if (!shore) m &= SheetMasks.BLANK;
+							if (!shore) m &= SheetMasks.BLANK | SheetMasks.PAST_RIM;
 							outlineMask[to + col] = m;
 						}
 					}

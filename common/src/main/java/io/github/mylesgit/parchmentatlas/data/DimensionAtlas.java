@@ -166,6 +166,22 @@ public final class DimensionAtlas {
 		return k;
 	}
 
+	/** Records whether a chunk is mostly lava from above (see {@link SurfaceColors#setLavaSea}). */
+	public void setLavaSea(int chunkX, int chunkZ, boolean lava) {
+		if (surfaceColors.setLavaSea(chunkX, chunkZ, lava)) changedAreas.add(pack(chunkX >> CHANGE_CELL_SHIFT, chunkZ >> CHANGE_CELL_SHIFT));
+	}
+
+	/** Whether the chunk {@link #getTileKey} picks for this map tile is mostly lava from above. */
+	public boolean isLavaSea(int chunkX, int chunkZ, int step) {
+		if (step <= 1) return surfaceColors.isLavaSea(chunkX, chunkZ);
+		int half = step / 2;
+		int[][] picks = {{half, half}, {0, 0}, {step - 1, 0}, {0, step - 1}, {step - 1, step - 1}};
+		for (int[] p : picks) {
+			if (isExplored(chunkX + p[0], chunkZ + p[1])) return surfaceColors.isLavaSea(chunkX + p[0], chunkZ + p[1]);
+		}
+		return false;
+	}
+
 	public @Nullable TileTexture getTileTexture(int chunkX, int chunkZ, int step) {
 		if (step <= 1) return getTexture(chunkX, chunkZ);
 		int half = step / 2;

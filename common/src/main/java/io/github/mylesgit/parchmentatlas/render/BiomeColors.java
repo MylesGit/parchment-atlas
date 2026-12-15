@@ -21,6 +21,15 @@ public final class BiomeColors {
 	}
 
 	/**
+	 * The color of a chunk that is mostly lava from above (the Nether's lava sea and lava lakes), in place of its
+	 * biome's: the glowing orange of lava.
+	 */
+	public static final int LAVA = 0xFFD5631A;
+
+	/** Lava at night keeps glowing instead of dimming like the ground: a hot orange paper with a dark crust for ink. */
+	private static final int LAVA_NIGHT_PAPER = 0xC2531A, LAVA_NIGHT_INK = 0x2E1206;
+
+	/**
 	 * A tile's color: what its biome measured from the real blocks seen there, else the biome file's built-in
 	 * color; then lightened or darkened a little by height, so hills and valleys read at a glance. 0 for none.
 	 */
@@ -158,10 +167,10 @@ public final class BiomeColors {
 					w[2] = (1 - wx) * wz;
 					w[3] = wx * wz;
 				}
-				boolean ownWater = water[ownIndex];
+				boolean ownWater = water[ownIndex], ownLava = colors[ownIndex] == LAVA;
 				float total = 0;
 				for (int k = 0; k < 4; k++) {
-					if (colors[corner[k]] == 0 || water[corner[k]] != ownWater) w[k] = 0;
+					if (colors[corner[k]] == 0 || water[corner[k]] != ownWater || (colors[corner[k]] == LAVA) != ownLava) w[k] = 0;
 					total += w[k];
 				}
 				int paper, ink;
@@ -192,7 +201,7 @@ public final class BiomeColors {
 
 	/**
 	 * For unexplored ground beside colored tiles: the paper color of the colored tiles among the four round this
-	 * pixel, weighted by nearness (land preferred, then water), or 0 if none of them is colored.
+	 * pixel, weighted by nearness (land preferred, then water), or 0 if none of them is colored. Lava gives none.
 	 */
 	private static int edgePaper(int[] colors, boolean[] water, int[] paperOf, int x0, int z0, float wx, float wz, int side) {
 		int[] corner = {z0 * side + x0, z0 * side + x0 + 1, (z0 + 1) * side + x0, (z0 + 1) * side + x0 + 1};
@@ -201,7 +210,8 @@ public final class BiomeColors {
 			float[] w = new float[4];
 			float total = 0;
 			for (int k = 0; k < 4; k++) {
-				if (colors[corner[k]] == 0 || water[corner[k]] != wantWater) continue;
+				// Lava doesn't bleed past its rim: its color stays inside the art.
+				if (colors[corner[k]] == 0 || colors[corner[k]] == LAVA || water[corner[k]] != wantWater) continue;
 				w[k] = Math.max(base[k], 0.001F);
 				total += w[k];
 			}
@@ -283,6 +293,7 @@ public final class BiomeColors {
 	/** The paper color for a biome color: what bare ground in that biome is drawn as. */
 	static int paper(int wash, boolean dark) {
 		wash &= 0xFFFFFF;
+		if (dark && wash == (LAVA & 0xFFFFFF)) return LAVA_NIGHT_PAPER;
 		// Night: scaled in RGB (not HSL) so near-white snow dims to gray instead of picking up a hue.
 		return dark ? scale(saturate(wash, PAPER_SATURATION), Math.min(0.5F, 0.3F / Math.max(0.01F, lightness(wash)))) : paperFor(wash);
 	}
@@ -290,6 +301,7 @@ public final class BiomeColors {
 	/** The ink color for a biome color: a deep shade of it by day, a pale one at night. */
 	static int ink(int wash, int paper, boolean dark) {
 		wash &= 0xFFFFFF;
+		if (dark && wash == (LAVA & 0xFFFFFF)) return LAVA_NIGHT_INK;
 		if (dark) return mix(saturate(wash, PAPER_SATURATION), 0xF2EAD8, 0.6F);
 		// The ink is a deep shade of the ground's own color (dark green lines in a forest, navy at sea), so the
 		// whole tile carries the color instead of brown lines on top of it.
@@ -306,11 +318,14 @@ public final class BiomeColors {
 		return withLightness(wash, Math.min(0.08F + 0.12F * t, lightness(paper) * 0.3F), 0.6F);
 	}
 
-	/** Weighted average of the colored tiles of the same kind within {@code radius} tiles; falls off with distance. */
+	/**
+	 * Weighted average of the colored tiles of the same kind within {@code radius} tiles; falls off with distance.
+	 * Lava only blends with lava, so a lava lake keeps its color instead of fading into the ground round it.
+	 */
 	private static int blur(int[] raw, boolean[] rawWater, int rawSide, int center, int radius) {
 		int own = raw[center];
 		if (own == 0) return 0;
-		boolean w = rawWater[center];
+		boolean w = rawWater[center], lava = own == LAVA;
 		float r = 0, g = 0, b = 0, total = 0, reach = (radius + 1) * (radius + 1);
 		for (int dz = -radius; dz <= radius; dz++) {
 			for (int dx = -radius; dx <= radius; dx++) {
@@ -318,7 +333,7 @@ public final class BiomeColors {
 				if (d2 > radius * radius + radius) continue; // round, not square
 				int k = center + dz * rawSide + dx;
 				int c = raw[k];
-				if (c == 0 || rawWater[k] != w) continue;
+				if (c == 0 || rawWater[k] != w || (c == LAVA) != lava) continue;
 				float weight = 1 - d2 / reach;
 				r += weight * ((c >> 16) & 0xFF);
 				g += weight * ((c >> 8) & 0xFF);
@@ -360,13 +375,15 @@ public final class BiomeColors {
 				int cornerLabel = beyond(grid, (tx + dx) * step, (tz + dz) * step, own + dx + dz * side, colors, water, own);
 				// Water touching land only diagonally gives it nothing: the land tile rounds its own corner, and what
 				// the water tile has there is the space between its shore line and its ripples.
-				if (water[own] && cornerLabel > 0) cornerLabel = OWN;
+				if (water[own] && cornerLabel > 0 && colors[own] != LAVA) cornerLabel = OWN;
 				if (sideLabel == OWN && endLabel == OWN && cornerLabel == OWN) continue;
+				// Lava's rim is bold and has spikes reaching out from it: everything past the rim is the shore's.
+				boolean lava = colors[own] == LAVA;
 				for (int ly = 0; ly < sub; ly++) {
 					for (int lx = 0; lx < sub; lx++) {
 						int i = (sy + ly) * n + sx + lx;
 						byte m = mask[i];
-						if (m == SheetMasks.INSIDE) continue;
+						if (lava ? (m & (SheetMasks.PAST_RIM | SheetMasks.BLANK)) == 0 : (m & ~SheetMasks.PAST_RIM) == SheetMasks.INSIDE) continue;
 						// Distance to the outer side and outer end: the nearer one is what this pixel looks out on.
 						int toSide = dx < 0 ? lx : sub - 1 - lx, toEnd = dz < 0 ? ly : sub - 1 - ly;
 						int label;
@@ -378,16 +395,17 @@ public final class BiomeColors {
 						boolean blank = pixels[i] >>> 24 == 0;
 						boolean past = (m & SheetMasks.BLANK) != 0 && blank;
 						if (label == OUTSIDE || label == VOID) {
-							if (past) owner[i] = label;
-						} else if (water[own] ? past : (m & (SheetMasks.DRAWN | SheetMasks.ALL_WATER)) != 0) {
+							if (lava || past) owner[i] = label;
+						} else if (lava || (water[own] ? past : (m & (SheetMasks.DRAWN | SheetMasks.ALL_WATER)) != 0)) {
 							owner[i] = label;
 						}
 					}
 				}
 			}
 		}
-		adoptLoneShorePixels(owner, pixels, water, n, side);
+		adoptLoneShorePixels(owner, pixels, water, colors, n, side);
 		dropLoneSpecksOutside(owner, colors, n, side);
+		dropLavaFlecks(owner, colors, n, side);
 		return owner;
 	}
 
@@ -396,7 +414,7 @@ public final class BiomeColors {
 	 * the water. Tile pieces are judged one at a time, so where four tiles meet, the last pixel or two of a shore
 	 * line can otherwise keep the land's ink, a speck of sand in the sea. Two passes close two-pixel gaps.
 	 */
-	private static void adoptLoneShorePixels(int[] owner, int[] pixels, boolean[] water, int n, int side) {
+	private static void adoptLoneShorePixels(int[] owner, int[] pixels, boolean[] water, int[] colors, int n, int side) {
 		for (int pass = 0; pass < 2; pass++) {
 			int[] adopted = new int[owner.length];
 			for (int y = 1; y < n - 1; y++) {
@@ -409,8 +427,8 @@ public final class BiomeColors {
 							if (dx == 0 && dy == 0) continue;
 							int j = (y + dy) * n + x + dx;
 							int o = owner[j], waterLabel = OWN;
-							if (o > 0 && water[o - 1]) waterLabel = o;
-							else if (o == OWN && water[tileOf(x + dx, y + dy, side)]) waterLabel = tileOf(x + dx, y + dy, side) + 1;
+							if (o > 0 && water[o - 1] && colors[o - 1] != LAVA) waterLabel = o;
+							else if (o == OWN && water[tileOf(x + dx, y + dy, side)] && colors[tileOf(x + dx, y + dy, side)] != LAVA) waterLabel = tileOf(x + dx, y + dy, side) + 1;
 							if (waterLabel == OWN) continue;
 							waterNeighbors++;
 							if (pixels[j] >>> 24 != 0) waterInk++;
@@ -450,6 +468,53 @@ public final class BiomeColors {
 			}
 		}
 		for (int i : dropped) owner[i] = VOID;
+	}
+
+	/** Lava pieces smaller than this, cut off from their lake, are flecks of the rim's art: they take the shore. */
+	private static final int LAVA_FLECK = 24;
+
+	/**
+	 * Lava-colored flecks out past a lava rim (faint marks of the art round a one-chunk pond, where the rim is too
+	 * small for its outline to be traced) join the ground round them, so lava's color only shows inside its rim.
+	 * A fleck is a small patch of lava-owned pixels with no path to the rest of the lake; ones touching the region's
+	 * edge are left alone, as the lake may go on in the next region.
+	 */
+	private static void dropLavaFlecks(int[] owner, int[] colors, int n, int side) {
+		boolean[] seen = new boolean[owner.length];
+		int[] queue = new int[owner.length];
+		for (int start = 0; start < owner.length; start++) {
+			if (seen[start] || !lavaOwned(owner, colors, start, n, side)) continue;
+			int tail = 0;
+			queue[tail++] = start;
+			seen[start] = true;
+			boolean edge = false;
+			int land = OWN;
+			for (int head = 0; head < tail; head++) {
+				int i = queue[head], x = i % n, y = i / n;
+				if (x == 0 || y == 0 || x == n - 1 || y == n - 1) edge = true;
+				for (int d = 0; d < 4; d++) {
+					int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0);
+					if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+					int j = ny * n + nx;
+					if (lavaOwned(owner, colors, j, n, side)) {
+						if (!seen[j]) {
+							seen[j] = true;
+							queue[tail++] = j;
+						}
+					} else if (land == OWN) {
+						land = owner[j] == OWN ? tileOf(nx, ny, side) + 1 : owner[j];
+					}
+				}
+			}
+			if (edge || tail >= LAVA_FLECK || land == OWN) continue;
+			for (int k = 0; k < tail; k++) owner[queue[k]] = land;
+		}
+	}
+
+	private static boolean lavaOwned(int[] owner, int[] colors, int i, int n, int side) {
+		int o = owner[i];
+		if (o == OWN) return colors[tileOf(i % n, i / n, side)] == LAVA;
+		return o > 0 && colors[o - 1] == LAVA;
 	}
 
 	private static int tileOf(int x, int y, int side) {

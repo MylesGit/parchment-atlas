@@ -6,6 +6,10 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- The Nether is mapped like the Overworld. The map looks through the roof to the highest cavern floor, so it shows the ground you walk on, with its hills and valleys (soul sand valleys show their plateaus and islands), instead of the biome at one fixed height. With *Map Colors: Biomes*, Nether biomes take the color of their real floor blocks, measured as in the Overworld, and the lava sea and lava lakes are painted lava orange. Chunks you've already mapped update the next time they load.
+- Nether lava is drawn as lava: molten craters with a rim round each lake and the lava sea, instead of the trees or basalt of the ground around it, on the plain map too. On the colored map the orange stops at the rim, the way water's blue stops at its shore, so lakes keep their real outline instead of filling whole chunks; the rim's spikes take the shore's color, and lava keeps its rim at the edge of the explored map too. The sea shows through thin ledges and bridges, but thicker ground over it (cliffs, soul sand terraces, delta basalt) is drawn as that ground, so every Nether biome keeps its look. With the Night theme, lava keeps glowing instead of dimming to brown.
+- The Nether's ground has more to it: Nether wastes get netherrack rubble and quartz-studded rocks that grow denser on higher ground, so ridges and peaks show; crimson forests have patches of fungus and warped forests patches of roots, so the two forests can be told apart on the plain map too.
+
 ## 1.4.2
 
 - *Teleport here* takes you to the marker's height when it kept one (where you stood when you marked it, where you died, or the ground or water it was placed on), with `/tp`. For a marker without a height it puts you on the top block that has air above it, so markers out at sea, on lakes and on rivers put you on the water's surface. Before, it always used `/spreadplayers`, which won't put anyone on water, so those markers failed. Without a height, the Nether and the End still use `/spreadplayers`.
