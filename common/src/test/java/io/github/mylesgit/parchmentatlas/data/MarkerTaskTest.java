@@ -19,12 +19,12 @@ class MarkerTaskTest {
 		Marker chest = new Marker(10, 20, Identifier.withDefaultNamespace("point"), "Unlooted chest", true).withTask(Marker.Task.OPEN);
 		Marker bridge = new Marker(30, 40, Identifier.withDefaultNamespace("point"), "Bridge", false).withTask(Marker.Task.DONE);
 		Marker home = new Marker(0, 0, Identifier.withDefaultNamespace("point"), "Home", false);
-		storage.addMarker(OVERWORLD, chest);
-		storage.addMarker(OVERWORLD, bridge);
-		storage.addMarker(OVERWORLD, home);
+		storage.markers().add(OVERWORLD, chest);
+		storage.markers().add(OVERWORLD, bridge);
+		storage.markers().add(OVERWORLD, home);
 		storage.save();
 		BackgroundWork.finishSaves();
-		List<Marker> back = new AtlasStorage("test", folder).getMarkers(OVERWORLD);
+		List<Marker> back = new AtlasStorage("test", folder).markers().in(OVERWORLD);
 		assertEquals(List.of(Marker.Task.OPEN, Marker.Task.DONE, Marker.Task.NONE), back.stream().map(Marker::task).toList());
 		assertEquals(chest.id(), back.getFirst().id());
 		assertEquals(List.of(true, false, false), back.stream().map(Marker::colored).toList());

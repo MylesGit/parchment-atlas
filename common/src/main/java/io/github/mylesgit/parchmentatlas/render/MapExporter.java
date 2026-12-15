@@ -10,12 +10,11 @@ import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.Trails;
 import io.github.mylesgit.parchmentatlas.gui.IconOutline;
 import io.github.mylesgit.parchmentatlas.gui.MapLettering;
+import io.github.mylesgit.parchmentatlas.gui.MarkerLook;
 import io.github.mylesgit.parchmentatlas.gui.MapText;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
-import io.github.mylesgit.parchmentatlas.tiles.TileTexture;
-import io.github.mylesgit.parchmentatlas.tiles.TileTextures;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
@@ -33,7 +32,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -88,16 +86,12 @@ public final class MapExporter {
 		int maxRX = Math.floorDiv(bounds[2], span), maxRZ = Math.floorDiv(bounds[3], span);
 
 		// Copy everything the background thread needs.
-		List<TileGrid> grids = new ArrayList<>();
-		Map<TileTexture, int[]> sheets = new IdentityHashMap<>();
+		RegionArt.Style style = RegionArt.Style.current();
+		List<RegionArt.Job> regions = new ArrayList<>();
 		for (int rz = minRZ; rz <= maxRZ; rz++) {
 			for (int rx = minRX; rx <= maxRX; rx++) {
-				TileGrid grid = TileGrid.capture(atlas, rx, rz, step, AtlasConfig.get().biomeColors);
-				grids.add(grid);
-				for (TileTexture t : grid.textures()) {
-					int[] pixels = TileTextures.pixels(t);
-					if (pixels != null) sheets.put(t, pixels);
-				}
+				RegionArt.Job job = RegionArt.capture(atlas, rx, rz, step, style);
+				if (job != null) regions.add(job);
 			}
 		}
 		List<Marker> markerCopy = List.copyOf(markers);
@@ -121,11 +115,10 @@ public final class MapExporter {
 		String fileName = dimension.getPath().replace('/', '_') + (area != null ? "_view" : "") + "_"
 			+ LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")) + ".png";
 		int finalStep = step;
-		boolean dark = Theme.dark();
-		boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, dark);
-		int blend = AtlasConfig.get().biomeBlend;
-		boolean torn = AtlasConfig.get().tornEdge;
+		boolean dark = style.dark();
+		boolean sky = BiomeColors.skyBackdrop(dimension, style.colors(), dark);
 		int border = Theme.ink();
+		int badgePaper = BookRenderer.plainPaper();
 
 		BackgroundWork.PAINTER.execute(() -> {
 			Result result;
@@ -142,22 +135,12 @@ public final class MapExporter {
 				g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 				drawParchment(g, sky ? null : parchment, width, height, dark, border, sky);
 
-				int columns = maxRX - minRX + 1;
-				for (int i = 0; i < grids.size(); i++) {
-					int rx = minRX + i % columns, rz = minRZ + i / columns;
-					byte[] outline = grids.get(i).hasColors() ? new byte[RegionPainter.REGION_PX * RegionPainter.REGION_PX] : null;
-					int[] pixels = RegionPainter.paint(grids.get(i), rx, rz, finalStep, sheets::get, outline, torn);
-					// Colored land may reach a few pixels into a neighboring region that has nothing explored (see TornEdge).
-					if (pixels == null && torn && grids.get(i).hasColors()) pixels = new int[RegionPainter.REGION_PX * RegionPainter.REGION_PX];
-					if (pixels != null) {
-						if (grids.get(i).hasColors()) BiomeColors.apply(pixels, outline, grids.get(i), rx, rz, finalStep, dark, blend, torn);
-						else if (dark) for (int p = 0; p < pixels.length; p++) pixels[p] = Theme.ink(pixels[p]);
-					}
-					if (torn) pixels = TornEdge.apply(pixels, grids.get(i), rx, rz, finalStep, dark);
+				for (RegionArt.Job job : regions) {
+					int[] pixels = job.paint();
 					if (pixels == null) continue;
 					BufferedImage region = new BufferedImage(RegionPainter.REGION_PX, RegionPainter.REGION_PX, BufferedImage.TYPE_INT_ARGB);
 					region.setRGB(0, 0, RegionPainter.REGION_PX, RegionPainter.REGION_PX, pixels, 0, RegionPainter.REGION_PX);
-					g.drawImage(region, (i % columns) * RegionPainter.REGION_PX - cropX, (i / columns) * RegionPainter.REGION_PX - cropZ, null);
+					g.drawImage(region, (job.regionX() - minRX) * RegionPainter.REGION_PX - cropX, (job.regionZ() - minRZ) * RegionPainter.REGION_PX - cropZ, null);
 				}
 
 				// Trails under the markers, as on the atlas.
@@ -171,7 +154,7 @@ public final class MapExporter {
 					if (img == null) continue;
 					double x = ((m.x() + 0.5) - originChunkX * 16.0) * pixelsPerBlock - cropX;
 					double y = ((m.z() + 0.5) - originChunkZ * 16.0) * pixelsPerBlock - cropZ;
-					drawMarker(g, dark ? convert(img, false) : img, t, x, y, halo);
+					drawMarker(g, dark ? convert(img, false) : img, t, x, y, halo, MarkerLook.of(m, false), border, badgePaper);
 				}
 				if (playerHere && playerIcon != null) {
 					double x = (playerX - originChunkX * 16.0) * pixelsPerBlock - cropX;
@@ -224,8 +207,9 @@ public final class MapExporter {
 		g.drawRect(2, 2, width - 5, height - 5);
 	}
 
-	/** A marker icon on its paper halo, as on the atlas. */
-	private static void drawMarker(Graphics2D g, BufferedImage img, MarkerTexture t, double x, double y, int halo) {
+	/** A marker icon on its paper halo, dimmed and with a to-do checkbox as on the atlas (see {@link MarkerLook}). */
+	private static void drawMarker(Graphics2D g, BufferedImage img, MarkerTexture t, double x, double y, int halo,
+			MarkerLook look, int ink, int paper) {
 		AffineTransform saved = g.getTransform();
 		g.translate(x, y);
 		g.scale(MARKER_SCALE, MARKER_SCALE);
@@ -233,9 +217,39 @@ public final class MapExporter {
 		int[] silhouette = IconOutline.grow(img.getRGB(0, 0, w, h, null, 0, w), w, w, h);
 		BufferedImage outline = new BufferedImage(w + 2 * grow, h + 2 * grow, BufferedImage.TYPE_INT_ARGB);
 		outline.setRGB(0, 0, w + 2 * grow, h + 2 * grow, silhouette, 0, w + 2 * grow);
-		g.drawImage(tint(outline, halo & 0xFFFFFF | 0xD0 << 24), t.offsetX() - grow, t.offsetY() - grow, null);
-		g.drawImage(img, t.offsetX(), t.offsetY(), t.offsetX() + t.width(), t.offsetY() + t.height(), 0, 0, t.width(), t.height(), null);
+		g.drawImage(tint(outline, halo & 0xFFFFFF | MarkerLook.HALO_ALPHA << 24), t.offsetX() - grow, t.offsetY() - grow, null);
+		BufferedImage icon = look.brightness() < 1 ? dimmed(img, look.brightness()) : img;
+		g.drawImage(icon, t.offsetX(), t.offsetY(), t.offsetX() + t.width(), t.offsetY() + t.height(), 0, 0, t.width(), t.height(), null);
+		if (look.badge() != null) drawTaskBadge(g, 5, -13, look.badge(), halo, ink, paper);
 		g.setTransform(saved);
+	}
+
+	/** The atlas's to-do checkbox, its top-left corner at x, y. */
+	private static void drawTaskBadge(Graphics2D g, int x, int y, Marker.Task task, int halo, int ink, int paper) {
+		int size = MarkerLook.BADGE_SIZE;
+		g.setColor(new java.awt.Color(halo, true));
+		g.fillRect(x - 1, y - 1, size, size);
+		g.setColor(new java.awt.Color(ink, true));
+		g.fillRect(x, y, size - 2, size - 2);
+		g.setColor(new java.awt.Color(paper, true));
+		g.fillRect(x + 1, y + 1, size - 4, size - 4);
+		if (task == Marker.Task.DONE) {
+			g.setColor(new java.awt.Color(MarkerLook.CHECK, true));
+			for (int[] p : MarkerLook.CHECK_PIXELS) g.fillRect(x + p[0], y + p[1], 1, 1);
+		}
+	}
+
+	/** A copy of an icon with its color scaled by {@code brightness}, as the atlas draws a checked-off to-do. */
+	private static BufferedImage dimmed(BufferedImage img, float brightness) {
+		BufferedImage out = new BufferedImage(img.getWidth(), img.getHeight(), BufferedImage.TYPE_INT_ARGB);
+		int[] pixels = img.getRGB(0, 0, img.getWidth(), img.getHeight(), null, 0, img.getWidth());
+		for (int i = 0; i < pixels.length; i++) {
+			int p = pixels[i];
+			int r = Math.round(((p >> 16) & 0xFF) * brightness), gr = Math.round(((p >> 8) & 0xFF) * brightness), b = Math.round((p & 0xFF) * brightness);
+			pixels[i] = p & 0xFF000000 | r << 16 | gr << 8 | b;
+		}
+		out.setRGB(0, 0, img.getWidth(), img.getHeight(), pixels, 0, img.getWidth());
+		return out;
 	}
 
 	/** A trail line copied for the export thread: x, z block pairs and how strongly to draw it (0-255). */
@@ -252,26 +266,17 @@ public final class MapExporter {
 		int setting = AtlasConfig.get().trails;
 		if (storage == null || setting == 0) return out;
 		double reach = Trails.reach(AtlasConfig.get().trailLength);
-		List<Trails.Trip> trips = storage.trails().trips();
-		int first = Math.max(0, setting == 1 ? trips.size() - 1 : 0);
-		double behind = 0;
-		for (int t = trips.size() - 1; t >= first && behind < reach; t--) {
-			int age = trips.size() - 1 - t;
-			int alpha = age == 0 ? 0xE6 : age == 1 ? 0xA0 : 0x70;
-			List<Trails.Line> lines = trips.get(t).lines();
-			for (int l = lines.size() - 1; l >= 0 && behind < reach; l--) {
-				Trails.Line line = lines.get(l);
-				int a = Math.round(alpha * Trails.fade(behind, reach));
-				if (line.dimension().equals(dimension) && line.size() >= 2 && a >= 8) {
-					int[] points = new int[line.size() * 2];
-					for (int i = 0; i < line.size(); i++) {
-						points[2 * i] = line.x(i);
-						points[2 * i + 1] = line.z(i);
-					}
-					out.add(new Route(points, a));
-				}
-				behind += line.length();
+		for (Trails.Shown shown : storage.trails().shown(dimension, setting == 1, reach)) {
+			// One strength per line, from its newest point (the atlas fades along each dash instead).
+			int a = shown.newestAlpha(reach);
+			Trails.Line line = shown.line();
+			if (line.size() < 2 || a < 8) continue;
+			int[] points = new int[line.size() * 2];
+			for (int i = 0; i < line.size(); i++) {
+				points[2 * i] = line.x(i);
+				points[2 * i + 1] = line.z(i);
 			}
+			out.add(new Route(points, a));
 		}
 		return out;
 	}

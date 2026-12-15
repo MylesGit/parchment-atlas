@@ -51,6 +51,41 @@ public final class Trails {
 		return (float) ((reach - behind) / (reach - fadeStart));
 	}
 
+	/**
+	 * A line the map shows: how strongly its session is drawn ({@code alpha}, 0-255: the latest strongest, older
+	 * sessions fainter) and how far, in blocks walked, its newest point is behind your latest step. Along the line,
+	 * {@link #fade} of the distance behind says how much of that strength is left.
+	 */
+	public record Shown(Line line, int alpha, double endBehind) {
+		/** The strength of the line's newest point. */
+		public int newestAlpha(double reach) {
+			return Math.round(alpha * fade(endBehind, reach));
+		}
+	}
+
+	/** Session strengths, newest first: the latest session, the one before, and older. */
+	static final int[] SESSION_ALPHA = {0xE6, 0xA0, 0x70};
+
+	/**
+	 * The lines the map of {@code dimension} shows, newest first: the latest session's only, or every session's, back
+	 * to {@code reach} blocks walked from your latest step. Walking in every dimension counts toward the reach.
+	 */
+	public List<Shown> shown(Identifier dimension, boolean latestOnly, double reach) {
+		List<Shown> out = new ArrayList<>();
+		int first = latestOnly ? Math.max(0, trips.size() - 1) : 0;
+		double behind = 0;
+		for (int t = trips.size() - 1; t >= first && behind < reach; t--) {
+			int alpha = SESSION_ALPHA[Math.min(SESSION_ALPHA.length - 1, trips.size() - 1 - t)];
+			List<Line> lines = trips.get(t).lines();
+			for (int l = lines.size() - 1; l >= 0 && behind < reach; l--) {
+				Line line = lines.get(l);
+				if (line.dimension().equals(dimension)) out.add(new Shown(line, alpha, behind));
+				behind += line.length();
+			}
+		}
+		return out;
+	}
+
 	/** An unbroken line in one dimension, as x, z block pairs. */
 	public record Line(Identifier dimension, IntArrayList points) {
 		public int size() {

@@ -4,11 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import io.github.mylesgit.parchmentatlas.BackgroundWork;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
-import io.github.mylesgit.parchmentatlas.AtlasConfig;
-import io.github.mylesgit.parchmentatlas.gui.Theme;
 import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
-import io.github.mylesgit.parchmentatlas.tiles.TileTexture;
-import io.github.mylesgit.parchmentatlas.tiles.TileTextures;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
@@ -16,7 +12,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
-import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -77,10 +72,7 @@ public final class MapTileCache implements AutoCloseable {
 	/** The regions that keep their pixels, least recently asked for first. */
 	private final LinkedHashMap<Key, Boolean> keptPixels = new LinkedHashMap<>(32, 0.75F, true);
 	private int providerGeneration = BiomeTileProviders.generation();
-	private boolean darkMode = Theme.dark();
-	private boolean biomeColors = AtlasConfig.get().biomeColors;
-	private int biomeBlend = AtlasConfig.get().biomeBlend;
-	private boolean tornEdge = AtlasConfig.get().tornEdge;
+	private RegionArt.Style style = RegionArt.Style.current();
 	private int colorGeneration;
 	/** Bumped by {@link #clear()} so paints started before it are ignored. */
 	private int epoch;
@@ -99,22 +91,19 @@ public final class MapTileCache implements AutoCloseable {
 
 	/** Call once per frame before {@link #get}: applies changes and uploads finished regions. */
 	public void beginFrame() {
-		if (providerGeneration != BiomeTileProviders.generation() || darkMode != Theme.dark() || biomeColors != AtlasConfig.get().biomeColors
-			|| (biomeColors && biomeBlend != AtlasConfig.get().biomeBlend) || tornEdge != AtlasConfig.get().tornEdge) {
+		RegionArt.Style now = RegionArt.Style.current();
+		if (providerGeneration != BiomeTileProviders.generation() || !now.equals(style)) {
 			// Resource packs, the theme or the map style changed: every region looks different now.
 			clear();
 			providerGeneration = BiomeTileProviders.generation();
-			darkMode = Theme.dark();
-			biomeColors = AtlasConfig.get().biomeColors;
-			biomeBlend = AtlasConfig.get().biomeBlend;
-			tornEdge = AtlasConfig.get().tornEdge;
+			style = now;
 		}
 		atlas.drainChangedAreas(this::onAreaChanged);
 		int generation = atlas.surfaceColors().generation();
 		if (generation != colorGeneration) {
 			// A biome's measured color arrived or changed. Repaint in the background; old images stay up meanwhile.
 			colorGeneration = generation;
-			if (biomeColors) markAllStale();
+			if (style.colors()) markAllStale();
 		}
 		uploadFinished();
 		submitsThisFrame = 0;
@@ -173,35 +162,19 @@ public final class MapTileCache implements AutoCloseable {
 	private void submit(Key key, Entry entry) {
 		submitsThisFrame++;
 		entry.stale = false;
-		TileGrid grid = TileGrid.capture(atlas, key.regionX(), key.regionZ(), key.step(), biomeColors);
-		if (grid.isEmpty()) {
+		RegionArt.Job job = RegionArt.capture(atlas, key.regionX(), key.regionZ(), key.step(), style);
+		if (job == null) {
 			release(entry);
 			return;
-		}
-		Map<TileTexture, int[]> sheets = new IdentityHashMap<>();
-		for (TileTexture t : grid.textures()) {
-			int[] pixels = TileTextures.pixels(t);
-			if (pixels != null) sheets.put(t, pixels);
 		}
 		entry.pending = true;
 		pendingCount++;
 		int startedEpoch = epoch;
-		boolean dark = darkMode;
-		int blend = biomeBlend;
-		boolean torn = tornEdge;
 		BackgroundWork.PAINTER.execute(() -> {
 			byte[] png = null;
 			int[] kept = null;
 			try {
-				byte[] outline = grid.hasColors() ? new byte[RegionPainter.REGION_PX * RegionPainter.REGION_PX] : null;
-				int[] pixels = RegionPainter.paint(grid, key.regionX(), key.regionZ(), key.step(), sheets::get, outline, torn);
-				// Colored land may reach a few pixels into a neighboring region that has nothing explored (see TornEdge).
-				if (pixels == null && torn && grid.hasColors()) pixels = new int[RegionPainter.REGION_PX * RegionPainter.REGION_PX];
-				if (pixels != null) {
-					if (grid.hasColors()) BiomeColors.apply(pixels, outline, grid, key.regionX(), key.regionZ(), key.step(), dark, blend, torn);
-					else if (dark) for (int i = 0; i < pixels.length; i++) pixels[i] = Theme.ink(pixels[i]);
-				}
-				if (torn) pixels = TornEdge.apply(pixels, grid, key.regionX(), key.regionZ(), key.step(), dark);
+				int[] pixels = job.paint();
 				if (pixels != null) {
 					png = PngEncoder.encode(pixels, RegionPainter.REGION_PX, RegionPainter.REGION_PX);
 					kept = pixels;
