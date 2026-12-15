@@ -6,7 +6,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
-- With *Map Colors: Biomes*, the Nether's lava sea is painted lava orange instead of taking the color of the biome above it. A chunk counts once at least half of it is open lava at the sea's surface; lava sealed under netherrack doesn't. Chunks you've already mapped pick it up the next time they load. *Ink Only* maps look the same as before.
+- The Nether is mapped like the Overworld. The map looks through the roof to the highest cavern floor, so it shows the ground you walk on, with its hills and valleys (soul sand valleys show their plateaus and islands), instead of the biome at one fixed height. With *Map Colors: Biomes*, Nether biomes take the color of their real floor blocks, measured as in the Overworld, and the lava sea and lava lakes are painted lava orange. Chunks you've already mapped update the next time they load.
 
 ## 1.4.2
 

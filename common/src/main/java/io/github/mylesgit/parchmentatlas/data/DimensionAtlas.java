@@ -166,12 +166,12 @@ public final class DimensionAtlas {
 		return k;
 	}
 
-	/** Records whether a chunk lies over an open lava sea (see {@link SurfaceColors#setLavaSea}). */
+	/** Records whether a chunk is mostly lava from above (see {@link SurfaceColors#setLavaSea}). */
 	public void setLavaSea(int chunkX, int chunkZ, boolean lava) {
 		if (surfaceColors.setLavaSea(chunkX, chunkZ, lava)) changedAreas.add(pack(chunkX >> CHANGE_CELL_SHIFT, chunkZ >> CHANGE_CELL_SHIFT));
 	}
 
-	/** Whether the chunk {@link #getTileKey} picks for this map tile lies over an open lava sea. */
+	/** Whether the chunk {@link #getTileKey} picks for this map tile is mostly lava from above. */
 	public boolean isLavaSea(int chunkX, int chunkZ, int step) {
 		if (step <= 1) return surfaceColors.isLavaSea(chunkX, chunkZ);
 		int half = step / 2;

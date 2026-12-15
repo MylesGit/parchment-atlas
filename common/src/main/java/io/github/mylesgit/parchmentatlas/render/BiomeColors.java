@@ -21,8 +21,8 @@ public final class BiomeColors {
 	}
 
 	/**
-	 * The color of a chunk over an open lava sea (the Nether's lava ocean), in place of its biome's: the glowing
-	 * orange of lava seen from above.
+	 * The color of a chunk that is mostly lava from above (the Nether's lava sea and lava lakes), in place of its
+	 * biome's: the glowing orange of lava.
 	 */
 	public static final int LAVA = 0xFFD5631A;
 

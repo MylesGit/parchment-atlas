@@ -17,8 +17,8 @@ import java.util.Map;
  * A biome's color is "published" once it has enough samples, and republished only when it drifts noticeably, so
  * the map isn't repainted for every chunk. {@link #generation()} counts publishes.
  * <p>
- * Also which chunks lie over an open lava sea (the Nether's), which the colored map paints lava-colored. The plain
- * map keeps drawing the biome there.
+ * Also which chunks are mostly lava seen from above (the Nether's lava sea and lava lakes), which the colored map
+ * paints lava-colored. The plain map keeps drawing the biome there.
  */
 public final class SurfaceColors {
 	/** Samples (16 per chunk) before a biome's color is trusted. */
@@ -32,7 +32,7 @@ public final class SurfaceColors {
 	private final Map<Identifier, Integer> published = new HashMap<>();
 	private int generation;
 	private boolean dirty;
-	/** Chunks over an open lava sea, packed with {@link DimensionAtlas#pack}. */
+	/** Chunks that are mostly lava from above, packed with {@link DimensionAtlas#pack}. */
 	private final LongOpenHashSet lavaSea = new LongOpenHashSet();
 
 	public void add(Identifier biome, int rgb) {
@@ -59,7 +59,7 @@ public final class SurfaceColors {
 		return c == null ? 0 : 0xFF000000 | c;
 	}
 
-	/** Records whether a chunk lies over an open lava sea; returns whether that changed. */
+	/** Records whether a chunk is mostly lava from above; returns whether that changed. */
 	public boolean setLavaSea(int chunkX, int chunkZ, boolean lava) {
 		long pos = DimensionAtlas.pack(chunkX, chunkZ);
 		boolean changed = lava ? lavaSea.add(pos) : lavaSea.remove(pos);
