@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+## 1.4.2
+
 - *Teleport here* takes you to the marker's height when it kept one (where you stood when you marked it, where you died, or the ground or water it was placed on), with `/tp`. For a marker without a height it puts you on the top block that has air above it, so markers out at sea, on lakes and on rivers put you on the water's surface. Before, it always used `/spreadplayers`, which won't put anyone on water, so those markers failed. Without a height, the Nether and the End still use `/spreadplayers`.
 - Markers placed on the map over the End's void no longer say they're far below you: there's no ground there to measure from.
 - *Export Markers* on the settings' Markers tab is now *Share Markers*, next to *Share Map*: both make a file for a friend's atlas, and "export" now only means saving the map as a PNG.
@@ -13,6 +15,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Undo (`Ctrl+Z`) now also takes back a dropped marker file, all its markers in one step, and the markers from a shared map. Undoing an old edit to a death marker no longer brings it back after *Latest death only* removed it.
 - Checked-off to-dos look the same everywhere: dimmed on the minimap too, and dimmed with their checkbox on exported maps (open to-dos get their empty box there as well).
 - On Fabric, the mod list (Mod Menu) now links to the issue tracker and source code, as NeoForge's already did.
+- Hovering the marker list's scrollbar no longer rings the marker in the row underneath it on the map.
 
 ## 1.4.1
 
