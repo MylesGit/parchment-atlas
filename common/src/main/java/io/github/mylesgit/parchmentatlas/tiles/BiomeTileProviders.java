@@ -57,6 +57,14 @@ public final class BiomeTileProviders {
 		return lava == null ? null : lava.getTexture(chunkX, chunkZ, null);
 	}
 
+	/** Whether a tile texture is the lava art. */
+	public static boolean isLava(TileTexture texture) {
+		TerrainTileProvider lava = providers.get(LAVA);
+		if (lava == null) return false;
+		for (List<TileTexture> options : lava.textures().values()) if (options.contains(texture)) return true;
+		return false;
+	}
+
 	public static void clearFallbacks() {
 		fallbackCache.clear();
 		lookalikes.clear();

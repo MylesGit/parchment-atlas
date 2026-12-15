@@ -201,7 +201,7 @@ public final class BiomeColors {
 
 	/**
 	 * For unexplored ground beside colored tiles: the paper color of the colored tiles among the four round this
-	 * pixel, weighted by nearness (land preferred, then water), or 0 if none of them is colored.
+	 * pixel, weighted by nearness (land preferred, then water), or 0 if none of them is colored. Lava gives none.
 	 */
 	private static int edgePaper(int[] colors, boolean[] water, int[] paperOf, int x0, int z0, float wx, float wz, int side) {
 		int[] corner = {z0 * side + x0, z0 * side + x0 + 1, (z0 + 1) * side + x0, (z0 + 1) * side + x0 + 1};
@@ -210,7 +210,8 @@ public final class BiomeColors {
 			float[] w = new float[4];
 			float total = 0;
 			for (int k = 0; k < 4; k++) {
-				if (colors[corner[k]] == 0 || water[corner[k]] != wantWater) continue;
+				// Lava doesn't bleed past its rim: its color stays inside the art.
+				if (colors[corner[k]] == 0 || colors[corner[k]] == LAVA || water[corner[k]] != wantWater) continue;
 				w[k] = Math.max(base[k], 0.001F);
 				total += w[k];
 			}
@@ -374,13 +375,15 @@ public final class BiomeColors {
 				int cornerLabel = beyond(grid, (tx + dx) * step, (tz + dz) * step, own + dx + dz * side, colors, water, own);
 				// Water touching land only diagonally gives it nothing: the land tile rounds its own corner, and what
 				// the water tile has there is the space between its shore line and its ripples.
-				if (water[own] && cornerLabel > 0) cornerLabel = OWN;
+				if (water[own] && cornerLabel > 0 && colors[own] != LAVA) cornerLabel = OWN;
 				if (sideLabel == OWN && endLabel == OWN && cornerLabel == OWN) continue;
+				// Lava's rim is bold and has spikes reaching out from it: everything past the rim is the shore's.
+				boolean lava = colors[own] == LAVA;
 				for (int ly = 0; ly < sub; ly++) {
 					for (int lx = 0; lx < sub; lx++) {
 						int i = (sy + ly) * n + sx + lx;
 						byte m = mask[i];
-						if (m == SheetMasks.INSIDE) continue;
+						if (lava ? (m & (SheetMasks.PAST_RIM | SheetMasks.BLANK)) == 0 : (m & ~SheetMasks.PAST_RIM) == SheetMasks.INSIDE) continue;
 						// Distance to the outer side and outer end: the nearer one is what this pixel looks out on.
 						int toSide = dx < 0 ? lx : sub - 1 - lx, toEnd = dz < 0 ? ly : sub - 1 - ly;
 						int label;
@@ -392,16 +395,17 @@ public final class BiomeColors {
 						boolean blank = pixels[i] >>> 24 == 0;
 						boolean past = (m & SheetMasks.BLANK) != 0 && blank;
 						if (label == OUTSIDE || label == VOID) {
-							if (past) owner[i] = label;
-						} else if (water[own] ? past : (m & (SheetMasks.DRAWN | SheetMasks.ALL_WATER)) != 0) {
+							if (lava || past) owner[i] = label;
+						} else if (lava || (water[own] ? past : (m & (SheetMasks.DRAWN | SheetMasks.ALL_WATER)) != 0)) {
 							owner[i] = label;
 						}
 					}
 				}
 			}
 		}
-		adoptLoneShorePixels(owner, pixels, water, n, side);
+		adoptLoneShorePixels(owner, pixels, water, colors, n, side);
 		dropLoneSpecksOutside(owner, colors, n, side);
+		dropLavaFlecks(owner, colors, n, side);
 		return owner;
 	}
 
@@ -410,7 +414,7 @@ public final class BiomeColors {
 	 * the water. Tile pieces are judged one at a time, so where four tiles meet, the last pixel or two of a shore
 	 * line can otherwise keep the land's ink, a speck of sand in the sea. Two passes close two-pixel gaps.
 	 */
-	private static void adoptLoneShorePixels(int[] owner, int[] pixels, boolean[] water, int n, int side) {
+	private static void adoptLoneShorePixels(int[] owner, int[] pixels, boolean[] water, int[] colors, int n, int side) {
 		for (int pass = 0; pass < 2; pass++) {
 			int[] adopted = new int[owner.length];
 			for (int y = 1; y < n - 1; y++) {
@@ -423,8 +427,8 @@ public final class BiomeColors {
 							if (dx == 0 && dy == 0) continue;
 							int j = (y + dy) * n + x + dx;
 							int o = owner[j], waterLabel = OWN;
-							if (o > 0 && water[o - 1]) waterLabel = o;
-							else if (o == OWN && water[tileOf(x + dx, y + dy, side)]) waterLabel = tileOf(x + dx, y + dy, side) + 1;
+							if (o > 0 && water[o - 1] && colors[o - 1] != LAVA) waterLabel = o;
+							else if (o == OWN && water[tileOf(x + dx, y + dy, side)] && colors[tileOf(x + dx, y + dy, side)] != LAVA) waterLabel = tileOf(x + dx, y + dy, side) + 1;
 							if (waterLabel == OWN) continue;
 							waterNeighbors++;
 							if (pixels[j] >>> 24 != 0) waterInk++;
@@ -464,6 +468,53 @@ public final class BiomeColors {
 			}
 		}
 		for (int i : dropped) owner[i] = VOID;
+	}
+
+	/** Lava pieces smaller than this, cut off from their lake, are flecks of the rim's art: they take the shore. */
+	private static final int LAVA_FLECK = 24;
+
+	/**
+	 * Lava-colored flecks out past a lava rim (faint marks of the art round a one-chunk pond, where the rim is too
+	 * small for its outline to be traced) join the ground round them, so lava's color only shows inside its rim.
+	 * A fleck is a small patch of lava-owned pixels with no path to the rest of the lake; ones touching the region's
+	 * edge are left alone, as the lake may go on in the next region.
+	 */
+	private static void dropLavaFlecks(int[] owner, int[] colors, int n, int side) {
+		boolean[] seen = new boolean[owner.length];
+		int[] queue = new int[owner.length];
+		for (int start = 0; start < owner.length; start++) {
+			if (seen[start] || !lavaOwned(owner, colors, start, n, side)) continue;
+			int tail = 0;
+			queue[tail++] = start;
+			seen[start] = true;
+			boolean edge = false;
+			int land = OWN;
+			for (int head = 0; head < tail; head++) {
+				int i = queue[head], x = i % n, y = i / n;
+				if (x == 0 || y == 0 || x == n - 1 || y == n - 1) edge = true;
+				for (int d = 0; d < 4; d++) {
+					int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0);
+					if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+					int j = ny * n + nx;
+					if (lavaOwned(owner, colors, j, n, side)) {
+						if (!seen[j]) {
+							seen[j] = true;
+							queue[tail++] = j;
+						}
+					} else if (land == OWN) {
+						land = owner[j] == OWN ? tileOf(nx, ny, side) + 1 : owner[j];
+					}
+				}
+			}
+			if (edge || tail >= LAVA_FLECK || land == OWN) continue;
+			for (int k = 0; k < tail; k++) owner[queue[k]] = land;
+		}
+	}
+
+	private static boolean lavaOwned(int[] owner, int[] colors, int i, int n, int side) {
+		int o = owner[i];
+		if (o == OWN) return colors[tileOf(i % n, i / n, side)] == LAVA;
+		return o > 0 && colors[o - 1] == LAVA;
 	}
 
 	private static int tileOf(int x, int y, int side) {
