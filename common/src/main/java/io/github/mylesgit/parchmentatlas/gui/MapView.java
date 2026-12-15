@@ -64,6 +64,39 @@ record MapView(int left, int top, int width, int height, double centerX, double 
 	}
 
 	/**
+	 * The map regions (squares of {@code regionBlocks} blocks, as the region cache paints them) that cover the map,
+	 * plus {@code marginBlocks} on every side. {@code factor} is how many of this map's blocks one block of the
+	 * regions' own world takes up: 1 for this dimension's map, {@link PortalOverlay#factor} for the other dimension's
+	 * art laid over it.
+	 */
+	Regions regions(int regionBlocks, double factor, double marginBlocks) {
+		return new Regions(
+			Math.floorDiv((int) Math.floor((bookToWorldX(left) - marginBlocks) / factor), regionBlocks),
+			Math.floorDiv((int) Math.floor((bookToWorldZ(top) - marginBlocks) / factor), regionBlocks),
+			Math.floorDiv((int) Math.floor((bookToWorldX(right()) + marginBlocks) / factor), regionBlocks),
+			Math.floorDiv((int) Math.floor((bookToWorldZ(bottom()) + marginBlocks) / factor), regionBlocks));
+	}
+
+	/** A block of map regions, by region index, inclusive at both ends. */
+	record Regions(int minX, int minZ, int maxX, int maxZ) {
+		int columns() {
+			return maxX - minX + 1;
+		}
+
+		int rows() {
+			return maxZ - minZ + 1;
+		}
+
+		long count() {
+			return (long) columns() * rows();
+		}
+
+		boolean contains(int regionX, int regionZ) {
+			return regionX >= minX && regionX <= maxX && regionZ >= minZ && regionZ <= maxZ;
+		}
+	}
+
+	/**
 	 * The fraction of a book pixel the map's chunk grid sits off whole book pixels. Shading drawn chunk by chunk with
 	 * whole-pixel fills is moved by this, so it covers the map's chunks exactly and moves with them.
 	 */

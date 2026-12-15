@@ -1,6 +1,7 @@
 package io.github.mylesgit.parchmentatlas;
 
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
+import io.github.mylesgit.parchmentatlas.data.DeathWatcher;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.render.MapTileCache;
 import net.minecraft.resources.Identifier;
@@ -10,8 +11,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The atlas open for the world you're in: its storage, the map textures drawn from it, and where you left each
- * dimension's map. A session starts when an atlas is opened for a world (joining, or "Use that atlas") and is closed,
+ * The atlas open for the world you're in: its storage, the map textures drawn from it, where you left each
+ * dimension's map, and the death watcher that adds its skulls. A session starts when an atlas is opened for a world (joining, or "Use that atlas") and is closed,
  * saving it, when another takes its place or you leave, so nothing in it can outlive its world.
  */
 public final class AtlasSession {
@@ -23,9 +24,16 @@ public final class AtlasSession {
 	private int ticksSinceSave;
 	/** Where each dimension's map was left, so switching tabs keeps your place and the atlas reopens where you looked. */
 	private final Map<Identifier, double[]> mapCenters = new HashMap<>();
+	/** Starts over with each atlas, so the death you had before it opened gets no new marker. */
+	private final DeathWatcher deaths = new DeathWatcher(ParchmentAtlas.id("custom/skull"));
 
 	AtlasSession(AtlasStorage storage) {
 		this.storage = storage;
+	}
+
+	/** Death markers for this atlas, from the death location the game reports. */
+	public DeathWatcher deaths() {
+		return deaths;
 	}
 
 	public AtlasStorage storage() {

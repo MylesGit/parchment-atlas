@@ -1,7 +1,7 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.data.BiomeFinder;
-import io.github.mylesgit.parchmentatlas.data.MarkerHistory;
+import io.github.mylesgit.parchmentatlas.data.Markers;
 import io.github.mylesgit.parchmentatlas.data.MapShare;
 import io.github.mylesgit.parchmentatlas.data.MarkerShare;
 import io.github.mylesgit.parchmentatlas.data.WorldAtlases;
@@ -13,6 +13,7 @@ import io.github.mylesgit.parchmentatlas.render.BiomeColors;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.Platform;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
+import io.github.mylesgit.parchmentatlas.data.DeathWatcher;
 import io.github.mylesgit.parchmentatlas.data.ChunkScanner;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.data.Marker;
@@ -20,7 +21,6 @@ import io.github.mylesgit.parchmentatlas.data.TileKey;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.render.MapExporter;
-import io.github.mylesgit.parchmentatlas.render.RegionPainter;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -43,6 +43,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * The atlas: a hand-drawn map of explored biomes inside a book.
@@ -61,23 +62,17 @@ public class AtlasScreen extends Screen {
 	static final int MAP_X = 17, MAP_Y = 11;
 	/** Below this the book is drawn at this size and scaled down instead (tiny windows / huge GUI scale). */
 	private static final int MIN_BOOK_W = 240, MIN_BOOK_H = 170;
-	/** Caps map regions on screen (each is one cached texture) by limiting how far out you can zoom on huge screens. */
-	private static final int MAX_VISIBLE_REGIONS = 160;
 	private static final int PAN_STEP = 24;
 	/** The list panel: a row of tabs (markers, to-dos, biomes), the search box, then rows. */
 	private static final long EXPORT_MESSAGE_MILLIS = 12_000;
 
-	/** {tile size in book pixels, chunks per tile}; one tile shows one chunk until zoomed far out. */
-	private static final int[][] ZOOM_LEVELS = {{8, 16}, {8, 8}, {8, 4}, {8, 2}, {8, 1}, {16, 1}, {32, 1}, {64, 1}};
-	private static final int DEFAULT_ZOOM = 5;
-
 	private enum Mode { NORMAL, RULER }
 
 	// Remembered between openings, like a real book left open at a page.
-	private static int zoom = DEFAULT_ZOOM;
 	private static boolean markersHidden = false;
 
-	private double centerX, centerZ;
+	/** Where the map is looking and how far it's zoomed (the zoom is remembered between openings). */
+	private final MapCamera camera = new MapCamera();
 	/** The dimension shown, or null for the one you're in. Every opening starts on your own dimension. */
 	private @Nullable Identifier viewing;
 	private Mode mode = Mode.NORMAL;
@@ -147,9 +142,9 @@ public class AtlasScreen extends Screen {
 		bookY = layout.y();
 		mapW = bookW - 2 * MAP_X;
 		mapH = bookH - 2 * MAP_Y;
-		setZoom(zoom);
+		camera.setMap(MAP_X, MAP_Y, mapW, mapH);
 		LocalPlayer player = minecraft.player;
-		if (player != null && centerX == 0 && centerZ == 0) {
+		if (player != null && camera.unplaced()) {
 			reopen();
 			AtlasStorage storage = ParchmentAtlas.storage();
 			if (!AtlasConfig.get().seenGuide && storage != null) {
@@ -190,7 +185,7 @@ public class AtlasScreen extends Screen {
 		addMatchButtons();
 
 		// Died since the atlas was last open: say where the skull went, and take you there on a click.
-		ParchmentAtlas.DeathNotice death = ParchmentAtlas.takeDeathNotice();
+		DeathWatcher.Notice death = ParchmentAtlas.takeDeathNotice();
 		if (death != null) {
 			Marker skull = death.marker();
 			notice(Component.translatable("gui.parchment_atlas.death_notice", skull.x(), skull.z()),
@@ -218,7 +213,7 @@ public class AtlasScreen extends Screen {
 
 	private void undo() {
 		AtlasStorage storage = ParchmentAtlas.storage();
-		MarkerHistory.Change change = storage == null ? null : storage.history().undo(storage);
+		Markers.Change change = storage == null ? null : storage.markers().undo();
 		if (change != null) {
 			AtlasSounds.turnBack();
 			afterHistory(change, "gui.parchment_atlas.history.undone");
@@ -227,7 +222,7 @@ public class AtlasScreen extends Screen {
 
 	private void redo() {
 		AtlasStorage storage = ParchmentAtlas.storage();
-		MarkerHistory.Change change = storage == null ? null : storage.history().redo(storage);
+		Markers.Change change = storage == null ? null : storage.markers().redo();
 		if (change != null) {
 			AtlasSounds.turnBack();
 			afterHistory(change, "gui.parchment_atlas.history.redone");
@@ -235,7 +230,7 @@ public class AtlasScreen extends Screen {
 	}
 
 	/** Shows what was undone or redone: switches to its dimension and brings the marker into view if needed. */
-	private void afterHistory(MarkerHistory.Change change, String noticeKey) {
+	private void afterHistory(Markers.Change change, String noticeKey) {
 		if (!change.dimension().equals(viewedDimension())) switchTo(change.dimension());
 		Marker m = change.subject();
 		double mx = worldToBookX(m.x() + 0.5), my = worldToBookY(m.z() + 0.5);
@@ -351,7 +346,7 @@ public class AtlasScreen extends Screen {
 		Identifier dimension = viewedDimension();
 		if (storage == null || dimension == null) return;
 		Marker marker = new Marker(shared.x(), shared.z(), ParchmentAtlas.id("custom/point"), shared.name(), false);
-		storage.history().add(storage, dimension, marker);
+		storage.markers().add(dimension, marker);
 		if (searchBox != null) searchBox.setValue("");
 		setFocused(null);
 		centerOn(shared.x() + 0.5, shared.z() + 0.5);
@@ -360,7 +355,8 @@ public class AtlasScreen extends Screen {
 	}
 
 	/** "deleting "Home village"", for tooltips and notices. */
-	private Component describe(MarkerHistory.Change change) {
+	private Component describe(Markers.Change change) {
+		if (change.kind() == Markers.Kind.IMPORT) return Component.translatable("gui.parchment_atlas.history.import", change.count());
 		return Component.translatable("gui.parchment_atlas.history." + change.kind().name().toLowerCase(Locale.ROOT), displayName(change.subject()));
 	}
 
@@ -407,7 +403,7 @@ public class AtlasScreen extends Screen {
 					case EDIT -> minecraft.gui.setScreen(new MarkerEditScreen(this, menu.dimension(), m.x(), m.z(), m));
 					case TODO -> {
 						if (m.isTodo()) toggleTask(storage, menu.dimension(), m);
-						else storage.history().edit(storage, menu.dimension(), m, m.withTask(Marker.Task.OPEN));
+						else storage.markers().edit(menu.dimension(), m, m.withTask(Marker.Task.OPEN));
 					}
 					case SHARE -> {
 						String text = MarkerShare.shareText(displayName(m), m.x(), m.z());
@@ -424,7 +420,7 @@ public class AtlasScreen extends Screen {
 						Teleport.to(m, menu.dimension());
 					}
 					case DELETE -> {
-						storage.history().delete(storage, menu.dimension(), m);
+						storage.markers().delete(menu.dimension(), m);
 						AtlasSounds.erase();
 						notice(Component.translatable("gui.parchment_atlas.undo.notice", displayName(m)), true, UNDO_NOTICE_MILLIS);
 					}
@@ -446,9 +442,7 @@ public class AtlasScreen extends Screen {
 	 * map to the right of the list, not the middle of the whole page.
 	 */
 	void centerOn(double worldX, double worldZ) {
-		double visibleMiddle = (visibleMapLeft() + MAP_X + mapW) / 2.0;
-		centerX = worldX - (visibleMiddle - (MAP_X + mapW / 2.0)) / pixelsPerBlock();
-		centerZ = worldZ;
+		camera.centerOn(worldX, worldZ, visibleMapLeft());
 	}
 
 	/** The left edge of the map not covered by the list, in book pixels. */
@@ -483,7 +477,7 @@ public class AtlasScreen extends Screen {
 		int y = zoomButtonY();
 		for (int which : new int[]{-1, 1}) {
 			int x = zoomButtonX(which);
-			boolean atLimit = which > 0 ? zoom >= ZOOM_LEVELS.length - 1 : zoom <= minZoom();
+			boolean atLimit = which > 0 ? camera.closest() : camera.farthest();
 			g.fill(x - 1, y - 1, x + ZOOM_BUTTON + 1, y + ZOOM_BUTTON + 1, Theme.inkSoft());
 			g.fill(x, y, x + ZOOM_BUTTON, y + ZOOM_BUTTON, which == hovered && !atLimit ? Theme.hover() : Theme.labelBacking());
 			int c = atLimit ? (Theme.inkSoft() & 0xFFFFFF) | 0x60000000 : Theme.ink();
@@ -507,7 +501,7 @@ public class AtlasScreen extends Screen {
 
 	/** Zooms one step, keeping the middle of the map in place. */
 	private void zoomStep(int direction) {
-		setZoom(zoom + direction);
+		camera.zoomBy(direction);
 	}
 
 	private static final long SETUP_NOTICE_MILLIS = 12000;
@@ -598,8 +592,7 @@ public class AtlasScreen extends Screen {
 			centerOnPlayer();
 			return;
 		}
-		centerX = saved[0];
-		centerZ = saved[1];
+		camera.setCenter(saved[0], saved[1]);
 		LocalPlayer player = minecraft.player;
 		boolean onScreen = player != null && inMap(worldToBookX(player.getX()), worldToBookY(player.getZ()));
 		if (!onScreen) notice(Component.translatable("gui.parchment_atlas.left_off"), this::returnToPlayer, 5000);
@@ -614,7 +607,7 @@ public class AtlasScreen extends Screen {
 	/** Notes where the map of {@code dimension} is left, for {@link #reopen} and switching back to its tab. */
 	private void rememberCenter(@Nullable Identifier dimension) {
 		AtlasSession session = ParchmentAtlas.session();
-		if (session != null && dimension != null) session.rememberMapCenter(dimension, centerX, centerZ);
+		if (session != null && dimension != null) session.rememberMapCenter(dimension, camera.centerX(), camera.centerZ());
 	}
 
 	private void centerOnPlayer() {
@@ -625,17 +618,9 @@ public class AtlasScreen extends Screen {
 
 	// ---- coordinate helpers -------------------------------------------------------------------------------------
 
-	private static int tilePixels() {
-		return ZOOM_LEVELS[zoom][0];
-	}
-
-	private static int tileChunks() {
-		return ZOOM_LEVELS[zoom][1];
-	}
-
 	/** Book pixels per world block. */
-	private static double pixelsPerBlock() {
-		return tilePixels() / (16.0 * tileChunks());
+	private double pixelsPerBlock() {
+		return camera.pixelsPerBlock();
 	}
 
 	private double toBookX(double screenX) {
@@ -656,8 +641,7 @@ public class AtlasScreen extends Screen {
 
 	/** Where the world sits on the page right now. */
 	private MapView view() {
-		return MapView.of(MAP_X, MAP_Y, mapW, mapH, centerX, centerZ, pixelsPerBlock(), bookX, bookY, bookScale,
-			Minecraft.getInstance().getWindow().getGuiScale());
+		return camera.view(bookX, bookY, bookScale, Minecraft.getInstance().getWindow().getGuiScale());
 	}
 
 	private double worldToBookX(double worldX) {
@@ -756,19 +740,17 @@ public class AtlasScreen extends Screen {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		int[] bounds = storage == null ? null : storage.getDimension(dimension).bounds();
 		if (saved != null) {
-			centerX = saved[0];
-			centerZ = saved[1];
+			camera.setCenter(saved[0], saved[1]);
 		} else if (viewing == null) {
 			centerOnPlayer();
 		} else if (from != null && dimension.equals(PortalOverlay.partner(from))) {
 			// Overworld <-> Nether: the same place at the other scale, as a portal would take you.
-			centerX *= PortalOverlay.factor(dimension);
-			centerZ *= PortalOverlay.factor(dimension);
+			double factor = PortalOverlay.factor(dimension);
+			camera.setCenter(camera.centerX() * factor, camera.centerZ() * factor);
 		} else if (bounds != null) {
-			centerX = (bounds[0] + bounds[2] + 1) * 8.0;
-			centerZ = (bounds[1] + bounds[3] + 1) * 8.0;
+			camera.setCenter((bounds[0] + bounds[2] + 1) * 8.0, (bounds[1] + bounds[3] + 1) * 8.0);
 		} else {
-			centerX = centerZ = 0;
+			camera.setCenter(0, 0);
 		}
 	}
 
@@ -793,6 +775,7 @@ public class AtlasScreen extends Screen {
 	}
 
 	private float markerScale() {
+		int zoom = camera.zoom();
 		float base = zoom >= 5 ? 0.75F : zoom >= 3 ? 0.6F : 0.5F;
 		return base * AtlasConfig.get().markerSize.factor;
 	}
@@ -826,7 +809,7 @@ public class AtlasScreen extends Screen {
 			g.text(font, noWorld, (width - font.width(noWorld)) / 2, height / 2, Theme.ink(), false);
 			return;
 		}
-		List<Marker> markers = storage.getMarkers(dimension);
+		List<Marker> markers = storage.markers().in(dimension);
 		if (list.isOpen()) list.refresh(markers, atlas, searchBox == null ? "" : searchBox.getValue().strip().toLowerCase(Locale.ROOT));
 		// The ring on the map only makes sense for this dimension's markers.
 		Marker rowUnder = list.isOpen() ? list.rowAt(bx, by) : null;
@@ -850,11 +833,11 @@ public class AtlasScreen extends Screen {
 			// over a colored map just as they show through an ink-only one. Book Crease off leaves the map flat.
 			boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, Theme.dark());
 			g.fill(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH, sky ? BiomeColors.END_SKY : BookRenderer.plainPaper());
-			art.drawTiles(g, view, atlas, tileChunks(), tilePixels());
+			art.drawTiles(g, view, atlas, camera.tileChunks(), camera.tilePixels());
 			if (portalOverlayShown()) MapArt.drawPortalOverlay(g, view, storage, dimension);
 			if (AtlasConfig.get().bookCrease) BookRenderer.drawShade(g, 0, 0, bookW, bookH);
 			BiomeFinder finder = list.biomeFinder();
-			if (hoveredBiome != null && finder != null) MapArt.drawBiomeHighlight(g, view, finder, hoveredBiome.biome(), tileChunks());
+			if (hoveredBiome != null && finder != null) MapArt.drawBiomeHighlight(g, view, finder, hoveredBiome.biome(), camera.tileChunks());
 			MapFurniture.drawCompass(g, font, view);
 			if (AtlasConfig.get().edgeCoordinates) MapFurniture.drawEdgeTicks(g, font, view, list.isOpen() ? list.x() + list.w() : MAP_X);
 			if (!markersHidden) MapArt.drawTrails(g, view, storage, dimension);
@@ -1026,7 +1009,7 @@ public class AtlasScreen extends Screen {
 	/** Whether you've placed any marker yet, in any dimension (death markers don't count): the hint is for new players. */
 	private static boolean hasOwnMarkers(AtlasStorage storage) {
 		for (Identifier dimension : storage.mappedDimensions()) {
-			for (Marker m : storage.getMarkers(dimension)) if (!m.death()) return true;
+			for (Marker m : storage.markers().in(dimension)) if (!m.death()) return true;
 		}
 		return false;
 	}
@@ -1172,7 +1155,7 @@ public class AtlasScreen extends Screen {
 		if (partner == null) return;
 		double factor = PortalOverlay.factor(dimension);
 		float scale = markerScale() * 0.85F;
-		for (Marker marker : storage.getMarkers(partner)) {
+		for (Marker marker : storage.markers().in(partner)) {
 			double mx = worldToBookX((marker.x() + 0.5) * factor);
 			double my = worldToBookY((marker.z() + 0.5) * factor);
 			if (!nearMap(mx, my)) continue;
@@ -1188,7 +1171,7 @@ public class AtlasScreen extends Screen {
 		double factor = PortalOverlay.factor(dimension);
 		double bestDistance = 12 * markerScale() * 0.85F;
 		Marker best = null;
-		for (Marker m : storage.getMarkers(partner)) {
+		for (Marker m : storage.markers().in(partner)) {
 			double d = Math.hypot(worldToBookX((m.x() + 0.5) * factor) - bx, worldToBookY((m.z() + 0.5) * factor) - by);
 			if (d < bestDistance) {
 				best = m;
@@ -1236,7 +1219,7 @@ public class AtlasScreen extends Screen {
 	/** Names show under markers always, or once zoomed in past the default, per the Marker Labels setting. */
 	private boolean labelsShown() {
 		int setting = AtlasConfig.get().markerLabels;
-		return setting == 2 || setting == 1 && zoom > DEFAULT_ZOOM;
+		return setting == 2 || setting == 1 && camera.zoom() > MapCamera.DEFAULT_ZOOM;
 	}
 
 	private MarkerLayout.@Nullable Group groupAt(double bx, double by) {
@@ -1264,7 +1247,7 @@ public class AtlasScreen extends Screen {
 		}
 		// Overlapping markers become one icon with a count, except at the closest zoom (where they can't be spread
 		// out any further) and for the marker being dragged or highlighted from the list.
-		boolean grouping = zoom < ZOOM_LEVELS.length - 1;
+		boolean grouping = !camera.closest();
 		// Icons reach about 9 texture pixels from their middle, plus their 2-pixel paper halo. A group keeps half an
 		// icon clear round it, so a marker left out of it never looks like it was meant to be in it.
 		return MarkerLayout.of(placed, m -> !grouping || m == highlighted || isMoving(m), 11 * scale, 8 * scale, this::countBadgeBox);
@@ -1275,17 +1258,16 @@ public class AtlasScreen extends Screen {
 		float scale = markerScale();
 		List<MarkerLayout.Placed> singles = markerLayout.singles();
 		// Paper halos first, all of them, so one icon's halo never covers its neighbour.
-		int halo = Theme.halo() & 0xFFFFFF | 0xD0 << 24;
+		int halo = Theme.halo() & 0xFFFFFF | MarkerLook.HALO_ALPHA << 24;
 		for (MarkerLayout.Placed p : singles) {
 			MarkerTextures.get(p.marker().icon()).drawHalo(g, (float) p.x(), (float) p.y(), scale, p.marker().colored(), halo);
 		}
 		for (MarkerLayout.Placed p : singles) {
 			Marker marker = p.marker();
 			double mx = p.x(), my = p.y();
-			float brightness = marker == hovered ? 0.85F : 1.0F;
-			if (marker.task() == Marker.Task.DONE) brightness *= 0.6F;
-			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), brightness);
-			if (marker.isTodo()) drawTaskBadge(g, mx + 5 * scale, my - 13 * scale, marker.task());
+			MarkerLook look = MarkerLook.of(marker, marker == hovered);
+			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), look.brightness());
+			if (look.badge() != null) drawTaskBadge(g, mx + 5 * scale, my - 13 * scale, look.badge());
 			if (marker == highlighted) drawRing(g, mx, my, 14 * scale + 3);
 		}
 		// A group is just its count, so no one member's icon looks like a marker left beside it.
@@ -1307,7 +1289,7 @@ public class AtlasScreen extends Screen {
 	private void drawMarkerLabel(GuiGraphicsExtractor g, Marker marker, double cx, double top) {
 		String name = marker.label();
 		int max = 90;
-		int ink = marker.task() == Marker.Task.DONE ? Theme.inkSoft() : Theme.ink();
+		int ink = MarkerLook.of(marker, false).faintName() ? Theme.inkSoft() : Theme.ink();
 		String lettered = MapLettering.fit(name, max);
 		int[] at = anchor(g, cx - MapLettering.width(lettered) / 2.0, top);
 		boolean done = MapLabels.drawAt(g, lettered, at[0], at[1], ink);
@@ -1374,9 +1356,8 @@ public class AtlasScreen extends Screen {
 
 	/** Zooms in two steps on a group, so its markers spread apart. */
 	private void openGroup(MarkerLayout.Group group) {
-		centerX = bookToWorldX(group.x());
-		centerZ = bookToWorldZ(group.y());
-		setZoom(zoom + 2);
+		camera.setCenter(bookToWorldX(group.x()), bookToWorldZ(group.y()));
+		camera.zoomBy(2);
 	}
 
 	/** A square outline around a point, used to show which marker a list row refers to. */
@@ -1411,7 +1392,7 @@ public class AtlasScreen extends Screen {
 		Identifier dimension = viewedDimension();
 		if (storage == null || dimension == null) return;
 		double bx = aimX(), by = aimY();
-		Marker on = markersHidden ? null : markerAt(storage.getMarkers(dimension), bx, by);
+		Marker on = markersHidden ? null : markerAt(storage.markers().in(dimension), bx, by);
 		(on != null ? openRowMenu(on, dimension, bx, by) : openSpotMenu(dimension, bx, by)).selectFirst();
 	}
 
@@ -1487,7 +1468,7 @@ public class AtlasScreen extends Screen {
 	/** Distances in the list are from you, or from the middle of the map when it shows another dimension. */
 	double[] distanceOrigin() {
 		LocalPlayer player = minecraft.player;
-		return player != null && viewingOwnDimension() ? new double[]{player.getX(), player.getZ()} : new double[]{centerX, centerZ};
+		return player != null && viewingOwnDimension() ? new double[]{player.getX(), player.getZ()} : new double[]{camera.centerX(), camera.centerZ()};
 	}
 
 	static String displayName(Marker m) {
@@ -1508,7 +1489,7 @@ public class AtlasScreen extends Screen {
 	/** Open becomes done and done becomes open; markers that aren't to-dos are left alone. */
 	private void toggleTask(AtlasStorage storage, Identifier dimension, Marker marker) {
 		if (!marker.isTodo()) return;
-		storage.history().edit(storage, dimension, marker, marker.withTask(marker.task() == Marker.Task.OPEN ? Marker.Task.DONE : Marker.Task.OPEN));
+		storage.markers().edit(dimension, marker, marker.withTask(marker.task() == Marker.Task.OPEN ? Marker.Task.DONE : Marker.Task.OPEN));
 	}
 
 	/** A small checkbox (empty while open, checked when done) with its top-left corner at x, y. */
@@ -1519,9 +1500,7 @@ public class AtlasScreen extends Screen {
 		g.fill(x, y, x + 7, y + 7, Theme.ink());
 		g.fill(x + 1, y + 1, x + 6, y + 6, BookRenderer.plainPaper());
 		if (task == Marker.Task.DONE) {
-			int check = 0xFF2E7D32;
-			int[][] px = {{1, 3}, {2, 4}, {2, 3}, {3, 3}, {3, 2}, {4, 2}, {4, 1}, {5, 1}};
-			for (int[] p : px) g.fill(x + p[0], y + p[1], x + p[0] + 1, y + p[1] + 1, check);
+			for (int[] p : MarkerLook.CHECK_PIXELS) g.fill(x + p[0], y + p[1], x + p[0] + 1, y + p[1] + 1, MarkerLook.CHECK);
 		}
 		g.pose().popMatrix();
 	}
@@ -1601,7 +1580,7 @@ public class AtlasScreen extends Screen {
 		}
 		if (!inMap(bx, by)) return NOTHING;
 		if (!markersHidden) {
-			Marker marker = markerAt(storage.getMarkers(dimension), bx, by);
+			Marker marker = markerAt(storage.markers().in(dimension), bx, by);
 			if (marker != null) return new Hit.OnMarker(marker);
 			MarkerLayout.Group group = groupAt(bx, by);
 			if (group != null) return new Hit.OnGroup(group);
@@ -1826,7 +1805,7 @@ public class AtlasScreen extends Screen {
 		LocalPlayer player = viewingOwnDimension() ? minecraft.player : null;
 		if (level == null || storage == null || atlas == null || MapExporter.isRunning()) return;
 		Path folder = Platform.get().gameDir().resolve(ParchmentAtlas.MOD_ID).resolve("exports");
-		boolean started = MapExporter.start(atlas, storage.getMarkers(dimension), dimension, folder,
+		boolean started = MapExporter.start(atlas, storage.markers().in(dimension), dimension, folder,
 			player != null ? player.getX() : 0, player != null ? player.getZ() : 0, player != null ? player.getYRot() : 0, player != null,
 			visibleOnly ? visibleChunks() : null, result -> {
 				Path file = result.file();
@@ -1866,7 +1845,7 @@ public class AtlasScreen extends Screen {
 				minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, pressed.x(), pressed.z(), pressed));
 			} else if (moveX != pressed.x() || moveZ != pressed.z()) {
 				Marker moved = pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.colored(), pressed.task());
-				storage.history().edit(storage, dimension, pressed, moved.withY(MarkerHeight.ground(dimension, moveX, moveZ)));
+				storage.markers().edit(dimension, pressed, moved.withY(MarkerHeight.ground(dimension, moveX, moveZ)));
 				notice(Component.translatable("gui.parchment_atlas.moved", displayName(pressed)), false, 4000);
 			}
 			movingMarker = false;
@@ -1887,8 +1866,7 @@ public class AtlasScreen extends Screen {
 						// Locked: the drag moves the map from where it started, and the marker stays put.
 						pressedMarker = null;
 						dragging = true;
-						centerX -= (event.x() - pressX) / bookScale / pixelsPerBlock();
-						centerZ -= (event.y() - pressY) / bookScale / pixelsPerBlock();
+						camera.pan((event.x() - pressX) / bookScale, (event.y() - pressY) / bookScale);
 						if (!lockNoticeShown) {
 							lockNoticeShown = true;
 							notice(Component.translatable("gui.parchment_atlas.markers_locked"), this::toggleMarkerLock, 5000);
@@ -1910,8 +1888,7 @@ public class AtlasScreen extends Screen {
 				return true;
 			}
 			if (dragging) {
-				centerX -= dragX / bookScale / pixelsPerBlock();
-				centerZ -= dragY / bookScale / pixelsPerBlock();
+				camera.pan(dragX / bookScale, dragY / bookScale);
 				return true;
 			}
 		}
@@ -1926,30 +1903,11 @@ public class AtlasScreen extends Screen {
 			list.scrollBy(-(int) Math.signum(scrollY) * 2);
 			return true;
 		}
-		if (inMap(bx, by)) {
-			// Keep the point under the cursor in place while zooming.
-			double wx = bookToWorldX(bx), wz = bookToWorldZ(by);
-			setZoom(zoom + (scrollY > 0 ? 1 : -1));
-			centerX += wx - bookToWorldX(bx);
-			centerZ += wz - bookToWorldZ(by);
-		} else {
-			setZoom(zoom + (scrollY > 0 ? 1 : -1));
-		}
+		int steps = scrollY > 0 ? 1 : -1;
+		// Over the map, the point under the cursor stays in place while zooming.
+		if (inMap(bx, by)) camera.zoomAt(steps, bx, by);
+		else camera.zoomBy(steps);
 		return true;
-	}
-
-	private void setZoom(int newZoom) {
-		zoom = Mth.clamp(newZoom, minZoom(), ZOOM_LEVELS.length - 1);
-	}
-
-	/** The furthest zoom-out that keeps the number of map regions on screen reasonable for this map size. */
-	private int minZoom() {
-		for (int i = 0; i < ZOOM_LEVELS.length; i++) {
-			int regionPixels = RegionPainter.REGION_TILES * ZOOM_LEVELS[i][0];
-			long regions = (long) (mapW / regionPixels + 2) * (mapH / regionPixels + 2);
-			if (regions <= MAX_VISIBLE_REGIONS) return i;
-		}
-		return ZOOM_LEVELS.length - 1;
 	}
 
 	@Override
@@ -2054,17 +2012,16 @@ public class AtlasScreen extends Screen {
 			redo();
 			return true;
 		}
-		double step = PAN_STEP / pixelsPerBlock();
 		// if/else rather than switch: key codes come from InputConstants, which differ by version (GLFW on 26.2, SDL
 		// on 26.3), so they aren't guaranteed to be compile-time constants.
 		boolean pan = key == InputConstants.KEY_LEFT || key == InputConstants.KEY_A || key == InputConstants.KEY_RIGHT
 			|| key == InputConstants.KEY_D || key == InputConstants.KEY_UP || key == InputConstants.KEY_W
 			|| key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S;
 		if (pan || enter) keyboardAim = true;
-		if (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_A) centerX -= step;
-		else if (key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_D) centerX += step;
-		else if (key == InputConstants.KEY_UP || key == InputConstants.KEY_W) centerZ -= step;
-		else if (key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S) centerZ += step;
+		if (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_A) camera.pan(PAN_STEP, 0);
+		else if (key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_D) camera.pan(-PAN_STEP, 0);
+		else if (key == InputConstants.KEY_UP || key == InputConstants.KEY_W) camera.pan(0, PAN_STEP);
+		else if (key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S) camera.pan(0, -PAN_STEP);
 		else if (enter) openAimMenu();
 		else if (key == InputConstants.KEY_SPACE) returnToPlayer();
 		else if (key == Platform.get().boundKey(ParchmentAtlas.openKey).getValue()) onClose();
@@ -2085,8 +2042,8 @@ public class AtlasScreen extends Screen {
 	public boolean charTyped(CharacterEvent event) {
 		if (searchBox != null && searchBox.isFocused()) return super.charTyped(event);
 		switch (event.codepointAsString()) {
-			case "+", "=" -> setZoom(zoom + 1);
-			case "-", "_" -> setZoom(zoom - 1);
+			case "+", "=" -> camera.zoomBy(1);
+			case "-", "_" -> camera.zoomBy(-1);
 			case "?" -> helpOpen = !helpOpen;
 			case "[" -> cycleTab(-1);
 			case "]" -> cycleTab(1);
@@ -2105,22 +2062,27 @@ public class AtlasScreen extends Screen {
 	public void onFilesDrop(List<Path> paths) {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		if (storage == null) return;
-		int files = 0, added = 0;
+		int files = 0;
 		for (Path path : paths) {
 			if (path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(MapShare.EXTENSION)) {
 				addSharedMap(storage, path);
 				return;
 			}
 		}
+		// Every dropped file is read first, so the whole drop is one undo step.
+		Map<Identifier, List<Marker>> incoming = new java.util.LinkedHashMap<>();
 		for (Path path : paths) {
 			if (!path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json")) continue;
 			try (java.io.Reader reader = java.nio.file.Files.newBufferedReader(path, java.nio.charset.StandardCharsets.UTF_8)) {
-				added += storage.importMarkers(MarkerShare.fromJson(com.google.gson.JsonParser.parseReader(reader).getAsJsonObject()));
+				MarkerShare.fromJson(com.google.gson.JsonParser.parseReader(reader).getAsJsonObject())
+					.forEach((dimension, list) -> incoming.computeIfAbsent(dimension, d -> new ArrayList<>()).addAll(list));
 				files++;
 			} catch (Exception e) {
 				ParchmentAtlas.LOGGER.warn("[Parchment Atlas] Couldn't import markers from {}", path, e);
 			}
 		}
+		int added = 0;
+		for (List<Marker> list : storage.markers().importNew(incoming).values()) added += list.size();
 		notice(files == 0 ? Component.translatable("gui.parchment_atlas.import.not_markers")
 			: Component.translatable("gui.parchment_atlas.import.done", added), false, 6000);
 	}

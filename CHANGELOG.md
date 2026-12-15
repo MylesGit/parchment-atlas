@@ -10,6 +10,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Markers placed on the map over the End's void no longer say they're far below you: there's no ground there to measure from.
 - *Export Markers* on the settings' Markers tab is now *Share Markers*, next to *Share Map*: both make a file for a friend's atlas, and "export" now only means saving the map as a PNG.
 - Death markers stay in the atlas they were made in: *Merge into This World* no longer copies another atlas's death markers, and a death marker's right-click menu no longer offers *Copy to share*. Share Markers and Share Map already left them out.
+- Undo (`Ctrl+Z`) now also takes back a dropped marker file, all its markers in one step, and the markers from a shared map. Undoing an old edit to a death marker no longer brings it back after *Latest death only* removed it.
+- Checked-off to-dos look the same everywhere: dimmed on the minimap too, and dimmed with their checkbox on exported maps (open to-dos get their empty box there as well).
 - On Fabric, the mod list (Mod Menu) now links to the issue tracker and source code, as NeoForge's already did.
 
 ## 1.4.1

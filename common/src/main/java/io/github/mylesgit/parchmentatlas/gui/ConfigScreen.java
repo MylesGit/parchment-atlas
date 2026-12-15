@@ -3,6 +3,8 @@ package io.github.mylesgit.parchmentatlas.gui;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.Settings;
+import io.github.mylesgit.parchmentatlas.Settings.Tab;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.MarkerShare;
 import io.github.mylesgit.parchmentatlas.data.Trails;
@@ -18,10 +20,8 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
-import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
 /**
@@ -34,24 +34,18 @@ import java.util.function.Supplier;
 public class ConfigScreen extends Screen {
 	private static final int ROW_H = 22, TITLE_H = 12, TAB_ROW_H = 20, TAB_H = 14, PAGE_W = 220, TAB_GAP = 4;
 
-	enum Tab { GENERAL, MAP, MARKERS, TRAILS, MINIMAP }
-
-	/** The settings (AtlasConfig field names) on each tab, for its Reset button. Keep in step with {@link #settings}. */
-	private static final Map<Tab, List<String>> TAB_FIELDS = Map.of(
-		Tab.GENERAL, List.of("bookSize", "autosaveMinutes", "showScaleBar", "edgeCoordinates", "atlasSounds", "showCursorInfo"),
-		Tab.MAP, List.of("darkMode", "biomeColors", "biomeBlend", "portalOverlay", "mapLettering", "tornEdge", "bookCrease"),
-		Tab.MARKERS, List.of("markerSize", "deathMarkers", "markerLabels", "chatLinks"),
-		Tab.TRAILS, List.of("trails", "trailColor", "trailLength"),
-		Tab.MINIMAP, List.of("minimap", "minimapShape", "minimapSize", "minimapZoom", "minimapCorner", "minimapCoordinates", "minimapRotate"));
-
 	/**
-	 * One setting: its label, how to step it (by +1 or -1), its tooltip, its tab, and when it applies (with the
-	 * tooltip that says why not, otherwise).
+	 * One setting's row: its label, the setting (see {@link Settings}: its tab, values and what changes with it), its
+	 * tooltip, and when it applies (with the tooltip that says why not, otherwise).
 	 */
-	private record Setting(Supplier<Component> label, IntConsumer step, String tooltipKey, Tab tab,
+	private record Setting(Supplier<Component> label, Settings.Setting value, String tooltipKey,
 			BooleanSupplier applies, @Nullable String notApplicableKey) {
-		Setting(Supplier<Component> label, IntConsumer step, String tooltipKey, Tab tab) {
-			this(label, step, tooltipKey, tab, () -> true, null);
+		Setting(Supplier<Component> label, Settings.Setting value, String tooltipKey) {
+			this(label, value, tooltipKey, () -> true, null);
+		}
+
+		Tab tab() {
+			return value.tab();
 		}
 	}
 
@@ -91,24 +85,6 @@ public class ConfigScreen extends Screen {
 		return Component.translatable(key + "." + e.name().toLowerCase(Locale.ROOT));
 	}
 
-	/** The next or previous of {@code count} values, wrapping around. */
-	private static int cycle(int value, int direction, int count) {
-		return Math.floorMod(value + direction, count);
-	}
-
-	/**
-	 * The next larger (or, going back, smaller) entry of a sorted list of allowed values, wrapping around. A value
-	 * edited by hand into the config file that isn't in the list steps to its nearest neighbor.
-	 */
-	private static int cycle(int[] values, int current, int direction) {
-		if (direction > 0) {
-			for (int v : values) if (v > current) return v;
-			return values[0];
-		}
-		for (int i = values.length - 1; i >= 0; i--) if (values[i] < current) return values[i];
-		return values[values.length - 1];
-	}
-
 	private List<Setting> settings() {
 		AtlasConfig c = AtlasConfig.get();
 		List<Setting> list = new ArrayList<>();
@@ -116,84 +92,81 @@ public class ConfigScreen extends Screen {
 		BooleanSupplier trailsOn = () -> c.trails != 0;
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.theme",
 				Component.translatable(c.darkMode ? "gui.parchment_atlas.settings.theme.dark" : "gui.parchment_atlas.settings.theme.light")),
-			d -> {
-				c.darkMode = !c.darkMode;
-				Theme.clear(); // dark copies of the art are made again on demand; the map repaints itself
-			}, "gui.parchment_atlas.settings.theme.tooltip", Tab.MAP));
+			Settings.DARK_MODE, "gui.parchment_atlas.settings.theme.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.map_colors",
 				Component.translatable(c.biomeColors ? "gui.parchment_atlas.settings.map_colors.biomes" : "gui.parchment_atlas.settings.map_colors.parchment")),
-			d -> c.biomeColors = !c.biomeColors, "gui.parchment_atlas.settings.map_colors.tooltip", Tab.MAP));
+			Settings.BIOME_COLORS, "gui.parchment_atlas.settings.map_colors.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.biome_blend",
 				Component.translatable("gui.parchment_atlas.settings.biome_blend." + c.biomeBlend)),
-			d -> c.biomeBlend = cycle(c.biomeBlend, d, 4), "gui.parchment_atlas.settings.biome_blend.tooltip", Tab.MAP,
+			Settings.BIOME_BLEND, "gui.parchment_atlas.settings.biome_blend.tooltip",
 			biomes, "gui.parchment_atlas.settings.biome_blend.needs_biomes"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.portal_overlay",
 				c.portalOverlay ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF),
-			d -> c.portalOverlay = !c.portalOverlay, "gui.parchment_atlas.settings.portal_overlay.tooltip", Tab.MAP));
+			Settings.PORTAL_OVERLAY, "gui.parchment_atlas.settings.portal_overlay.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.map_lettering",
 				Component.translatable(c.mapLettering ? "gui.parchment_atlas.settings.map_lettering.atlas" : "gui.parchment_atlas.settings.map_lettering.minecraft")),
-			d -> c.mapLettering = !c.mapLettering, "gui.parchment_atlas.settings.map_lettering.tooltip", Tab.MAP));
+			Settings.MAP_LETTERING, "gui.parchment_atlas.settings.map_lettering.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.torn_edge", onOff(c.tornEdge)),
-			d -> c.tornEdge = !c.tornEdge, "gui.parchment_atlas.settings.torn_edge.tooltip", Tab.MAP));
+			Settings.TORN_EDGE, "gui.parchment_atlas.settings.torn_edge.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.book_crease", onOff(c.bookCrease)),
-			d -> c.bookCrease = !c.bookCrease, "gui.parchment_atlas.settings.book_crease.tooltip", Tab.MAP));
+			Settings.BOOK_CREASE, "gui.parchment_atlas.settings.book_crease.tooltip"));
 		BooleanSupplier minimapOn = () -> c.minimap;
 		String needsMinimap = "gui.parchment_atlas.settings.minimap.needs_minimap";
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap", onOff(c.minimap)),
-			d -> c.minimap = !c.minimap, "gui.parchment_atlas.settings.minimap.tooltip", Tab.MINIMAP));
+			Settings.MINIMAP, "gui.parchment_atlas.settings.minimap.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_shape", value("gui.parchment_atlas.settings.minimap_shape", c.minimapShape)),
-			d -> c.minimapShape = AtlasConfig.MinimapShape.values()[cycle(c.minimapShape.ordinal(), d, AtlasConfig.MinimapShape.values().length)],
-			"gui.parchment_atlas.settings.minimap_shape.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+			Settings.MINIMAP_SHAPE,
+			"gui.parchment_atlas.settings.minimap_shape.tooltip", minimapOn, needsMinimap));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_size",
 				Component.translatable("gui.parchment_atlas.settings.minimap_size." + c.minimapSize)),
-			d -> c.minimapSize = cycle(c.minimapSize, d, AtlasConfig.MINIMAP_SIZES.length),
-			"gui.parchment_atlas.settings.minimap_size.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+			Settings.MINIMAP_SIZE,
+			"gui.parchment_atlas.settings.minimap_size.tooltip", minimapOn, needsMinimap));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_zoom",
 				Component.translatable("gui.parchment_atlas.settings.minimap_zoom." + c.minimapZoom)),
-			d -> c.minimapZoom = cycle(c.minimapZoom, d, AtlasConfig.MINIMAP_ZOOMS.length),
-			"gui.parchment_atlas.settings.minimap_zoom.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+			Settings.MINIMAP_ZOOM,
+			"gui.parchment_atlas.settings.minimap_zoom.tooltip", minimapOn, needsMinimap));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_corner", value("gui.parchment_atlas.settings.minimap_corner", c.minimapCorner)),
-			d -> c.minimapCorner = AtlasConfig.MinimapCorner.values()[cycle(c.minimapCorner.ordinal(), d, AtlasConfig.MinimapCorner.values().length)],
-			"gui.parchment_atlas.settings.minimap_corner.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+			Settings.MINIMAP_CORNER,
+			"gui.parchment_atlas.settings.minimap_corner.tooltip", minimapOn, needsMinimap));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_coordinates", onOff(c.minimapCoordinates)),
-			d -> c.minimapCoordinates = !c.minimapCoordinates, "gui.parchment_atlas.settings.minimap_coordinates.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+			Settings.MINIMAP_COORDINATES, "gui.parchment_atlas.settings.minimap_coordinates.tooltip", minimapOn, needsMinimap));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.minimap_rotation",
 				Component.translatable(c.minimapRotate ? "gui.parchment_atlas.settings.minimap_rotation.with_you" : "gui.parchment_atlas.settings.minimap_rotation.north")),
-			d -> c.minimapRotate = !c.minimapRotate, "gui.parchment_atlas.settings.minimap_rotation.tooltip", Tab.MINIMAP, minimapOn, needsMinimap));
+			Settings.MINIMAP_ROTATE, "gui.parchment_atlas.settings.minimap_rotation.tooltip", minimapOn, needsMinimap));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.trails",
 				Component.translatable("gui.parchment_atlas.settings.trails." + c.trails)),
-			d -> c.trails = cycle(c.trails, d, 3), "gui.parchment_atlas.settings.trails.tooltip", Tab.TRAILS));
+			Settings.TRAILS, "gui.parchment_atlas.settings.trails.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.trail_color",
 				Component.translatable("gui.parchment_atlas.settings.trail_color." + c.trailColor)),
-			d -> c.trailColor = cycle(c.trailColor, d, Trails.COLORS.length + 1), "gui.parchment_atlas.settings.trail_color.tooltip", Tab.TRAILS,
+			Settings.TRAIL_COLOR, "gui.parchment_atlas.settings.trail_color.tooltip",
 			trailsOn, "gui.parchment_atlas.settings.trails.needs_trails"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.trail_length",
 				Component.translatable("gui.parchment_atlas.settings.trail_length." + c.trailLength)),
-			d -> c.trailLength = cycle(c.trailLength, d, 4), "gui.parchment_atlas.settings.trail_length.tooltip", Tab.TRAILS,
+			Settings.TRAIL_LENGTH, "gui.parchment_atlas.settings.trail_length.tooltip",
 			trailsOn, "gui.parchment_atlas.settings.trails.needs_trails"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.book_size", c.bookSize + "%"),
-			d -> c.bookSize = cycle(AtlasConfig.BOOK_SIZES, c.bookSize, d), "gui.parchment_atlas.settings.book_size.tooltip", Tab.GENERAL));
+			Settings.BOOK_SIZE, "gui.parchment_atlas.settings.book_size.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.marker_size", value("gui.parchment_atlas.settings.marker_size", c.markerSize)),
-			d -> c.markerSize = AtlasConfig.MarkerSize.values()[cycle(c.markerSize.ordinal(), d, AtlasConfig.MarkerSize.values().length)],
-			"gui.parchment_atlas.settings.marker_size.tooltip", Tab.MARKERS));
+			Settings.MARKER_SIZE,
+			"gui.parchment_atlas.settings.marker_size.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.death_markers", value("gui.parchment_atlas.settings.death_markers", c.deathMarkers)),
-			d -> c.deathMarkers = AtlasConfig.DeathMarkers.values()[cycle(c.deathMarkers.ordinal(), d, AtlasConfig.DeathMarkers.values().length)],
-			"gui.parchment_atlas.settings.death_markers.tooltip", Tab.MARKERS));
+			Settings.DEATH_MARKERS,
+			"gui.parchment_atlas.settings.death_markers.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.autosave", c.autosaveMinutes),
-			d -> c.autosaveMinutes = cycle(AtlasConfig.AUTOSAVE_MINUTES, c.autosaveMinutes, d), "gui.parchment_atlas.settings.autosave.tooltip", Tab.GENERAL));
+			Settings.AUTOSAVE, "gui.parchment_atlas.settings.autosave.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.scale_bar", onOff(c.showScaleBar)),
-			d -> c.showScaleBar = !c.showScaleBar, "gui.parchment_atlas.settings.scale_bar.tooltip", Tab.GENERAL));
+			Settings.SCALE_BAR, "gui.parchment_atlas.settings.scale_bar.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.edge_coordinates", onOff(c.edgeCoordinates)),
-			d -> c.edgeCoordinates = !c.edgeCoordinates, "gui.parchment_atlas.settings.edge_coordinates.tooltip", Tab.GENERAL));
+			Settings.EDGE_COORDINATES, "gui.parchment_atlas.settings.edge_coordinates.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.atlas_sounds", onOff(c.atlasSounds)),
-			d -> c.atlasSounds = !c.atlasSounds, "gui.parchment_atlas.settings.atlas_sounds.tooltip", Tab.GENERAL));
+			Settings.ATLAS_SOUNDS, "gui.parchment_atlas.settings.atlas_sounds.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.cursor_info", onOff(c.showCursorInfo)),
-			d -> c.showCursorInfo = !c.showCursorInfo, "gui.parchment_atlas.settings.cursor_info.tooltip", Tab.GENERAL));
+			Settings.CURSOR_INFO, "gui.parchment_atlas.settings.cursor_info.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.marker_labels",
 				Component.translatable("gui.parchment_atlas.settings.marker_labels." + c.markerLabels)),
-			d -> c.markerLabels = cycle(c.markerLabels, d, 3), "gui.parchment_atlas.settings.marker_labels.tooltip", Tab.MARKERS));
+			Settings.MARKER_LABELS, "gui.parchment_atlas.settings.marker_labels.tooltip"));
 		list.add(new Setting(() -> Component.translatable("gui.parchment_atlas.settings.chat_links", onOff(c.chatLinks)),
-			d -> c.chatLinks = !c.chatLinks, "gui.parchment_atlas.settings.chat_links.tooltip", Tab.MARKERS));
+			Settings.CHAT_LINKS, "gui.parchment_atlas.settings.chat_links.tooltip"));
 		return list;
 	}
 
@@ -276,9 +249,8 @@ public class ConfigScreen extends Screen {
 			}
 			// Shift resets every tab; otherwise just the one open.
 			if (shiftClick) AtlasConfig.resetToDefaults();
-			else AtlasConfig.resetFields(TAB_FIELDS.get(currentTab));
+			else Settings.reset(AtlasConfig.get(), currentTab);
 			shiftClick = false;
-			Theme.clear();
 			minecraft.gui.setScreen(new ConfigScreen(parent));
 		}, false);
 		tips.put(reset, (Component.translatable("gui.parchment_atlas.settings.reset.tooltip")));
@@ -360,7 +332,7 @@ public class ConfigScreen extends Screen {
 			try {
 				java.nio.file.Files.createDirectories(folder);
 				java.nio.file.Files.writeString(folder.resolve(name),
-					new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(MarkerShare.toJson(storage.markersSnapshot())));
+					new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(MarkerShare.toJson(storage.markers().snapshot())));
 				exportedFolder = folder;
 				b.setMessage(Component.translatable("gui.parchment_atlas.settings.export_markers_done", name));
 			} catch (java.io.IOException e) {
@@ -410,7 +382,7 @@ public class ConfigScreen extends Screen {
 	/** Steps a setting forward (+1) or back (-1), then updates every row: one setting can switch others on or off. */
 	private void step(Setting s, int direction) {
 		if (!s.applies().getAsBoolean()) return;
-		s.step().accept(direction);
+		s.value().step(AtlasConfig.get(), direction);
 		refreshRows();
 	}
 

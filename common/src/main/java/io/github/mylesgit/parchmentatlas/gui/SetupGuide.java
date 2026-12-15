@@ -2,6 +2,7 @@ package io.github.mylesgit.parchmentatlas.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
+import io.github.mylesgit.parchmentatlas.Settings;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,43 +67,50 @@ final class SetupGuide {
 				new Choice("paper.day", DAY, false, !c.darkMode, () -> setDark(false)),
 				new Choice("paper.night", NIGHT, false, c.darkMode, () -> setDark(true)));
 			case COLORS -> List.of(
-				new Choice("colors.ink", DAY, false, !c.biomeColors, () -> c.biomeColors = false),
-				new Choice("colors.biomes", BIOMES, false, c.biomeColors, () -> c.biomeColors = true));
+				new Choice("colors.ink", DAY, false, !c.biomeColors, () -> Settings.BIOME_COLORS.set(c, 0)),
+				new Choice("colors.biomes", BIOMES, false, c.biomeColors, () -> Settings.BIOME_COLORS.set(c, 1)));
 			case LETTERING -> List.of(
-				new Choice("lettering.atlas", DAY, true, c.mapLettering, () -> c.mapLettering = true),
-				new Choice("lettering.minecraft", DAY, false, !c.mapLettering, () -> c.mapLettering = false));
+				new Choice("lettering.atlas", DAY, true, c.mapLettering, () -> Settings.MAP_LETTERING.set(c, 1)),
+				new Choice("lettering.minecraft", DAY, false, !c.mapLettering, () -> Settings.MAP_LETTERING.set(c, 0)));
 			case MINIMAP -> List.of(
-				new Choice("minimap.off", null, false, !c.minimap, () -> c.minimap = false),
+				new Choice("minimap.off", null, false, !c.minimap, () -> Settings.MINIMAP.set(c, 0)),
 				new Choice("minimap.square", null, false, c.minimap && c.minimapShape == AtlasConfig.MinimapShape.SQUARE, () -> {
-					c.minimap = true;
-					c.minimapShape = AtlasConfig.MinimapShape.SQUARE;
+					Settings.MINIMAP.set(c, 1);
+					Settings.MINIMAP_SHAPE.set(c, AtlasConfig.MinimapShape.SQUARE.ordinal());
 				}),
 				new Choice("minimap.round", null, false, c.minimap && c.minimapShape == AtlasConfig.MinimapShape.CIRCLE, () -> {
-					c.minimap = true;
-					c.minimapShape = AtlasConfig.MinimapShape.CIRCLE;
+					Settings.MINIMAP.set(c, 1);
+					Settings.MINIMAP_SHAPE.set(c, AtlasConfig.MinimapShape.CIRCLE.ordinal());
 				}));
 			default -> List.of();
 		};
 	}
 
-	/** A switch on the On the Map step. Trails and labels keep a stronger setting (Last 3 Sessions, Always) if on. */
-	private record Toggle(String key, boolean on, Runnable flip) {}
+	/**
+	 * A switch on the On the Map step (see {@link Settings.Setting#flip}). Trails and labels keep a stronger setting
+	 * (Last 3 Sessions, Always) if on.
+	 */
+	private record Toggle(String key, Settings.Setting setting) {
+		boolean on() {
+			return setting.on(AtlasConfig.get());
+		}
+
+		Runnable flip() {
+			return () -> setting.flip(AtlasConfig.get());
+		}
+	}
 
 	private static List<Toggle> toggles() {
-		AtlasConfig c = AtlasConfig.get();
 		return List.of(
-			new Toggle("on_map.torn_edge", c.tornEdge, () -> c.tornEdge = !c.tornEdge),
-			new Toggle("on_map.book_crease", c.bookCrease, () -> c.bookCrease = !c.bookCrease),
-			new Toggle("on_map.edge_coordinates", c.edgeCoordinates, () -> c.edgeCoordinates = !c.edgeCoordinates),
-			new Toggle("on_map.trails", c.trails != 0, () -> c.trails = c.trails != 0 ? 0 : 1),
-			new Toggle("on_map.marker_labels", c.markerLabels != 0, () -> c.markerLabels = c.markerLabels != 0 ? 0 : 1));
+			new Toggle("on_map.torn_edge", Settings.TORN_EDGE),
+			new Toggle("on_map.book_crease", Settings.BOOK_CREASE),
+			new Toggle("on_map.edge_coordinates", Settings.EDGE_COORDINATES),
+			new Toggle("on_map.trails", Settings.TRAILS),
+			new Toggle("on_map.marker_labels", Settings.MARKER_LABELS));
 	}
 
 	private static void setDark(boolean dark) {
-		if (AtlasConfig.get().darkMode == dark) return;
-		AtlasConfig.get().darkMode = dark;
-		Theme.clear(); // dark copies of the art are made again on demand; the map repaints itself
-		MapLabels.clear();
+		Settings.DARK_MODE.set(AtlasConfig.get(), dark ? 1 : 0);
 	}
 
 	private int itemCount() {
@@ -164,7 +172,7 @@ final class SetupGuide {
 		} else if (step == Step.COLORS && AtlasConfig.get().biomeColors
 				&& (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT)) {
 			AtlasConfig c = AtlasConfig.get();
-			c.biomeBlend = Math.max(0, Math.min(3, c.biomeBlend + (key == InputConstants.KEY_LEFT ? -1 : 1)));
+			Settings.BIOME_BLEND.set(c, c.biomeBlend + (key == InputConstants.KEY_LEFT ? -1 : 1));
 			changed();
 		} else if (key == InputConstants.KEY_SPACE && focus >= 0 && focus < count) {
 			if (step == Step.ON_MAP) {
@@ -319,7 +327,7 @@ final class SetupGuide {
 			g.text(font, Component.literal(fit(name.getString(), seg - 3)), a + (seg - 1 - Math.min(font.width(name), seg - 3)) / 2, y + 5, ink, false);
 			int level = i;
 			hits.add(new Hit(a, y + 1, a + seg - 1, y + 16, () -> {
-				c.biomeBlend = level;
+				Settings.BIOME_BLEND.set(c, level);
 				changed();
 			}));
 		}

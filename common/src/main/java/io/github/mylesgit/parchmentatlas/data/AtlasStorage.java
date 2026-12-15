@@ -47,17 +47,14 @@ public final class AtlasStorage {
 	private final String key;
 	private final Path folder;
 	private final Map<Identifier, DimensionAtlas> dimensions = new HashMap<>();
-	private final Map<Identifier, List<Marker>> markers = new HashMap<>();
-	private boolean markersDirty;
+	private final Markers markers = new Markers();
 	private final AtomicBoolean markersSaveFailed = new AtomicBoolean();
 	/** Dimensions with a map or markers, as last saved to dimensions.json (map file names can't be reliably read back). */
 	private final Set<Identifier> savedDimensions = new LinkedHashSet<>();
 	private Trails trails = new Trails();
-	/** Undo/redo for marker changes made in the atlas, for this play session. */
-	private final MarkerHistory history = new MarkerHistory();
-
-	public MarkerHistory history() {
-		return history;
+	/** This atlas's markers, with their undo history. */
+	public Markers markers() {
+		return markers;
 	}
 
 	AtlasStorage(String key, Path folder) {
@@ -110,7 +107,7 @@ public final class AtlasStorage {
 	public List<Identifier> mappedDimensions() {
 		Set<Identifier> all = new LinkedHashSet<>(savedDimensions);
 		dimensions.forEach((id, atlas) -> { if (atlas.size() > 0) all.add(id); });
-		markers.forEach((id, list) -> { if (!list.isEmpty()) all.add(id); });
+		all.addAll(markers.dimensions());
 		List<Identifier> sorted = new ArrayList<>(all);
 		sorted.sort(Comparator.comparingInt((Identifier id) -> {
 			int i = Dimensions.VANILLA.indexOf(id);
@@ -145,9 +142,9 @@ public final class AtlasStorage {
 			DimensionAtlas atlas = other.getDimension(dimension);
 			if (atlas.size() > 0) maps.put(dimension, atlas);
 		}
-		Map<Identifier, List<Marker>> markers = new HashMap<>();
-		other.markersSnapshot().forEach((dimension, list) -> markers.put(dimension, list.stream().filter(m -> !m.death()).toList()));
-		return MapShare.merge(this, new MapShare.Shared(maps, markers));
+		Map<Identifier, List<Marker>> kept = new HashMap<>();
+		other.markers.snapshot().forEach((dimension, list) -> kept.put(dimension, list.stream().filter(m -> !m.death()).toList()));
+		return MapShare.merge(this, new MapShare.Shared(maps, kept));
 	}
 
 	/** Puts back trails taken earlier with {@link Trails#copy} (Clear Trails' undo). */
@@ -163,68 +160,6 @@ public final class AtlasStorage {
 
 	public DimensionAtlas getDimension(Identifier dimension) {
 		return dimensions.computeIfAbsent(dimension, this::loadDimension);
-	}
-
-	public List<Marker> getMarkers(Identifier dimension) {
-		return markers.computeIfAbsent(dimension, d -> new ArrayList<>());
-	}
-
-	public void addMarker(Identifier dimension, Marker marker) {
-		getMarkers(dimension).add(marker);
-		markersDirty = true;
-	}
-
-	/** Replaces the marker with the same id as {@code replacement} (or adds it if it's gone). */
-	public void replaceMarker(Identifier dimension, Marker replacement) {
-		List<Marker> list = getMarkers(dimension);
-		for (int i = 0; i < list.size(); i++) {
-			if (list.get(i).id().equals(replacement.id())) {
-				list.set(i, replacement);
-				markersDirty = true;
-				return;
-			}
-		}
-		list.add(replacement);
-		markersDirty = true;
-	}
-
-	/** A copy of every dimension's markers, e.g. for a marker file. */
-	public Map<Identifier, List<Marker>> markersSnapshot() {
-		Map<Identifier, List<Marker>> copy = new HashMap<>();
-		markers.forEach((dimension, list) -> copy.put(dimension, List.copyOf(list)));
-		return copy;
-	}
-
-	/** Adds the markers from a marker file that aren't here yet (see {@link MarkerShare#newOnes}); returns how many. */
-	public int importMarkers(Map<Identifier, List<Marker>> incoming) {
-		int added = 0;
-		for (List<Marker> list : addMarkers(incoming).values()) added += list.size();
-		return added;
-	}
-
-	/** Like {@link #importMarkers}, but returns the markers it added, by dimension. */
-	public Map<Identifier, List<Marker>> addMarkers(Map<Identifier, List<Marker>> incoming) {
-		Map<Identifier, List<Marker>> added = new HashMap<>();
-		for (Map.Entry<Identifier, List<Marker>> e : incoming.entrySet()) {
-			List<Marker> list = getMarkers(e.getKey());
-			List<Marker> fresh = MarkerShare.newOnes(list, e.getValue());
-			if (fresh.isEmpty()) continue;
-			list.addAll(fresh);
-			added.put(e.getKey(), fresh);
-			markersDirty = true;
-		}
-		return added;
-	}
-
-	/** Removes every automatic death marker, in every dimension. */
-	public void removeDeathMarkers() {
-		for (List<Marker> list : markers.values()) {
-			if (list.removeIf(Marker::death)) markersDirty = true;
-		}
-	}
-
-	public void removeMarker(Identifier dimension, Marker marker) {
-		if (getMarkers(dimension).removeIf(m -> m.id().equals(marker.id()))) markersDirty = true;
 	}
 
 	private Path dimensionFile(Identifier dimension) {
@@ -294,13 +229,12 @@ public final class AtlasStorage {
 			for (Map.Entry<String, JsonElement> dim : root.entrySet()) {
 				Identifier dimension = Identifier.tryParse(dim.getKey());
 				if (dimension == null) continue;
-				List<Marker> list = getMarkers(dimension);
 				for (JsonElement e : dim.getValue().getAsJsonArray()) {
 					JsonObject o = e.getAsJsonObject();
 					Marker marker = MarkerJson.read(o);
 					if (marker == null) continue;
-					if (!MarkerJson.hasId(o)) markersDirty = true; // e.g. a hand-edited file: save the new id back
-					list.add(marker);
+					if (!MarkerJson.hasId(o)) markers.markDirty(); // e.g. a hand-edited file: save the new id back
+					markers.load(dimension, marker);
 				}
 			}
 		} catch (Exception e) {
@@ -391,10 +325,10 @@ public final class AtlasStorage {
 				}
 			});
 		}
-		if (markersDirty || markersSaveFailed.get()) {
-			markersDirty = false;
+		if (markers.isDirty() || markersSaveFailed.get()) {
+			markers.markSaved();
 			markersSaveFailed.set(false);
-			String json = GSON.toJson(MarkerJson.file(markers));
+			String json = GSON.toJson(MarkerJson.file(markers.snapshot()));
 			BackgroundWork.save(() -> {
 				Path file = folder.resolve("markers.json");
 				try {

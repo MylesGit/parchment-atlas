@@ -304,11 +304,11 @@ public class MarkerEditScreen extends Screen {
 			if (existing != null) {
 				saved = existing.edited(x, z, icon, label.strip(), style, task).withNote(note.strip());
 				if (saved.y().isEmpty()) saved = saved.withY(MarkerHeight.ground(dimension, x, z));
-				storage.history().edit(storage, dimension, existing, saved);
+				storage.markers().edit(dimension, existing, saved);
 			} else {
 				saved = new Marker(x, z, icon, label.strip(), style).withTask(task).withNote(note.strip())
 					.withY(standingY.isPresent() ? standingY : MarkerHeight.ground(dimension, x, z));
-				storage.history().add(storage, dimension, saved);
+				storage.markers().add(dimension, saved);
 			}
 			AtlasSounds.mark();
 			parent.markerNotice(existing != null ? "gui.parchment_atlas.marker.saved_notice" : "gui.parchment_atlas.marker.added_notice", saved);
@@ -322,7 +322,7 @@ public class MarkerEditScreen extends Screen {
 	private void delete() {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		if (storage != null && existing != null) {
-			storage.history().delete(storage, dimension, existing);
+			storage.markers().delete(dimension, existing);
 			AtlasSounds.erase();
 			parent.markerNotice("gui.parchment_atlas.undo.notice", existing);
 		}

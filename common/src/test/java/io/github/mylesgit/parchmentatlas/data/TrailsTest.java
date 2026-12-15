@@ -7,6 +7,8 @@ import com.google.gson.JsonParser;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 class TrailsTest {
 	private static final Identifier OVERWORLD = Identifier.withDefaultNamespace("overworld");
 	private static final Identifier NETHER = Identifier.withDefaultNamespace("the_nether");
@@ -100,5 +102,38 @@ class TrailsTest {
 		for (int x = 0; x <= 60; x += 6) trails.record(OVERWORLD, x, 0);
 		for (int z = 6; z <= 30; z += 6) trails.record(OVERWORLD, 60, z);
 		assertEquals(90, trails.trips().getLast().lines().getFirst().length(), 0.001);
+	}
+
+	/** Three sessions, each a 30-block walk east in the Overworld, then 30 blocks in the Nether in the latest one. */
+	private static Trails threeSessions() {
+		Trails trails = new Trails();
+		for (int session = 0; session < 3; session++) {
+			trails = Trails.fromJson(trails.toJson());
+			for (int x = 0; x <= 30; x += 6) trails.record(OVERWORLD, session * 1000 + x, 0);
+		}
+		for (int x = 0; x <= 30; x += 6) trails.record(NETHER, x, 500);
+		return trails;
+	}
+
+	@Test
+	void theMapShowsOnlyItsOwnDimensionNewestFirstAndOlderSessionsFainter() {
+		List<Trails.Shown> shown = threeSessions().shown(OVERWORLD, false, Double.POSITIVE_INFINITY);
+		assertEquals(3, shown.size());
+		assertEquals(2000, shown.get(0).line().x(0), "the latest session first");
+		assertEquals(List.of(0xE6, 0xA0, 0x70), shown.stream().map(Trails.Shown::alpha).toList());
+		// The Nether walk counts toward how far behind you the Overworld lines are.
+		assertEquals(30, shown.get(0).endBehind(), 0.001);
+		assertEquals(60, shown.get(1).endBehind(), 0.001);
+	}
+
+	@Test
+	void thisSessionOnlyAndTheReachCutLinesOff() {
+		Trails trails = threeSessions();
+		assertEquals(1, trails.shown(OVERWORLD, true, Double.POSITIVE_INFINITY).size());
+		// 30 blocks in the Nether, then 30 in the latest Overworld line: a reach of 45 stops inside it.
+		List<Trails.Shown> near = trails.shown(OVERWORLD, false, 45);
+		assertEquals(1, near.size());
+		assertTrue(near.getFirst().newestAlpha(45) < 0xE6, "fading toward the reach");
+		assertEquals(0xE6, trails.shown(NETHER, false, 45).getFirst().newestAlpha(45));
 	}
 }
