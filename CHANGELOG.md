@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- With *Map Colors: Biomes*, the Nether's lava sea is painted lava orange instead of taking the color of the biome above it. A chunk counts once at least half of it is open lava at the sea's surface; lava sealed under netherrack doesn't. Chunks you've already mapped pick it up the next time they load. *Ink Only* maps look the same as before.
+
 ## 1.4.2
 
 - *Teleport here* takes you to the marker's height when it kept one (where you stood when you marked it, where you died, or the ground or water it was placed on), with `/tp`. For a marker without a height it puts you on the top block that has air above it, so markers out at sea, on lakes and on rivers put you on the water's surface. Before, it always used `/spreadplayers`, which won't put anyone on water, so those markers failed. Without a height, the Nether and the End still use `/spreadplayers`.

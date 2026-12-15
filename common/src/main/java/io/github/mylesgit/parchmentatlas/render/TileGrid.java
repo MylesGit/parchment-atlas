@@ -58,7 +58,10 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 			if (tiles[i] == null) continue;
 			TileKey key = atlas.getTileKey(originX + (i % size) * step, originZ + (i / size) * step, step);
 			if (key == null) continue;
-			if (colors != null) colors[i] = BiomeColors.tileColor(atlas, key);
+			if (colors != null) {
+				int cx = originX + (i % size) * step, cz = originZ + (i / size) * step;
+				colors[i] = atlas.isLavaSea(cx, cz, step) ? BiomeColors.LAVA : BiomeColors.tileColor(atlas, key);
+			}
 			wet[i] = BiomeTileProviders.isWater(key.biome());
 			if (biomes != null) biomes[i] = key.biome().hashCode() | 1;
 		}

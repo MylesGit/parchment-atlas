@@ -11,8 +11,10 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The explored-chunk map's save format. */
 class DimensionAtlasTest {
@@ -64,5 +66,20 @@ class DimensionAtlasTest {
 	void refusesAnUnknownFormat() {
 		byte[] future = {0, 0, 0x7F, 0x7F, 0, 0, 0, 0};
 		assertThrows(IOException.class, () -> DimensionAtlas.read(new DataInputStream(new ByteArrayInputStream(future))));
+	}
+
+	@Test
+	void zoomedOutLavaFollowsTheChunkTheTileShows() {
+		DimensionAtlas atlas = new DimensionAtlas();
+		TileKey wastes = new TileKey(Identifier.withDefaultNamespace("nether_wastes"), null);
+		atlas.put(0, 0, wastes);
+		atlas.put(2, 2, wastes);
+		atlas.setLavaSea(0, 0, true);
+		assertTrue(atlas.isLavaSea(0, 0, 1));
+		// A 4x4 tile shows chunk (2, 2), its middle, which is ground.
+		assertFalse(atlas.isLavaSea(0, 0, 4));
+		atlas.setLavaSea(2, 2, true);
+		assertTrue(atlas.isLavaSea(0, 0, 4));
+		assertFalse(atlas.isLavaSea(8, 8, 4), "unexplored");
 	}
 }

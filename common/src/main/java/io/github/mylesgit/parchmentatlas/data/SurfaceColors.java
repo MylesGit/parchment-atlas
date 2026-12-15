@@ -3,6 +3,8 @@ package io.github.mylesgit.parchmentatlas.data;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.resources.Identifier;
 
 import java.util.HashMap;
@@ -14,6 +16,9 @@ import java.util.Map;
  * <p>
  * A biome's color is "published" once it has enough samples, and republished only when it drifts noticeably, so
  * the map isn't repainted for every chunk. {@link #generation()} counts publishes.
+ * <p>
+ * Also which chunks lie over an open lava sea (the Nether's), which the colored map paints lava-colored. The plain
+ * map keeps drawing the biome there.
  */
 public final class SurfaceColors {
 	/** Samples (16 per chunk) before a biome's color is trusted. */
@@ -27,6 +32,8 @@ public final class SurfaceColors {
 	private final Map<Identifier, Integer> published = new HashMap<>();
 	private int generation;
 	private boolean dirty;
+	/** Chunks over an open lava sea, packed with {@link DimensionAtlas#pack}. */
+	private final LongOpenHashSet lavaSea = new LongOpenHashSet();
 
 	public void add(Identifier biome, int rgb) {
 		long[] s = sums.computeIfAbsent(biome, k -> new long[4]);
@@ -50,6 +57,18 @@ public final class SurfaceColors {
 	public int get(Identifier biome) {
 		Integer c = published.get(biome);
 		return c == null ? 0 : 0xFF000000 | c;
+	}
+
+	/** Records whether a chunk lies over an open lava sea; returns whether that changed. */
+	public boolean setLavaSea(int chunkX, int chunkZ, boolean lava) {
+		long pos = DimensionAtlas.pack(chunkX, chunkZ);
+		boolean changed = lava ? lavaSea.add(pos) : lavaSea.remove(pos);
+		if (changed) dirty = true;
+		return changed;
+	}
+
+	public boolean isLavaSea(int chunkX, int chunkZ) {
+		return lavaSea.contains(DimensionAtlas.pack(chunkX, chunkZ));
 	}
 
 	public int generation() {
@@ -97,6 +116,16 @@ public final class SurfaceColors {
 			a.add(s[3]);
 			root.add(biome.toString(), a);
 		});
+		if (!lavaSea.isEmpty()) {
+			// Chunk x, z pairs.
+			JsonArray lava = new JsonArray();
+			for (LongIterator it = lavaSea.iterator(); it.hasNext(); ) {
+				long pos = it.nextLong();
+				lava.add((int) (pos >> 32));
+				lava.add((int) pos);
+			}
+			file.add("lava_sea", lava);
+		}
 		return file;
 	}
 
@@ -116,6 +145,10 @@ public final class SurfaceColors {
 			long[] s = {a.get(0).getAsInt() * n, a.get(1).getAsInt() * n, a.get(2).getAsInt() * n, n};
 			sums.put(biome, s);
 			if (n >= MIN_SAMPLES) published.put(biome, average(s));
+		}
+		if (file.has("lava_sea") && file.get("lava_sea").isJsonArray()) {
+			JsonArray lava = file.getAsJsonArray("lava_sea");
+			for (int i = 0; i + 1 < lava.size(); i += 2) lavaSea.add(DimensionAtlas.pack(lava.get(i).getAsInt(), lava.get(i + 1).getAsInt()));
 		}
 		generation++;
 	}

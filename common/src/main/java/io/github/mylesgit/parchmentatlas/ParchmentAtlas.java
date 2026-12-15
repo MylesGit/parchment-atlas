@@ -140,7 +140,10 @@ public class ParchmentAtlas {
 		try {
 			DimensionAtlas atlas = storage.getDimension(dimensionId(level));
 			TileKey key = ChunkScanner.scan(level, pos.x(), pos.z(), atlas.surfaceColors());
-			if (key != null) atlas.put(pos.x(), pos.z(), key);
+			if (key != null) {
+				atlas.put(pos.x(), pos.z(), key);
+				if (level.dimensionType().hasCeiling()) atlas.setLavaSea(pos.x(), pos.z(), ChunkScanner.overLavaSea(level, pos.x(), pos.z()));
+			}
 		} catch (Exception e) {
 			LOGGER.warn("[Parchment Atlas] Couldn't map chunk {}", pos, e);
 		}

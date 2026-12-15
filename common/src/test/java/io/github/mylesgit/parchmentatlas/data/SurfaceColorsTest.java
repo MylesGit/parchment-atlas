@@ -83,4 +83,20 @@ class SurfaceColorsTest {
 			+ ",\"biomes\":{\"bad id!\":[1,2,3,99],\"minecraft:x\":[1,2],\"minecraft:y\":\"no\",\"minecraft:z\":[1,2,3,-5]}}").getAsJsonObject());
 		assertEquals(0, colors.get(Identifier.withDefaultNamespace("z")));
 	}
+
+	@Test
+	void lavaSeaChunksAreSavedWithTheColors() {
+		SurfaceColors colors = new SurfaceColors();
+		assertTrue(colors.setLavaSea(3, -7, true));
+		assertFalse(colors.setLavaSea(3, -7, true), "already lava: nothing changes");
+		colors.setLavaSea(-2_000_000, 2_000_000, true);
+		assertTrue(colors.isDirty());
+		SurfaceColors loaded = new SurfaceColors();
+		loaded.readJson(JsonParser.parseString(colors.toJson().toString()).getAsJsonObject());
+		assertTrue(loaded.isLavaSea(3, -7));
+		assertTrue(loaded.isLavaSea(-2_000_000, 2_000_000));
+		assertFalse(loaded.isLavaSea(-7, 3));
+		assertTrue(loaded.setLavaSea(3, -7, false));
+		assertFalse(loaded.isLavaSea(3, -7));
+	}
 }

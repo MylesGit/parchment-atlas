@@ -11,6 +11,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
@@ -159,5 +160,30 @@ public final class ChunkScanner {
 		}
 		TileKey best = new TileKey(bestBiome, bestBand == noElevation ? null : TileElevation.values()[bestBand]);
 		return best;
+	}
+
+	/** Samples out of 16 that must show open lava for a chunk to count as lava sea. */
+	static final int LAVA_SEA_SAMPLES = 8;
+
+	/**
+	 * Whether a chunk of a dimension with a roof lies over an open lava sea (the Nether's lava ocean): lava at the
+	 * top of the sea with air right above it, in at least half of the chunk's sample columns. Lava sealed under
+	 * netherrack doesn't count. Only the colored map uses this; the plain map draws the biome as before.
+	 */
+	public static boolean overLavaSea(ClientLevel level, int chunkX, int chunkZ) {
+		if (!level.dimensionType().hasCeiling()) return false;
+		int seaLevel = level.getSeaLevel();
+		if (seaLevel - 1 < level.getMinY() || seaLevel >= level.getMaxY()) return false;
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		int lava = 0;
+		for (int sx = 0; sx < 4; sx++) {
+			for (int sz = 0; sz < 4; sz++) {
+				int x = (chunkX << 4) + sx * 4 + 2;
+				int z = (chunkZ << 4) + sz * 4 + 2;
+				if (!level.getFluidState(pos.set(x, seaLevel - 1, z)).is(FluidTags.LAVA)) continue;
+				if (level.getBlockState(pos.set(x, seaLevel, z)).isAir()) lava++;
+			}
+		}
+		return lava >= LAVA_SEA_SAMPLES;
 	}
 }
