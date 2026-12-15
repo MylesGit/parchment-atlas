@@ -15,7 +15,10 @@ import java.util.UUID;
  * {@code {"version": 1, "markers": {dimension: [marker, ...]}}}.
  */
 public final class MarkerJson {
-	/** Version of the file layout. Bump it when the layout changes, and read older layouts in {@link AtlasStorage}. */
+	/**
+	 * Version of the file layout. Bump it when the layout changes, and teach {@link #read} the older layout: markers.json
+	 * and shared marker files both go through it. {@link AtlasStorage} only checks the version of markers.json.
+	 */
 	public static final int FORMAT = 1;
 
 	private MarkerJson() {
