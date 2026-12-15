@@ -3,6 +3,7 @@
     "parchment_atlas:nether_mushroom"
   ],
   "tilesTo": [
-    "#parchment_atlas:nether_mushroom"
+    "#parchment_atlas:nether_mushroom",
+    "#parchment_atlas:crimson_forest"
   ]
 }

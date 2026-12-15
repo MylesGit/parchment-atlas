@@ -3,6 +3,8 @@
     "parchment_atlas:nether_wastes"
   ],
   "tilesTo": [
-    "#parchment_atlas:nether_wastes"
+    "#parchment_atlas:nether_wastes",
+    "#parchment_atlas:nether_quartz",
+    "#parchment_atlas:nether_magma"
   ]
 }

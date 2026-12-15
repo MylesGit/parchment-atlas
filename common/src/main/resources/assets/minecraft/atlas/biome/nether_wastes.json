@@ -1,7 +1,34 @@
 {
   "color": "#6F3534",
   "textures": {
-    "parchment_atlas:biome/nether/wastes/nether_wastes_low": 6,
-    "parchment_atlas:biome/nether/wastes/nether_wastes_low_fire": 1
+    "valley": {
+      "parchment_atlas:biome/nether/wastes/nether_wastes_low": 6,
+      "parchment_atlas:biome/nether/wastes/nether_wastes_low_fire": 1
+    },
+    "low": {
+      "parchment_atlas:biome/nether/wastes/nether_wastes_low": 6,
+      "parchment_atlas:biome/nether/wastes/nether_wastes_low_fire": 1,
+      "parchment_atlas:biome/nether/magma/nether_magma_1": 1
+    },
+    "mid": {
+      "parchment_atlas:biome/nether/wastes/nether_wastes_low": 6,
+      "parchment_atlas:biome/nether/quartz/nether_quartz_1": 1,
+      "parchment_atlas:biome/nether/quartz/nether_quartz_2": 1,
+      "parchment_atlas:biome/nether/magma/nether_magma_2": 1
+    },
+    "high": {
+      "parchment_atlas:biome/nether/wastes/nether_wastes_low": 3,
+      "parchment_atlas:biome/nether/quartz/nether_quartz_3": 1,
+      "parchment_atlas:biome/nether/quartz/nether_quartz_4": 1,
+      "parchment_atlas:biome/nether/quartz/nether_quartz_5": 1,
+      "parchment_atlas:biome/nether/magma/nether_magma_3": 1
+    },
+    "peak": {
+      "parchment_atlas:biome/nether/wastes/nether_wastes_low": 1,
+      "parchment_atlas:biome/nether/quartz/nether_quartz_6": 1,
+      "parchment_atlas:biome/nether/quartz/nether_quartz_7": 1,
+      "parchment_atlas:biome/nether/quartz/nether_quartz_8": 1,
+      "parchment_atlas:biome/nether/magma/nether_magma_4": 1
+    }
   }
 }

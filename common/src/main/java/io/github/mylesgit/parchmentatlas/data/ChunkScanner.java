@@ -85,7 +85,7 @@ public final class ChunkScanner {
 
 	/**
 	 * What {@link #scan} found: the tile, and whether the chunk is mostly lava seen from above (a lava sea or lake
-	 * on the floor of a dimension with a roof), which the colored map paints lava-colored.
+	 * on the floor of a dimension with a roof), which the map draws as lava.
 	 */
 	public record Scan(TileKey key, boolean lava) {
 	}
