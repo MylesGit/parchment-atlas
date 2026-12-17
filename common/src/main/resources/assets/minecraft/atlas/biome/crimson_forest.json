@@ -1,5 +1,7 @@
 {
-  "color": "#8B2E2E",
+  "color": "#C01E3C",
+  "fixed_color": true,
+  "crisp_border": true,
   "textures": {
     "parchment_atlas:biome/nether/crimson/crimson_forest_low": 5,
     "parchment_atlas:biome/nether/mushroom/nether_mushroom_1": 1,

@@ -122,4 +122,76 @@ class RegionArtTest {
 		}
 		assertTrue(inside > 4 * 4 * px * px / 3, "the lake itself is lava-colored: " + inside);
 	}
+
+	/** Two biomes side by side, west and east of tile 8, one of them with crisp borders or not. */
+	private static int[] twoBiomes(boolean crisp) {
+		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
+		int[] colors = new int[SIZE * SIZE], biomes = new int[SIZE * SIZE];
+		boolean[] water = new boolean[SIZE * SIZE];
+		for (int i = 0; i < tiles.length; i++) {
+			boolean west = i % SIZE - BORDER < 8;
+			tiles[i] = TestSheets.texture("biome/nether/wastes/nether_wastes_low");
+			colors[i] = west ? 0xFFA0583E : 0xFF2B7A70;
+			biomes[i] = (west ? 0x10 : 0x20) | 1 | (crisp && west ? TileGrid.CRISP : 0);
+		}
+		TileGrid grid = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, water, biomes);
+		return RegionArt.paint(grid, 0, 0, 1, TestSheets::pixels, new RegionArt.Style(true, 3, false, false));
+	}
+
+	@Test
+	void crispBiomesMeetAtALine() {
+		// Biome Blend spreads colors over tiles; Nether biomes meet at a line, as in the game, over a few blocks.
+		int[] crisp = twoBiomes(true), blended = twoBiomes(false);
+		int n = RegionPainter.REGION_PX, edge = 8 * RegionPainter.TILE_PX, y = 5 * RegionPainter.TILE_PX + 3;
+		int[] plain = RegionPainter.paint(new TileGrid(-BORDER, -BORDER, 1, SIZE, filled(), null, null), 0, 0, 1, TestSheets::pixels, null, false);
+		int westPaper = 0, eastPaper = 0;
+		for (int x = 0; x < n; x++) {
+			if (plain[y * n + x] >>> 24 != 0) continue; // paper only
+			if (x < 3 * RegionPainter.TILE_PX) westPaper = crisp[y * n + x];
+			if (x > n - 3 * RegionPainter.TILE_PX) eastPaper = crisp[y * n + x];
+		}
+		int crispMixed = 0, blendMixed = 0;
+		for (int x = edge - 2 * RegionPainter.TILE_PX; x < edge + 2 * RegionPainter.TILE_PX; x++) {
+			if (plain[y * n + x] >>> 24 != 0) continue;
+			int c = crisp[y * n + x], b = blended[y * n + x];
+			if (c != westPaper && c != eastPaper) crispMixed++;
+			if (b != westPaper && b != eastPaper) blendMixed++;
+		}
+		assertTrue(westPaper != 0 && eastPaper != 0);
+		assertTrue(crispMixed <= 6, "crisp border mixes over " + crispMixed + " pixels");
+		assertTrue(blendMixed > 3 * crispMixed, "a blended border mixes wider: " + blendMixed);
+	}
+
+	private static TileTexture[] filled() {
+		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
+		java.util.Arrays.fill(tiles, TestSheets.texture("biome/nether/wastes/nether_wastes_low"));
+		return tiles;
+	}
+
+	@Test
+	void netherCliffsAreInkedOnTheHighSideOfBigDrops() {
+		// Wastes at peak height west of tile 8, in a valley east of it, and only two bands lower (mid) south of row 10.
+		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
+		byte[] bands = new byte[SIZE * SIZE];
+		for (int i = 0; i < tiles.length; i++) {
+			int x = i % SIZE - BORDER, z = i / SIZE - BORDER;
+			tiles[i] = TestSheets.texture("biome/nether/wastes/nether_wastes_low");
+			bands[i] = (byte) (z >= 10 ? (x < 8 ? 4 : 2) : x < 8 ? 4 : 0);
+		}
+		TileGrid flat = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, null, null);
+		int[] before = RegionPainter.paint(flat, 0, 0, 1, TestSheets::pixels, null, false);
+		int[] after = RegionArt.paint(flat.withCliffBands(bands), 0, 0, 1, TestSheets::pixels, new RegionArt.Style(false, 0, false, false));
+		int n = RegionPainter.REGION_PX, px = RegionPainter.TILE_PX, cliff = 0;
+		for (int y = 0; y < n; y++) {
+			for (int x = 0; x < n; x++) {
+				int i = y * n + x;
+				if (before[i] == after[i]) continue;
+				int tx = x / px, tz = y / px;
+				assertTrue(tx == 7 && tz < 10, "ink only along the drop's high side, not at " + x + "," + y);
+				assertTrue(x >= 8 * px - 7, "close to the edge: " + x + "," + y);
+				cliff++;
+			}
+		}
+		assertTrue(cliff > 10 * px, "a line all down the drop: " + cliff);
+	}
 }

@@ -34,7 +34,7 @@ public final class BiomeColors {
 	 * color; then lightened or darkened a little by height, so hills and valleys read at a glance. 0 for none.
 	 */
 	public static int tileColor(DimensionAtlas atlas, TileKey key) {
-		int color = atlas.surfaceColors().get(key.biome());
+		int color = BiomeTileProviders.hasFixedColor(key.biome()) ? 0 : atlas.surfaceColors().get(key.biome());
 		if (color == 0) {
 			// Biomes with special tiles (the void) stay uncolored even if something was measured there.
 			color = BiomeTileProviders.colorFor(key.biome());
@@ -81,11 +81,13 @@ public final class BiomeColors {
 		int ring = radius + 1, rawSide = TILES + 2 * ring;
 		int[] raw = new int[rawSide * rawSide];
 		boolean[] rawWater = new boolean[raw.length];
+		int[] rawBiome = new int[raw.length];
 		for (int tz = 0; tz < rawSide; tz++) {
 			for (int tx = 0; tx < rawSide; tx++) {
 				int cx = (regionX * TILES + tx - ring) * step, cz = (regionZ * TILES + tz - ring) * step;
 				raw[tz * rawSide + tx] = grid.getColor(cx, cz);
 				rawWater[tz * rawSide + tx] = grid.isWater(cx, cz);
+				rawBiome[tz * rawSide + tx] = grid.getBiome(cx, cz);
 			}
 		}
 		// Each tile's color blurred with its neighbors (same kind only: water with water, land with land).
@@ -98,14 +100,14 @@ public final class BiomeColors {
 				int center = (tz + radius) * rawSide + tx + radius;
 				biome[tz * side + tx] = grid.getBiome((regionX * TILES + tx - 1) * step, (regionZ * TILES + tz - 1) * step);
 				water[tz * side + tx] = rawWater[center];
-				colors[tz * side + tx] = radius == 0 ? raw[center] : blur(raw, rawWater, rawSide, center, radius);
+				colors[tz * side + tx] = radius == 0 ? raw[center] : blur(raw, rawWater, rawBiome, rawSide, center, radius);
 			}
 		}
 		// Paper and ink colors per tile, worked out once here instead of for every pixel.
 		int[] paperOf = new int[colors.length], inkOf = new int[colors.length];
 		for (int k = 0; k < colors.length; k++) {
 			if (colors[k] == 0) continue;
-			paperOf[k] = paper(colors[k], dark);
+			paperOf[k] = dark && isCrisp(biome[k]) ? netherNightPaper(colors[k]) : paper(colors[k], dark);
 			inkOf[k] = ink(colors[k], paperOf[k], dark);
 		}
 		// Per pixel column/row: the two nearest tile centers and how far toward the second one we are. Without
@@ -162,6 +164,11 @@ public final class BiomeColors {
 					w[2] = (1 - wx) * gz;
 					w[3] = wx * gz;
 				} else {
+					if (crispBetween(biome, corner)) {
+						// Nether biomes meet at a line, as in the game: the colors change over a few blocks only.
+						wx = crisp(glide[x], step);
+						wz = crisp(glide[y], step);
+					}
 					w[0] = (1 - wx) * (1 - wz);
 					w[1] = wx * (1 - wz);
 					w[2] = (1 - wx) * wz;
@@ -298,6 +305,19 @@ public final class BiomeColors {
 		return dark ? scale(saturate(wash, PAPER_SATURATION), Math.min(0.5F, 0.3F / Math.max(0.01F, lightness(wash)))) : paperFor(wash);
 	}
 
+	/** How bright the Nether's night paper is: its biome colors at this share of their day brightness. */
+	private static final float NETHER_NIGHT = 0.55F;
+
+	/**
+	 * The Night theme's paper for the Nether's biomes: their own colors dimmed, at full saturation. The usual night
+	 * paper turns the wastes and crimson forests a near-black maroon, lost against the dark page.
+	 */
+	static int netherNightPaper(int wash) {
+		wash &= 0xFFFFFF;
+		if (wash == (LAVA & 0xFFFFFF)) return LAVA_NIGHT_PAPER;
+		return scale(wash, NETHER_NIGHT);
+	}
+
 	/** The ink color for a biome color: a deep shade of it by day, a pale one at night. */
 	static int ink(int wash, int paper, boolean dark) {
 		wash &= 0xFFFFFF;
@@ -322,10 +342,11 @@ public final class BiomeColors {
 	 * Weighted average of the colored tiles of the same kind within {@code radius} tiles; falls off with distance.
 	 * Lava only blends with lava, so a lava lake keeps its color instead of fading into the ground round it.
 	 */
-	private static int blur(int[] raw, boolean[] rawWater, int rawSide, int center, int radius) {
+	private static int blur(int[] raw, boolean[] rawWater, int[] rawBiome, int rawSide, int center, int radius) {
 		int own = raw[center];
 		if (own == 0) return 0;
 		boolean w = rawWater[center], lava = own == LAVA;
+		int ownBiome = rawBiome[center];
 		float r = 0, g = 0, b = 0, total = 0, reach = (radius + 1) * (radius + 1);
 		for (int dz = -radius; dz <= radius; dz++) {
 			for (int dx = -radius; dx <= radius; dx++) {
@@ -334,6 +355,7 @@ public final class BiomeColors {
 				int k = center + dz * rawSide + dx;
 				int c = raw[k];
 				if (c == 0 || rawWater[k] != w || (c == LAVA) != lava) continue;
+				if (rawBiome[k] != ownBiome && (isCrisp(rawBiome[k]) || isCrisp(ownBiome))) continue;
 				float weight = 1 - d2 / reach;
 				r += weight * ((c >> 16) & 0xFF);
 				g += weight * ((c >> 8) & 0xFF);
@@ -535,6 +557,37 @@ public final class BiomeColors {
 	}
 
 	/** Holds the color flat in the middle of a tile and fades over the middle half of the gap between centers. */
+	/** How many blocks a crisp border's colors take to change (see {@link TileGrid#CRISP}). */
+	private static final float CRISP_BLOCKS = 5;
+
+	/** A tile's {@link TileGrid#getBiome} value says it meets other biomes at a crisp line. */
+	static boolean isCrisp(int biome) {
+		return (biome & TileGrid.CRISP) != 0;
+	}
+
+	/** Whether the four tiles round a pixel meet at a crisp border: two biomes, one of them crisp. */
+	private static boolean crispBetween(int[] biome, int[] corner) {
+		int first = biome[corner[0]];
+		boolean crisp = false, mixed = false;
+		for (int k = 0; k < 4; k++) {
+			int b = biome[corner[k]];
+			if (b == 0) continue;
+			if (b != first) mixed = true;
+			if (isCrisp(b)) crisp = true;
+		}
+		return crisp && mixed;
+	}
+
+	/**
+	 * From one tile center (0) to the next (1): the weight of the second tile, changing over {@link #CRISP_BLOCKS}
+	 * around the tiles' shared edge.
+	 */
+	private static float crisp(float f, int step) {
+		float width = CRISP_BLOCKS / (16F * Math.max(1, step));
+		float t = Math.min(1, Math.max(0, (f - 0.5F) / width + 0.5F));
+		return t * t * (3 - 2 * t);
+	}
+
 	private static float smooth(float f) {
 		float t = Math.min(1, Math.max(0, (f - 0.25F) * 2));
 		return t * t * (3 - 2 * t);

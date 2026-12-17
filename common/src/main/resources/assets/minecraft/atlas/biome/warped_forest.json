@@ -1,5 +1,7 @@
 {
-  "color": "#2B6E6A",
+  "color": "#2B7A70",
+  "fixed_color": true,
+  "crisp_border": true,
   "textures": {
     "parchment_atlas:biome/nether/warped/warped_forest_low": 5,
     "parchment_atlas:biome/nether/grass/nether_grass_1": 1,

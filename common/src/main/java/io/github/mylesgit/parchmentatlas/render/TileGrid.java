@@ -16,6 +16,8 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 	private static final int BORDER = 4;
 	/** {@link #biomes} value for lava tiles: all lava counts as one biome. */
 	private static final int LAVA_BIOME = 0x1A7A_0001;
+	/** Bit set in a {@link #getBiome} value for biomes that meet others at a crisp line (the Nether's). */
+	static final int CRISP = 2;
 
 	private final int originX, originZ, step, size;
 	private final @Nullable TileTexture[] tiles;
@@ -25,13 +27,19 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 	private final boolean @Nullable [] water;
 	/** Per tile: which biome (a hash of its id, 0 = none), so shading can glide across one biome's hills. */
 	private final int @Nullable [] biomes;
+	/**
+	 * Per tile: its floor's height band ({@link io.github.mylesgit.parchmentatlas.tiles.TileElevation} ordinal) where
+	 * the map draws cliffs at big drops (the Nether's biomes), or -1.
+	 */
+	private final byte[] cliffBand;
 
 	// Package-private so tests can build a grid directly.
 	TileGrid(int originX, int originZ, int step, int size, @Nullable TileTexture[] tiles, int @Nullable [] colors, boolean @Nullable [] water) {
 		this(originX, originZ, step, size, tiles, colors, water, null);
 	}
 
-	private TileGrid(int originX, int originZ, int step, int size, @Nullable TileTexture[] tiles, int @Nullable [] colors, boolean @Nullable [] water, int @Nullable [] biomes) {
+	// Package-private so tests can build a grid with biomes directly.
+	TileGrid(int originX, int originZ, int step, int size, @Nullable TileTexture[] tiles, int @Nullable [] colors, boolean @Nullable [] water, int @Nullable [] biomes) {
 		this.originX = originX;
 		this.originZ = originZ;
 		this.step = step;
@@ -40,6 +48,8 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 		this.colors = colors;
 		this.water = water;
 		this.biomes = biomes;
+		this.cliffBand = new byte[tiles.length];
+		java.util.Arrays.fill(cliffBand, (byte) -1);
 	}
 
 	/** @param withColors also record each tile's biome color, for the colored map style */
@@ -56,6 +66,8 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 		int[] colors = withColors ? new int[size * size] : null;
 		boolean[] wet = new boolean[size * size];
 		int[] biomes = withColors ? new int[size * size] : null;
+		byte[] bands = new byte[size * size];
+		java.util.Arrays.fill(bands, (byte) -1);
 		for (int i = 0; i < tiles.length; i++) {
 			if (tiles[i] == null) continue;
 			TileKey key = atlas.getTileKey(originX + (i % size) * step, originZ + (i / size) * step, step);
@@ -64,20 +76,40 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 			if (atlas.isLavaSea(cx, cz, step)) {
 				// Lava is drawn as lava, not as the trees or basalt of the ledges above it, so lava seas and lakes read
 				// as one body with a rim. Like water, its color stops at that rim: past it is the shore's.
-				TileTexture lava = BiomeTileProviders.lavaTexture(cx, cz);
-				if (lava != null) tiles[i] = lava;
+				TileTexture art = BiomeTileProviders.lavaTexture(cx, cz);
+				if (art != null) tiles[i] = art;
 				wet[i] = true;
 				if (colors != null) colors[i] = BiomeColors.LAVA;
 				if (biomes != null) biomes[i] = LAVA_BIOME;
 				continue;
 			}
+			if (key.elevation() != null && Cliffs.drawsCliffs(key.biome())) bands[i] = (byte) key.elevation().ordinal();
 			if (colors != null) colors[i] = BiomeColors.tileColor(atlas, key);
 			wet[i] = BiomeTileProviders.isWater(key.biome());
-			if (biomes != null) biomes[i] = key.biome().hashCode() | 1;
+			if (biomes != null) biomes[i] = (key.biome().hashCode() & ~CRISP) | 1 | (BiomeTileProviders.hasCrispBorder(key.biome()) ? CRISP : 0);
 		}
 		bridgeDiagonalWater(tiles, colors, wet, biomes, size, originX / step, originZ / step);
 		boolean[] water = withColors ? wet : null;
-		return new TileGrid(originX, originZ, step, size, tiles, colors, water, biomes);
+		TileGrid grid = new TileGrid(originX, originZ, step, size, tiles, colors, water, biomes);
+		// Bridged water (and lava) has no ground to draw cliffs on.
+		for (int i = 0; i < bands.length; i++) if (wet[i]) bands[i] = -1;
+		System.arraycopy(bands, 0, grid.cliffBand, 0, bands.length);
+		return grid;
+	}
+
+	/** For tests: a copy of this grid with these height bands (-1: no cliffs) for drawing cliffs. */
+	TileGrid withCliffBands(byte[] bands) {
+		TileGrid copy = new TileGrid(originX, originZ, step, size, tiles, colors, water, biomes);
+		System.arraycopy(bands, 0, copy.cliffBand, 0, bands.length);
+		return copy;
+	}
+
+	/** The height band of the tile containing this chunk where the map draws cliffs, or -1. */
+	public int cliffBand(int chunkX, int chunkZ) {
+		int tx = Math.floorDiv(chunkX - originX, step);
+		int tz = Math.floorDiv(chunkZ - originZ, step);
+		if (tx < 0 || tz < 0 || tx >= size || tz >= size) return -1;
+		return cliffBand[tz * size + tx];
 	}
 
 	public boolean isEmpty() {

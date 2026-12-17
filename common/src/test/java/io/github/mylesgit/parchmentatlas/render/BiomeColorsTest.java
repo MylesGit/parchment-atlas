@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The colored map style: shores, blending, and readable ink. */
@@ -75,6 +76,19 @@ class BiomeColorsTest {
 		int wastes = BiomeColors.paper(0xFF612727, true);
 		assertTrue(BiomeColors.luminance(paper) > 2 * BiomeColors.luminance(wastes), "lava brighter than the wastes at night");
 		assertTrue(BiomeColors.luminance(ink) < BiomeColors.luminance(paper) / 3, "dark crust on the lava, not pale ink");
+	}
+
+	@Test
+	void netherBiomesStandOutAtNight() {
+		// At night the Nether's papers keep their colors, dimmed, instead of all sinking to a near-black maroon;
+		// lava still glows brighter than the ground round it.
+		int wastes = 0xFFA0583E, crimson = 0xFFC01E3C, lava = BiomeColors.paper(BiomeColors.LAVA, true);
+		for (int wash : new int[]{wastes, crimson}) {
+			int nether = BiomeColors.netherNightPaper(wash), usual = BiomeColors.paper(wash, true);
+			assertTrue(BiomeColors.luminance(nether) > BiomeColors.luminance(usual), "brighter than the usual night paper");
+			assertTrue(BiomeColors.luminance(lava) > 1.5 * BiomeColors.luminance(nether), "lava still glows brighter");
+		}
+		assertNotEquals(BiomeColors.netherNightPaper(wastes), BiomeColors.netherNightPaper(crimson));
 	}
 
 	@Test
