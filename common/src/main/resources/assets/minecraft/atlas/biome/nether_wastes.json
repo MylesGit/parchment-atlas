@@ -5,7 +5,8 @@
   "textures": {
     "valley": {
       "parchment_atlas:biome/nether/wastes/nether_wastes_low": 6,
-      "parchment_atlas:biome/nether/wastes/nether_wastes_low_fire": 1
+      "parchment_atlas:biome/nether/wastes/nether_wastes_low_fire": 1,
+      "parchment_atlas:biome/nether/magma/nether_magma_1": 1
     },
     "low": {
       "parchment_atlas:biome/nether/wastes/nether_wastes_low": 6,
