@@ -16,7 +16,7 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 	private static final int BORDER = 4;
 	/** {@link #biomes} value for lava tiles: all lava counts as one biome. */
 	private static final int LAVA_BIOME = 0x1A7A_0001;
-	/** Bit set in a {@link #getBiome} value for biomes that meet others at a crisp line (the Nether's). */
+	/** Bit set in a {@link #getBiome} value for biomes that meet others at a crisp line with Biome Blend off (the Nether's). */
 	static final int CRISP = 2;
 
 	private final int originX, originZ, step, size;

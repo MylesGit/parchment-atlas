@@ -81,13 +81,11 @@ public final class BiomeColors {
 		int ring = radius + 1, rawSide = TILES + 2 * ring;
 		int[] raw = new int[rawSide * rawSide];
 		boolean[] rawWater = new boolean[raw.length];
-		int[] rawBiome = new int[raw.length];
 		for (int tz = 0; tz < rawSide; tz++) {
 			for (int tx = 0; tx < rawSide; tx++) {
 				int cx = (regionX * TILES + tx - ring) * step, cz = (regionZ * TILES + tz - ring) * step;
 				raw[tz * rawSide + tx] = grid.getColor(cx, cz);
 				rawWater[tz * rawSide + tx] = grid.isWater(cx, cz);
-				rawBiome[tz * rawSide + tx] = grid.getBiome(cx, cz);
 			}
 		}
 		// Each tile's color blurred with its neighbors (same kind only: water with water, land with land).
@@ -100,7 +98,7 @@ public final class BiomeColors {
 				int center = (tz + radius) * rawSide + tx + radius;
 				biome[tz * side + tx] = grid.getBiome((regionX * TILES + tx - 1) * step, (regionZ * TILES + tz - 1) * step);
 				water[tz * side + tx] = rawWater[center];
-				colors[tz * side + tx] = radius == 0 ? raw[center] : blur(raw, rawWater, rawBiome, rawSide, center, radius);
+				colors[tz * side + tx] = radius == 0 ? raw[center] : blur(raw, rawWater, rawSide, center, radius);
 			}
 		}
 		// Paper and ink colors per tile, worked out once here instead of for every pixel.
@@ -164,8 +162,9 @@ public final class BiomeColors {
 					w[2] = (1 - wx) * gz;
 					w[3] = wx * gz;
 				} else {
-					if (crispBetween(biome, corner)) {
-						// Nether biomes meet at a line, as in the game: the colors change over a few blocks only.
+					if (radius == 0 && crispBetween(biome, corner)) {
+						// With Biome Blend off, Nether biomes meet at a line, as in the game: the colors change over a
+						// few blocks only. With it on they blend like any other biomes.
 						wx = crisp(glide[x], step);
 						wz = crisp(glide[y], step);
 					}
@@ -342,11 +341,10 @@ public final class BiomeColors {
 	 * Weighted average of the colored tiles of the same kind within {@code radius} tiles; falls off with distance.
 	 * Lava only blends with lava, so a lava lake keeps its color instead of fading into the ground round it.
 	 */
-	private static int blur(int[] raw, boolean[] rawWater, int[] rawBiome, int rawSide, int center, int radius) {
+	private static int blur(int[] raw, boolean[] rawWater, int rawSide, int center, int radius) {
 		int own = raw[center];
 		if (own == 0) return 0;
 		boolean w = rawWater[center], lava = own == LAVA;
-		int ownBiome = rawBiome[center];
 		float r = 0, g = 0, b = 0, total = 0, reach = (radius + 1) * (radius + 1);
 		for (int dz = -radius; dz <= radius; dz++) {
 			for (int dx = -radius; dx <= radius; dx++) {
@@ -355,7 +353,6 @@ public final class BiomeColors {
 				int k = center + dz * rawSide + dx;
 				int c = raw[k];
 				if (c == 0 || rawWater[k] != w || (c == LAVA) != lava) continue;
-				if (rawBiome[k] != ownBiome && (isCrisp(rawBiome[k]) || isCrisp(ownBiome))) continue;
 				float weight = 1 - d2 / reach;
 				r += weight * ((c >> 16) & 0xFF);
 				g += weight * ((c >> 8) & 0xFF);

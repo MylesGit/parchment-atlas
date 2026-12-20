@@ -168,8 +168,8 @@ public final class BiomeTileProviders {
 	}
 
 	/**
-	 * Whether the biome meets other biomes at a crisp line rather than a blend ("crisp_border"), as Nether biomes do
-	 * in the game. Biomes drawn like one (modded Nether biomes) do too.
+	 * Whether the biome meets other biomes at a crisp line when Biome Blend is off ("crisp_border"), as Nether biomes
+	 * do in the game, rather than fading over a tile. Biomes drawn like one (modded Nether biomes) do too.
 	 */
 	public static boolean hasCrispBorder(Identifier biomeId) {
 		if (providers.containsKey(biomeId)) return crispBorders.contains(biomeId);
