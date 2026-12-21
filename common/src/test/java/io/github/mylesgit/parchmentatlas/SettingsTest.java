@@ -133,10 +133,10 @@ class SettingsTest {
 	@Test
 	void aSettingCountsAsChangedUntilItsReset() {
 		AtlasConfig c = new AtlasConfig();
-		for (Settings.Setting s : Settings.all()) assertFalse(s.changed(c), s.name() + " changed in a fresh config");
+		for (Settings.Setting s : Settings.all()) assertFalse(s.isChanged(c), s.name() + " changed in a fresh config");
 		Settings.LABEL_SIZE.step(c, 1);
-		assertTrue(Settings.LABEL_SIZE.changed(c));
+		assertTrue(Settings.LABEL_SIZE.isChanged(c));
 		Settings.LABEL_SIZE.reset(c);
-		assertFalse(Settings.LABEL_SIZE.changed(c));
+		assertFalse(Settings.LABEL_SIZE.isChanged(c));
 	}
 }

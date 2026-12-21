@@ -416,7 +416,7 @@ public class ConfigScreen extends Screen {
 				tip.append("\n\n").append(choices);
 			}
 			tips.put(row.button(), tip);
-			boolean changed = s.value().changed(config);
+			boolean changed = s.value().isChanged(config);
 			row.reset().visible = changed;
 			row.reset().active = changed;
 			tips.put(row.reset(), Component.translatable("gui.parchment_atlas.settings.reset_one",

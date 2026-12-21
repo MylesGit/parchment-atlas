@@ -77,7 +77,7 @@ public final class Settings {
 		}
 
 		/** Whether the value differs from a fresh config's. */
-		public boolean changed(AtlasConfig config) {
+		public boolean isChanged(AtlasConfig config) {
 			return get(config) != get(new AtlasConfig());
 		}
 
