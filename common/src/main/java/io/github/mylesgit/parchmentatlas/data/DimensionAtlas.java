@@ -123,7 +123,10 @@ public final class DimensionAtlas {
 		TerrainTileProvider provider = providerCache[index];
 		TileKey key = palette.get(index);
 		if (provider == null) {
-			provider = BiomeTileProviders.get(key.biome());
+			// Lava is drawn as lava, not as the trees or basalt of the ledges above it, so lava seas and lakes read
+			// as one body with a rim. Without lava art (a resource pack that leaves it out), the biome's own.
+			if (key.lava()) provider = BiomeTileProviders.lava();
+			if (provider == null) provider = BiomeTileProviders.get(key.biome());
 			if (provider == null) return null;
 			providerCache[index] = provider;
 		}
@@ -164,22 +167,6 @@ public final class DimensionAtlas {
 		if (k == null) k = get(chunkX, chunkZ + step - 1);
 		if (k == null) k = get(chunkX + step - 1, chunkZ + step - 1);
 		return k;
-	}
-
-	/** Records whether a chunk is mostly lava from above (see {@link SurfaceColors#setLavaSea}). */
-	public void setLavaSea(int chunkX, int chunkZ, boolean lava) {
-		if (surfaceColors.setLavaSea(chunkX, chunkZ, lava)) changedAreas.add(pack(chunkX >> CHANGE_CELL_SHIFT, chunkZ >> CHANGE_CELL_SHIFT));
-	}
-
-	/** Whether the chunk {@link #getTileKey} picks for this map tile is mostly lava from above. */
-	public boolean isLavaSea(int chunkX, int chunkZ, int step) {
-		if (step <= 1) return surfaceColors.isLavaSea(chunkX, chunkZ);
-		int half = step / 2;
-		int[][] picks = {{half, half}, {0, 0}, {step - 1, 0}, {0, step - 1}, {step - 1, step - 1}};
-		for (int[] p : picks) {
-			if (isExplored(chunkX + p[0], chunkZ + p[1])) return surfaceColors.isLavaSea(chunkX + p[0], chunkZ + p[1]);
-		}
-		return false;
 	}
 
 	public @Nullable TileTexture getTileTexture(int chunkX, int chunkZ, int step) {

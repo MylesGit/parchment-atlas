@@ -72,12 +72,8 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 			if (tiles[i] == null) continue;
 			TileKey key = atlas.getTileKey(originX + (i % size) * step, originZ + (i / size) * step, step);
 			if (key == null) continue;
-			int cx = originX + (i % size) * step, cz = originZ + (i / size) * step;
-			if (atlas.isLavaSea(cx, cz, step)) {
-				// Lava is drawn as lava, not as the trees or basalt of the ledges above it, so lava seas and lakes read
-				// as one body with a rim. Like water, its color stops at that rim: past it is the shore's.
-				TileTexture art = BiomeTileProviders.lavaTexture(cx, cz);
-				if (art != null) tiles[i] = art;
+			if (key.lava()) {
+				// Like water, lava's color stops at the rim its art draws: past it is the shore's.
 				wet[i] = true;
 				if (colors != null) colors[i] = BiomeColors.LAVA;
 				if (biomes != null) biomes[i] = LAVA_BIOME;

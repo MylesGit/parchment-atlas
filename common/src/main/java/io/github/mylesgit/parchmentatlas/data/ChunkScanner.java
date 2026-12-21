@@ -74,26 +74,14 @@ public final class ChunkScanner {
 		return scale;
 	}
 
+	/** Samples out of 16 whose floor must be lava for a chunk to count as lava ({@link TileKey#lava}). */
+	static final int LAVA_SAMPLES = 8;
+
 	/**
 	 * @param colors if given, also records the color of the top block at each sample (leaves, water, snow...)
 	 *               under its biome; in dimensions with a roof, the cavern floor's
 	 */
 	public static @Nullable TileKey scan(ClientLevel level, int chunkX, int chunkZ, @Nullable SurfaceColors colors) {
-		Scan result = scanChunk(level, chunkX, chunkZ, colors);
-		return result == null ? null : result.key();
-	}
-
-	/**
-	 * What {@link #scan} found: the tile, and whether the chunk is mostly lava seen from above (a lava sea or lake
-	 * on the floor of a dimension with a roof), which the map draws as lava.
-	 */
-	public record Scan(TileKey key, boolean lava) {
-	}
-
-	/** Samples out of 16 whose floor must be lava for a chunk to count as lava. */
-	static final int LAVA_SAMPLES = 8;
-
-	public static @Nullable Scan scanChunk(ClientLevel level, int chunkX, int chunkZ, @Nullable SurfaceColors colors) {
 		int minY = level.getMinY();
 		int seaLevel = level.getSeaLevel();
 		boolean ceiling = level.dimensionType().hasCeiling();
@@ -120,9 +108,11 @@ public final class ChunkScanner {
 				int z = (chunkZ << 4) + sz * 4 + 2;
 				int y;
 				TileElevation elevation = null;
+				boolean onFloor = false;
 				if (ceiling) {
 					int floor = cavernFloor(level, pos, x, z, roofTop, minY);
-					if (floor == Integer.MIN_VALUE) {
+					onFloor = floor >= minY;
+					if (!onFloor) {
 						y = ceilingSampleY; // solid all the way down: no floor to draw
 					} else {
 						y = floor;
@@ -141,7 +131,7 @@ public final class ChunkScanner {
 				Holder<Biome> biome = level.getBiome(pos.set(x, y, z));
 				Optional<ResourceKey<Biome>> key = biome.unwrapKey();
 				if (key.isEmpty()) continue;
-				if (colors != null && ceiling && y != ceilingSampleY) {
+				if (colors != null && onFloor) {
 					// The cavern floor, as the Overworld's top block below. Lava isn't the biome's ground.
 					BlockState floor = level.getBlockState(pos.set(x, y, z));
 					if (floor.getFluidState().isEmpty()) {
@@ -188,29 +178,27 @@ public final class ChunkScanner {
 			}
 		}
 		if (bestBiome == null) {
-			return emptyVotes > 0 ? new Scan(new TileKey(end ? END_VOID : EMPTY, null), false) : null;
+			return emptyVotes > 0 ? new TileKey(end ? END_VOID : EMPTY, null) : null;
 		}
 		int[] bands = votes.get(bestBiome);
 		int bestBand = noElevation;
 		for (int i = 0; i < bands.length; i++) {
 			if (bands[i] > bands[bestBand]) bestBand = i;
 		}
-		TileKey best = new TileKey(bestBiome, bestBand == noElevation ? null : TileElevation.values()[bestBand]);
-		return new Scan(best, lavaSamples >= LAVA_SAMPLES);
+		return new TileKey(bestBiome, bestBand == noElevation ? null : TileElevation.values()[bestBand], lavaSamples >= LAVA_SAMPLES);
 	}
 
 	/**
 	 * The highest cavern floor in a column of a dimension with a roof: down from the roof's top through the roof
-	 * itself, then through the open cavern, to the first block you could stand on or a liquid. Returns its y, or
-	 * {@link Integer#MIN_VALUE} if the column has no cavern.
+	 * itself, then through the open cavern, to the first block you could stand on or a liquid. Returns its y, or a
+	 * y below the world ({@code minY - 1}) if the column has no cavern.
 	 */
 	static int cavernFloor(ClientLevel level, BlockPos.MutableBlockPos pos, int x, int z, int roofTop, int minY) {
 		int y = roofTop;
 		while (y >= minY && !isGround(level, pos.set(x, y, z))) y--; // void above a roof that ends lower
 		while (y >= minY && isGround(level, pos.set(x, y, z))) y--; // the roof
-		if (y < minY) return Integer.MIN_VALUE;
 		while (y >= minY && !isGround(level, pos.set(x, y, z))) y--; // the cavern
-		return y < minY ? Integer.MIN_VALUE : y;
+		return y; // minY - 1 if the loops ran out of world
 	}
 
 	/** Open air above the lava sea, in blocks, for it to count: more than a crack under a ledge. */

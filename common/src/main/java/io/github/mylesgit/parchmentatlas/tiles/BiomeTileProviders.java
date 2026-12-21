@@ -51,10 +51,9 @@ public final class BiomeTileProviders {
 		return fallbackCache.computeIfAbsent(biomeId, BiomeTileProviders::computeFallback).orElse(providers.get(PLAINS));
 	}
 
-	/** The lava art for a chunk, or null if no resource pack provides it. */
-	public static @Nullable TileTexture lavaTexture(int chunkX, int chunkZ) {
-		TerrainTileProvider lava = providers.get(LAVA);
-		return lava == null ? null : lava.getTexture(chunkX, chunkZ, null);
+	/** The lava art's provider, or null if no resource pack provides it. */
+	public static @Nullable TerrainTileProvider lava() {
+		return providers.get(LAVA);
 	}
 
 	/** Whether a tile texture is the lava art. */
