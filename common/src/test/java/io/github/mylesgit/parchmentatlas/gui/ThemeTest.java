@@ -83,10 +83,16 @@ class ThemeTest {
 		assertTrue(Math.abs(brightness - (0x74 + 0x68 + 0x50)) < 12, "brightness " + brightness);
 	}
 
-	/** The marker icons folder in the resources, found from the test's working folder (the module or the project). */
+	/**
+	 * The marker icons folder in common's resources, found from the test's working folder: common itself, a loader
+	 * module beside it (the loaders run common's tests), or the project.
+	 */
 	private static Path markerFolder() {
-		Path inModule = Path.of("src/main/resources/assets/parchment_atlas/textures/atlas/marker");
-		return Files.isDirectory(inModule) ? inModule : Path.of("common").resolve(inModule);
+		Path folder = Path.of("src/main/resources/assets/parchment_atlas/textures/atlas/marker");
+		for (Path base : new Path[]{Path.of("."), Path.of("../common"), Path.of("common")}) {
+			if (Files.isDirectory(base.resolve(folder))) return base.resolve(folder);
+		}
+		throw new IllegalStateException("marker icons not found from " + Path.of("").toAbsolutePath());
 	}
 
 	/**
