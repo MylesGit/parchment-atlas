@@ -45,6 +45,8 @@ public class MarkerEditScreen extends Screen {
 	/** The Legend's rows: one icon and its name each, two to a row. */
 	private static final int ROW = 13;
 	private static final int ICON = 16;
+	/** The square left of a name in the Legend that an icon's drawing has to fit in, clear of the name and the row's edges. */
+	private static final int LEGEND_ICON = 11;
 	private static final int BUTTON_H = 16;
 	/** The small map of the spot. */
 	private static final int INSET_W = 76, INSET_H = 54;
@@ -74,6 +76,8 @@ public class MarkerEditScreen extends Screen {
 	private boolean scrolledToChoice;
 	/** Set while a pasted "x y z" is being split over the three boxes, so their responders don't run again. */
 	private boolean splitting;
+	/** Wheel movement over the note that hasn't added up to a line yet (touchpads send small steps). */
+	private double noteWheel;
 	/** The player's height for "mark where I'm standing" (empty otherwise): the marker keeps it. */
 	private OptionalInt standingY = OptionalInt.empty();
 
@@ -270,7 +274,7 @@ public class MarkerEditScreen extends Screen {
 		noteBox.setLineLimit(Math.max(NOTE_LINES, font.getSplitter().splitLines(oldNote, p.leftWidth(), Style.EMPTY).size()));
 		noteBox.setValue(oldNote, true);
 		noteBox.setScrollAmount(0);
-		addRenderableWidget(noteBox);
+		addWidget(noteBox); // drawn by drawNote, clipped to its lines
 
 		// To-do, at the end of the Note line: a hand-drawn box that gets an ink X.
 		Component todoText = Component.translatable("gui.parchment_atlas.marker.todo");
@@ -414,6 +418,12 @@ public class MarkerEditScreen extends Screen {
 		return font.width(text);
 	}
 
+	/** Text shortened with "…" to fit a width in the game's font. */
+	private String fitText(String text, int maxW) {
+		if (font.width(text) <= maxW) return text;
+		return font.plainSubstrByWidth(text, maxW - font.width("…")).stripTrailing() + "…";
+	}
+
 	/** A page label: soft ink, small capitals after the first letter. */
 	private void label(GuiGraphicsExtractor g, String key, int lx, int ly) {
 		letter(g, Component.translatable(key).getString(), lx, ly, Theme.inkSoft());
@@ -494,9 +504,7 @@ public class MarkerEditScreen extends Screen {
 		@Override
 		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 			boolean lit = isHovered() || isFocused();
-			String name = AtlasScreen.displayName(target);
-			int room = getWidth() - font.width("‹ ");
-			if (font.width(name) > room) name = font.plainSubstrByWidth(name, room - font.width("…")) + "…";
+			String name = fitText(AtlasScreen.displayName(target), getWidth() - font.width("‹ "));
 			String shown = step < 0 ? "‹ " + name : name + " ›";
 			int tx = step < 0 ? getX() : getX() + getWidth() - font.width(shown);
 			g.text(font, shown, tx, getY() + 1, lit ? Theme.ink() : Theme.inkSoft(), false);
@@ -606,6 +614,7 @@ public class MarkerEditScreen extends Screen {
 		if (noteBox != null && noteBox.getValue().isEmpty() && !noteBox.isFocused()) {
 			g.text(font, Component.translatable("gui.parchment_atlas.marker.note_hint"), p.left(), p.noteY() + 10, faint(0x99), false);
 		}
+		drawNote(g, p, mouseX, mouseY, delta);
 
 		label(g, "gui.parchment_atlas.marker.where", p.left(), p.whereY());
 		int[] typed = typedXZ();
@@ -714,6 +723,33 @@ public class MarkerEditScreen extends Screen {
 		g.fill(p.left(), lineY + 2, p.leftRight(), lineY + 3, faint(0x40));
 	}
 
+	/**
+	 * The note, clipped to its three ruled lines. The game's box also draws part of the lines above and below, and a
+	 * gray scrollbar beside it; both fall outside the clip. Small ink carets beside the first and last line show that
+	 * the note goes on above or below.
+	 */
+	private void drawNote(GuiGraphicsExtractor g, Pages p, int mouseX, int mouseY, float delta) {
+		MultiLineEditBox box = noteBox;
+		if (box == null) return;
+		int top = p.noteY() + 10, bottom = top + NOTE_LINES * LINE;
+		boolean above = box.scrollAmount() > 0, below = box.scrollAmount() < box.maxScrollAmount();
+		// Accents on capitals reach over the first line, so there's room for them while nothing is scrolled up there.
+		g.enableScissor(p.left() - 1, above ? top : top - 3, p.leftRight() + 2, bottom);
+		box.extractRenderState(g, overNoteScrollbar(mouseX, mouseY) ? -1 : mouseX, mouseY, delta);
+		g.disableScissor();
+		int cx = p.leftRight() + 4;
+		for (int k = 0; k < 3; k++) {
+			if (above) g.fill(cx + 2 - k, top + 2 + k, cx + 3 + k, top + 3 + k, Theme.inkSoft());
+			if (below) g.fill(cx + k, bottom - 6 + k, cx + 5 - k, bottom - 5 + k, Theme.inkSoft());
+		}
+	}
+
+	/** Over the strip beside the note where the game's box has the scrollbar that isn't drawn here. */
+	private boolean overNoteScrollbar(double mx, double my) {
+		MultiLineEditBox box = noteBox;
+		return box != null && inside(mx, my, box.getRight(), box.getY(), box.scrollbarWidth() + 1, box.getHeight());
+	}
+
 	/** The small map of the spot, framed in ink, with the marker's icon in the middle and ticks on two edges. */
 	private void drawInset(GuiGraphicsExtractor g, Pages p, MarkerTexture current, int wx, int wz) {
 		int ix = p.left() + 2, iy = p.insetY(), iw = p.insetW(), ih = p.insetH();
@@ -811,12 +847,14 @@ public class MarkerEditScreen extends Screen {
 					g.fill(cx - 2, ry, cx - 2 + cw, ry + ROW, Theme.hover());
 				}
 				MarkerTexture t = pick.texture();
-				float scale = ICON / (float) Math.max(t.width(), t.height());
-				float ox = cx + 5 - (t.offsetX() + t.width() / 2.0F) * scale;
-				float oy = ry + ROW / 2.0F - (t.offsetY() + t.height() / 2.0F) * scale;
+				// Icons share one scale, except art that fills its texture (the End City): that shrinks to fit the row.
+				IconOutline.Bounds art = Theme.artBounds(t);
+				float scale = Math.min(ICON / (float) Math.max(t.width(), t.height()), LEGEND_ICON / (float) Math.max(art.width(), art.height()));
+				float ox = cx + 5 - (t.offsetX() + art.centerX()) * scale;
+				float oy = ry + ROW / 2.0F - (t.offsetY() + art.centerY()) * scale;
 				t.draw(g, ox, oy, scale, pick.colored() && t.hasColored(), 1.0F);
 				Component name = t.displayName();
-				g.text(font, font.plainSubstrByWidth(name.getString(), cw - 16), cx + 14, ry + 3, Theme.ink(), false);
+				g.text(font, fitText(name.getString(), cw - 16), cx + 14, ry + 3, Theme.ink(), false);
 				if (hover && font.width(name) > cw - 16) tooltip = name;
 			}
 		}
@@ -889,6 +927,14 @@ public class MarkerEditScreen extends Screen {
 			legendScroll = Math.max(0, Math.min(legendScroll - (int) Math.round(scrollY * ROW * 2), maxScroll(p, rows())));
 			return true;
 		}
+		// The note scrolls by whole lines, so its text stays on the rules.
+		if (noteBox != null && noteBox.isMouseOver(mouseX, mouseY)) {
+			noteWheel += scrollY;
+			int lines = (int) noteWheel;
+			noteWheel -= lines;
+			noteBox.setScrollAmount(noteBox.scrollAmount() - lines * LINE);
+			return true;
+		}
 		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
 	}
 
@@ -897,6 +943,7 @@ public class MarkerEditScreen extends Screen {
 		double mx = event.x(), my = event.y();
 		Pages p = pages;
 		if (p == null) return super.mouseClicked(event, doubleClick);
+		if (overNoteScrollbar(mx, my)) return false;
 
 		// The heading is the name box: a click there puts the cursor at the end of the name.
 		if (nameBox != null && inside(mx, my, p.left(), p.nameY() + 8, p.leftWidth(), 20)) {
