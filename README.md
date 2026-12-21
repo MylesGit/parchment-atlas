@@ -35,7 +35,7 @@ servers. Nothing is installed or sent server-side.
   it on the map; click to jump to the nearest area of it, and click again for the next nearest.
 - **To-do markers.** Set a marker's *To-do* to Open ("come back with silk touch", "unlooted chest") and it gets a
   checkbox on the map and a place in the list's *To-do* tab. Shift-click it to check it off.
-- **Notes.** Give a marker a line of notes ("3 diamonds left", "bring a bucket") under its name in the editor. It
+- **Notes.** Give a marker a few lines of notes ("3 diamonds left", "bring a bucket") under its name in the editor. It
   shows in the marker's tooltip and beside its name in the list, and the list's search finds it.
 - **Trails.** A dashed route, with arrowheads showing which way you went, marks where you've walked this session, so you can retrace a trip or find your way
   back to a cave entrance. It fades out toward its older end; set how far back it reaches, show the last three
@@ -72,7 +72,7 @@ servers. Nothing is installed or sent server-side.
 | Teleport to a marker | right-click it and pick *Teleport here* (needs cheats on or operator, and the marker in your dimension) |
 | Add a marker | right-click the map and pick *Add marker here*, or double-click the map |
 | Mark where you're standing | `N` |
-| Edit a marker | click it; in the editor, `↑` `↓` pick the icon and `Shift+↑` `↓` toggle *Colored*. The editor shows the icon's name under the grid, your six most recent icons in a row, and an *X Y Z* line you can type or paste coordinates into (*Ground* puts the marker on the ground there) |
+| Edit a marker | click it. The editor opens across the book: name, note and *To-do* on the left page with a small map of the spot and *X Y Z* to type or paste into; the *Legend* of icons on the right, with a search and the *Default / Colored* switch. `↑` `↓` pick the icon, `Shift+↑` `↓` toggle *Colored*, `Page Up` / `Page Down` turn to the previous or next marker |
 | Markers on top of each other | at the closest zoom, clicking (or right-clicking) a spot with several markers asks which one you mean |
 | Move a marker | drag it (not while markers are locked) |
 | Lock markers so they can't be dragged by accident | `K`, or the padlock bookmark (right side); while locked, dragging a marker moves the map and a click still opens it |
