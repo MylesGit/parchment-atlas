@@ -1,6 +1,7 @@
 package io.github.mylesgit.parchmentatlas.render;
 
 import io.github.mylesgit.parchmentatlas.gui.Theme;
+import io.github.mylesgit.parchmentatlas.tiles.BiomeStyle;
 import io.github.mylesgit.parchmentatlas.tiles.TileTexture;
 import org.junit.jupiter.api.Test;
 
@@ -20,18 +21,16 @@ class RegionArtTest {
 	private static TileGrid coast(boolean colored) {
 		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
 		int[] colors = colored ? new int[SIZE * SIZE] : null;
-		boolean[] water = colored ? new boolean[SIZE * SIZE] : null;
+		Surface[] surfaces = new Surface[SIZE * SIZE];
 		for (int i = 0; i < tiles.length; i++) {
 			int x = i % SIZE - BORDER;
-			if (x >= 10) continue;
 			boolean sea = x < 4;
+			surfaces[i] = sea ? Surface.WATER : Surface.LAND;
+			if (x >= 10) continue;
 			tiles[i] = TestSheets.texture(sea ? "feature/water/water_1" : "biome/woodland/forest/oak_mixed");
-			if (colors != null) {
-				colors[i] = sea ? OCEAN : FOREST;
-				water[i] = sea;
-			}
+			if (colors != null) colors[i] = sea ? OCEAN : FOREST;
 		}
-		return new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, water);
+		return new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, surfaces);
 	}
 
 	private static int[] paint(boolean colors, int blend, boolean dark, boolean torn) {
@@ -95,16 +94,16 @@ class RegionArtTest {
 		int wastes = 0xFF6F3534;
 		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
 		int[] colors = new int[SIZE * SIZE];
-		boolean[] water = new boolean[SIZE * SIZE];
+		Surface[] surfaces = new Surface[SIZE * SIZE];
 		boolean[] lava = new boolean[SIZE * SIZE];
 		for (int i = 0; i < tiles.length; i++) {
 			int x = i % SIZE - BORDER, z = i / SIZE - BORDER;
 			lava[i] = (x >= 5 && x <= 8 && z >= 5 && z <= 8) || (x == 2 && z == 2);
 			tiles[i] = TestSheets.texture(lava[i] ? "feature/lava/crater_lava_1" : "biome/nether/wastes/nether_wastes_low");
 			colors[i] = lava[i] ? BiomeColors.LAVA : wastes;
-			water[i] = lava[i];
+			surfaces[i] = lava[i] ? Surface.LAVA : Surface.LAND;
 		}
-		TileGrid grid = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, water);
+		TileGrid grid = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, surfaces);
 		int[] pixels = RegionArt.paint(grid, 0, 0, 1, TestSheets::pixels, new RegionArt.Style(true, 2, false, false));
 		assertNotNull(pixels);
 		int n = RegionPainter.REGION_PX, px = RegionPainter.TILE_PX, inside = 0;
@@ -131,14 +130,16 @@ class RegionArtTest {
 	private static int[] twoBiomes(boolean crisp, int blend) {
 		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
 		int[] colors = new int[SIZE * SIZE], biomes = new int[SIZE * SIZE];
-		boolean[] water = new boolean[SIZE * SIZE];
+		BiomeStyle[] styles = new BiomeStyle[SIZE * SIZE];
+		BiomeStyle crispStyle = new BiomeStyle(false, true, false, false);
 		for (int i = 0; i < tiles.length; i++) {
 			boolean west = i % SIZE - BORDER < 8;
 			tiles[i] = TestSheets.texture("biome/nether/wastes/nether_wastes_low");
 			colors[i] = west ? 0xFFA0583E : 0xFF2B7A70;
-			biomes[i] = (west ? 0x10 : 0x20) | 1 | (crisp && west ? TileGrid.CRISP : 0);
+			biomes[i] = west ? 0x11 : 0x21;
+			styles[i] = crisp && west ? crispStyle : BiomeStyle.PLAIN;
 		}
-		TileGrid grid = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, water, biomes);
+		TileGrid grid = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, null, biomes, styles, null);
 		return RegionArt.paint(grid, 0, 0, 1, TestSheets::pixels, new RegionArt.Style(true, blend, false, false));
 	}
 
@@ -194,7 +195,8 @@ class RegionArtTest {
 		}
 		TileGrid flat = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, null, null);
 		int[] before = RegionPainter.paint(flat, 0, 0, 1, TestSheets::pixels, null, false);
-		int[] after = RegionArt.paint(flat.withCliffBands(bands), 0, 0, 1, TestSheets::pixels, new RegionArt.Style(false, 0, false, false));
+		TileGrid cliffs = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, null, null, null, null, bands);
+		int[] after = RegionArt.paint(cliffs, 0, 0, 1, TestSheets::pixels, new RegionArt.Style(false, 0, false, false));
 		int n = RegionPainter.REGION_PX, px = RegionPainter.TILE_PX, cliff = 0;
 		for (int y = 0; y < n; y++) {
 			for (int x = 0; x < n; x++) {

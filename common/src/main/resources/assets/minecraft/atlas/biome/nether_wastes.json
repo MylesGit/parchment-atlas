@@ -2,6 +2,8 @@
   "color": "#A0583E",
   "fixed_color": true,
   "crisp_border": true,
+  "vivid_night": true,
+  "cliffs": true,
   "textures": {
     "valley": {
       "parchment_atlas:biome/nether/wastes/nether_wastes_low": 6,

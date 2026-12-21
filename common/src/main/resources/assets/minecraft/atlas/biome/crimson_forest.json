@@ -2,6 +2,8 @@
   "color": "#C01E3C",
   "fixed_color": true,
   "crisp_border": true,
+  "vivid_night": true,
+  "cliffs": true,
   "textures": {
     "parchment_atlas:biome/nether/crimson/crimson_forest_low": 5,
     "parchment_atlas:biome/nether/mushroom/nether_mushroom_1": 1,

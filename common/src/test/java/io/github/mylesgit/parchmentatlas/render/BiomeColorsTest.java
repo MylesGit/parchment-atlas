@@ -30,16 +30,17 @@ class BiomeColorsTest {
 		int border = 4, size = RegionPainter.REGION_TILES + 2 * border;
 		TileTexture[] tiles = new TileTexture[size * size];
 		int[] colors = new int[size * size];
-		boolean[] water = new boolean[size * size];
+		Surface[] surfaces = new Surface[size * size];
+		java.util.Arrays.fill(surfaces, Surface.LAND);
 		for (int i = 0; i < tiles.length; i++) {
 			int color = biomeAt.applyAsInt(i % size - border, i / size - border);
 			if (color == 0) continue;
 			colors[i] = color;
-			water[i] = color == OCEAN;
+			surfaces[i] = color == OCEAN ? Surface.WATER : color == BiomeColors.LAVA ? Surface.LAVA : Surface.LAND;
 			tiles[i] = TestSheets.texture(color == OCEAN ? "feature/water/water_1" : color == BEACH ? "biome/wetland/beach/sand_shore_water_1"
 				: color == FOREST ? "biome/woodland/forest/oak_mixed" : "base/grass");
 		}
-		TileGrid grid = new TileGrid(-border, -border, 1, size, tiles, colors, water);
+		TileGrid grid = new TileGrid(-border, -border, 1, size, tiles, colors, surfaces);
 		byte[] outline = new byte[W * W];
 		int[] pixels = RegionPainter.paint(grid, 0, 0, 1, TestSheets::pixels, outline);
 		BiomeColors.apply(pixels, outline, grid, 0, 0, 1, false, blend);
@@ -71,8 +72,8 @@ class BiomeColorsTest {
 	@Test
 	void lavaGlowsAtNight() {
 		// At night the ground dims, but lava keeps a bright paper under dark ink, so it still reads as molten.
-		int paper = BiomeColors.paper(BiomeColors.LAVA, true);
-		int ink = BiomeColors.ink(BiomeColors.LAVA, paper, true);
+		int paper = BiomeColors.paper(BiomeColors.LAVA, Surface.LAVA, false, true);
+		int ink = BiomeColors.ink(BiomeColors.LAVA, paper, Surface.LAVA, true);
 		int wastes = BiomeColors.paper(0xFF612727, true);
 		assertTrue(BiomeColors.luminance(paper) > 2 * BiomeColors.luminance(wastes), "lava brighter than the wastes at night");
 		assertTrue(BiomeColors.luminance(ink) < BiomeColors.luminance(paper) / 3, "dark crust on the lava, not pale ink");
@@ -82,13 +83,13 @@ class BiomeColorsTest {
 	void netherBiomesStandOutAtNight() {
 		// At night the Nether's papers keep their colors, dimmed, instead of all sinking to a near-black maroon;
 		// lava still glows brighter than the ground round it.
-		int wastes = 0xFFA0583E, crimson = 0xFFC01E3C, lava = BiomeColors.paper(BiomeColors.LAVA, true);
+		int wastes = 0xFFA0583E, crimson = 0xFFC01E3C, lava = BiomeColors.paper(BiomeColors.LAVA, Surface.LAVA, false, true);
 		for (int wash : new int[]{wastes, crimson}) {
-			int nether = BiomeColors.netherNightPaper(wash), usual = BiomeColors.paper(wash, true);
+			int nether = BiomeColors.paper(wash, Surface.LAND, true, true), usual = BiomeColors.paper(wash, Surface.LAND, false, true);
 			assertTrue(BiomeColors.luminance(nether) > BiomeColors.luminance(usual), "brighter than the usual night paper");
 			assertTrue(BiomeColors.luminance(lava) > 1.5 * BiomeColors.luminance(nether), "lava still glows brighter");
 		}
-		assertNotEquals(BiomeColors.netherNightPaper(wastes), BiomeColors.netherNightPaper(crimson));
+		assertNotEquals(BiomeColors.vividNightPaper(wastes), BiomeColors.vividNightPaper(crimson));
 	}
 
 	@Test

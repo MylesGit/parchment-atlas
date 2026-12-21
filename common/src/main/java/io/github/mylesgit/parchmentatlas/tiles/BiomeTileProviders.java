@@ -56,14 +56,6 @@ public final class BiomeTileProviders {
 		return providers.get(LAVA);
 	}
 
-	/** Whether a tile texture is the lava art. */
-	public static boolean isLava(TileTexture texture) {
-		TerrainTileProvider lava = providers.get(LAVA);
-		if (lava == null) return false;
-		for (List<TileTexture> options : lava.textures().values()) if (options.contains(texture)) return true;
-		return false;
-	}
-
 	public static void clearFallbacks() {
 		fallbackCache.clear();
 		lookalikes.clear();
@@ -124,10 +116,8 @@ public final class BiomeTileProviders {
 	}
 
 	private static Map<Identifier, Integer> colors = Map.of();
-	/** Biomes whose map color is always their own "color", not the color measured from their ground. */
-	private static java.util.Set<Identifier> fixedColors = java.util.Set.of();
-	/** Biomes that meet their neighbors at a crisp line instead of blending ("crisp_border"). */
-	private static java.util.Set<Identifier> crispBorders = java.util.Set.of();
+	/** Biomes whose files set any {@link BiomeStyle} flag; the rest are {@link BiomeStyle#PLAIN}. */
+	private static Map<Identifier, BiomeStyle> styles = Map.of();
 
 	/** "#7FAE62" or "7FAE62" -> opaque ARGB. */
 	static int parseColor(String s) {
@@ -158,22 +148,13 @@ public final class BiomeTileProviders {
 	}
 
 	/**
-	 * Whether the biome's map color is its own "color" even where its ground was measured ("fixed_color"). The
-	 * Nether's measured floors are all dull reds and grays, so its biomes keep a palette that tells them apart.
-	 * Only the biome itself counts, not biomes drawn like it: a modded biome still shows its own ground's color.
+	 * How the biome's map departs from the defaults. Biomes without tiles of their own (modded ones) are styled like
+	 * the vanilla biome they're drawn like, except for its fixed color: they still show their own ground's color.
 	 */
-	public static boolean hasFixedColor(Identifier biomeId) {
-		return fixedColors.contains(biomeId);
-	}
-
-	/**
-	 * Whether the biome meets other biomes at a crisp line when Biome Blend is off ("crisp_border"), as Nether biomes
-	 * do in the game, rather than fading over a tile. Biomes drawn like one (modded Nether biomes) do too.
-	 */
-	public static boolean hasCrispBorder(Identifier biomeId) {
-		if (providers.containsKey(biomeId)) return crispBorders.contains(biomeId);
+	public static BiomeStyle style(Identifier biomeId) {
+		if (providers.containsKey(biomeId)) return styles.getOrDefault(biomeId, BiomeStyle.PLAIN);
 		Identifier lookalike = lookalikeFor(biomeId);
-		return lookalike != null && crispBorders.contains(lookalike);
+		return lookalike == null ? BiomeStyle.PLAIN : styles.getOrDefault(lookalike, BiomeStyle.PLAIN).inherited();
 	}
 
 	public static void reload(ResourceManager manager) {
@@ -181,14 +162,14 @@ public final class BiomeTileProviders {
 		Map<Identifier, TerrainTileProvider> loaded = new HashMap<>();
 		Map<Identifier, Identifier> parents = new HashMap<>();
 		Map<Identifier, Integer> loadedColors = new HashMap<>();
-		java.util.Set<Identifier> loadedFixed = new java.util.HashSet<>(), loadedCrisp = new java.util.HashSet<>();
+		Map<Identifier, BiomeStyle> loadedStyles = new HashMap<>();
 		for (Map.Entry<Identifier, Resource> e : PROVIDERS.listMatchingResources(manager).entrySet()) {
 			Identifier id = PROVIDERS.fileToId(e.getKey());
 			try (Reader reader = e.getValue().openAsReader()) {
 				JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
 				if (json.has("color")) loadedColors.put(id, parseColor(json.get("color").getAsString()));
-				if (json.has("fixed_color") && json.get("fixed_color").getAsBoolean()) loadedFixed.add(id);
-				if (json.has("crisp_border") && json.get("crisp_border").getAsBoolean()) loadedCrisp.add(id);
+				BiomeStyle style = BiomeStyle.parse(json);
+				if (!style.equals(BiomeStyle.PLAIN)) loadedStyles.put(id, style);
 				if (json.has("parent")) {
 					Identifier parent = Identifier.tryParse(json.get("parent").getAsString());
 					if (parent != null) parents.put(id, parent);
@@ -227,12 +208,12 @@ public final class BiomeTileProviders {
 			if (p != null) loaded.put(id, p);
 			else ParchmentAtlas.LOGGER.error("[Parchment Atlas] Biome tile provider {} has missing parent {}", id, parent);
 			if (!loadedColors.containsKey(id) && loadedColors.containsKey(parent)) loadedColors.put(id, loadedColors.get(parent));
-			if (loadedCrisp.contains(parent)) loadedCrisp.add(id);
+			BiomeStyle inherited = loadedStyles.getOrDefault(parent, BiomeStyle.PLAIN).inherited();
+			if (!inherited.equals(BiomeStyle.PLAIN)) loadedStyles.put(id, loadedStyles.getOrDefault(id, BiomeStyle.PLAIN).or(inherited));
 		});
 		providers = Map.copyOf(loaded);
 		colors = Map.copyOf(loadedColors);
-		fixedColors = java.util.Set.copyOf(loadedFixed);
-		crispBorders = java.util.Set.copyOf(loadedCrisp);
+		styles = Map.copyOf(loadedStyles);
 		clearFallbacks();
 		ParchmentAtlas.LOGGER.info("[Parchment Atlas] Loaded {} biome tile providers", providers.size());
 	}

@@ -1,12 +1,10 @@
 package io.github.mylesgit.parchmentatlas.render;
 
-import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
-import net.minecraft.resources.Identifier;
-
 /**
- * Cliffs where the Nether's floor drops sharply: a wavering ink line along the top of the drop with a soft shadow
- * below it and the odd stroke of broken rock, the way the soul sand plateaus' edges are drawn. Drawn into the art before it's colored, so
- * every map style inks it like the rest of the drawing. Only on the high side of the drop and inside its own tile,
+ * Cliffs where the floor drops sharply in biomes that ask for them ({@link io.github.mylesgit.parchmentatlas.tiles.BiomeStyle#cliffs},
+ * the Nether's): a wavering ink line along the top of the drop with a soft shadow below it and the odd stroke of
+ * broken rock, the way the soul sand plateaus' edges are drawn. Drawn into the art before it's colored, so every map
+ * style inks it like the rest of the drawing. Only on the high side of the drop and inside its own tile,
  * so neighboring regions never cut a stroke in half.
  */
 final class Cliffs {
@@ -14,17 +12,8 @@ final class Cliffs {
 	static final int DROP = 3;
 	/** The pack's one ink, at the opacities its outlines and its light strokes use. */
 	private static final int INK = 0x330000, LINE_ALPHA = 205, SHADE_ALPHA = 70;
-	private static final Identifier SOUL_SAND_VALLEY = Identifier.withDefaultNamespace("soul_sand_valley");
 
 	private Cliffs() {
-	}
-
-	/**
-	 * Whether this biome's map gets cliffs: the Nether's biomes (those that meet at a crisp line), except soul sand
-	 * valleys, whose plateau art draws its own edges.
-	 */
-	static boolean drawsCliffs(Identifier biome) {
-		return !biome.equals(SOUL_SAND_VALLEY) && BiomeTileProviders.hasCrispBorder(biome);
 	}
 
 	static void draw(int[] pixels, TileGrid grid, int regionX, int regionZ, int step) {
