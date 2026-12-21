@@ -16,15 +16,15 @@ final class HelpOverlay {
 	/** Every shortcut, as {keys, action} translation keys, in sections: {section key, shortcuts...}. */
 	private static final String[][][] SHORTCUTS = {
 		{{"map"}, {"pan", "pan"}, {"zoom", "zoom"}, {"space", "center"}, {"brackets", "dimensions"}, {"p", "portals"},
-			{"h", "hide"}, {"k", "lock"}, {"r", "ruler"}, {"e", "export"}, {"shift_e", "export_view"}, {"enter", "aim_menu"}, {"esc", "cancel"},
+			{"h", "hide"}, {"k", "lock"}, {"r", "ruler"}, {"shift_r", "measure_here"}, {"c", "copy"}, {"e", "export"}, {"shift_e", "export_view"}, {"enter", "aim_menu"}, {"esc", "cancel"},
 			{"question", "help"}},
-		{{"markers"}, {"right_click_map", "spot_menu"}, {"double_click", "add_here"}, {"n", "mark_here"},
+		{{"markers"}, {"right_click_map", "spot_menu"}, {"double_click", "add_here"}, {"n", "mark_here"}, {"tab_map", "next_marker"},
 			{"click_marker", "edit_move"}, {"shift_click", "check"}, {"right_click_row", "row_menu"}, {"middle_click", "copy"},
 			{"undo", "undo"}},
 		{{"list"}, {"l", "list"}, {"ctrl_f", "search"}, {"type_coords", "go_to"}, {"paste_shared", "add_shared"}, {"list_keys", "list_keys"},
 			{"shift_enter", "row_menu"}, {"tab", "list_tabs"}},
 		// Keys set in Options > Controls: "@" means the key is read from the player's own binding.
-		{{"game"}, {"@open", "open_atlas"}, {"@minimap", "minimap"}, {"@minimap_zoom", "minimap_zoom"}},
+		{{"game"}, {"@open", "open_atlas"}, {"@minimap", "minimap"}, {"@minimap_zoom", "minimap_zoom"}, {"@minimap_enlarge", "minimap_enlarge"}},
 	};
 
 	/** A shortcut's keys: from the lang file, or for "@" entries the player's current binding in Controls. */
@@ -33,6 +33,8 @@ final class HelpOverlay {
 		return switch (id) {
 			case "@open" -> boundKeyName(ParchmentAtlas.openKey);
 			case "@minimap" -> boundKeyName(ParchmentAtlas.minimapKey);
+			case "@minimap_enlarge" -> isBound(ParchmentAtlas.minimapEnlargeKey) ? boundKeyName(ParchmentAtlas.minimapEnlargeKey)
+				: Component.translatable("gui.parchment_atlas.help.key.unbound");
 			default -> {
 				boolean in = isBound(ParchmentAtlas.minimapZoomInKey), out = isBound(ParchmentAtlas.minimapZoomOutKey);
 				if (!in && !out) yield Component.translatable("gui.parchment_atlas.help.key.unbound");

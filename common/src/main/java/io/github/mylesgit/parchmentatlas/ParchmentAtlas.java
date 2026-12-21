@@ -45,6 +45,8 @@ public class ParchmentAtlas {
 	public static KeyMapping minimapKey;
 	/** Zoom the minimap in and out without opening the settings; unbound by default. */
 	public static KeyMapping minimapZoomInKey, minimapZoomOutKey;
+	/** Held, makes the minimap bigger for a moment; unbound by default. */
+	public static KeyMapping minimapEnlargeKey;
 	/** Your time in the world you're in: who it is and the atlas open for it. A new one starts on every join. */
 	private static WorldVisit visit = new WorldVisit();
 
@@ -83,6 +85,7 @@ public class ParchmentAtlas {
 		minimapKey = new KeyMapping("key.parchment_atlas.minimap", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
 		minimapZoomInKey = new KeyMapping("key.parchment_atlas.minimap_zoom_in", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
 		minimapZoomOutKey = new KeyMapping("key.parchment_atlas.minimap_zoom_out", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
+		minimapEnlargeKey = new KeyMapping("key.parchment_atlas.minimap_enlarge", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
 	}
 
 	private static void zoomMinimap(int direction) {

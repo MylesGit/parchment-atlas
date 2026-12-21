@@ -34,6 +34,8 @@ enum Bookmark {
 	private static final int TOP = 18, GAP = 2;
 	/** How far a hovered bookmark slides out (a switched-on one is pulled out fully). */
 	static final int HOVER_NUDGE = 2;
+	/** The icon's tint while switched off, and while switched off and hovered: the same ink, partly see-through. */
+	private static final int OFF = 0x8CFFFFFF, OFF_HOVERED = 0xBFFFFFFF;
 
 	final boolean right;
 	private final int index, tint, iconW, iconH;
@@ -61,6 +63,11 @@ enum Bookmark {
 		return right ? bookW - 10 : -OUT;
 	}
 
+	/** Whether it switches something on and off (Export and Settings just open something, so they're never "off"). */
+	boolean isSwitch() {
+		return this != EXPORT && this != SETTINGS;
+	}
+
 	/** The bookmark at a spot on a book {@code bookW} wide, among the ones that apply here. */
 	static @Nullable Bookmark at(double bx, double by, int bookW, Predicate<Bookmark> available) {
 		for (Bookmark b : values()) {
@@ -84,6 +91,9 @@ enum Bookmark {
 		int iconX = x + 10 - iconW / 2 + (right ? (extended ? 1 : 0) : (extended ? 3 : 4));
 		int iconY = y + 9 - iconH / 2;
 		Identifier inked = this == PLAYER ? shownIcon : Theme.texture(shownIcon, Theme.Kind.INK);
-		g.blit(RenderPipelines.GUI_TEXTURED, inked, iconX, iconY, 0.0F, 0.0F, iconW, iconH, iconW, iconH);
+		// On is full ink; off fades toward the leather, so the state reads from the icon alone (hovering an off one
+		// darkens it a little, never to full, so hovered and on still differ).
+		int fade = extended || !isSwitch() ? 0xFFFFFFFF : hovered ? OFF_HOVERED : OFF;
+		g.blit(RenderPipelines.GUI_TEXTURED, inked, iconX, iconY, 0.0F, 0.0F, iconW, iconH, iconW, iconH, fade);
 	}
 }

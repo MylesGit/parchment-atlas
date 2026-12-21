@@ -6,6 +6,32 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- The scroll wheel zooms one step per notch, and a touchpad's small scrolls add up to a step instead of jumping several levels. `=` and `_` zoom too, like `+` and `-`.
+- The key that opens the atlas (`M`) also closes it.
+- The arrow bookmark only lights up when there's somewhere to come back to: you're off the visible map, or it shows another dimension.
+- At the closest zoom, clicking a spot where several markers sit on top of each other asks which one you mean (left click to edit, right click for its menu).
+- `C` copies the coordinates under the cursor (or the keyboard crosshair), and `Shift+R` starts measuring from there.
+- The strip under the map keeps showing what the current mode does (such as the ruler's hint) above a short notice, instead of the notice replacing it.
+- Notices stay up longer: about 6 seconds, and 10 for ones you can click to undo, still following the game's Notification Time. Hovering a notice keeps it up. `Ctrl+Z` still undoes after the notice is gone, a new notice no longer drops a pending undo, and using an earlier atlas or adding a shared map can be undone with `Ctrl+Z` too.
+- After an update, a one-line notice says the atlas was updated; clicking it opens the changelog. It shows once per version and never on a first install.
+- The marker editor names the selected or hovered icon under the grid, shows your six most recent icons in a row (click one to use it, double-click to save with it), and has an *X Y Z* line: type or paste coordinates, or a shared `Name (x, z)`, to move the marker, and *Ground* puts it on the ground there. The Default / Colored switch is underlined like a tab.
+- Marker list rows are one line: the name, a small mark when there's a note, and the distance without "blocks" (*Here* when you're on it). An arrow at the start of a row opens it to show the note, coordinates and height; several rows can be open at once, and `→` / `←` open and close the picked row.
+- Hovering a list row rings its marker on the map (at the map's edge when it's off screen), and hovering a marker on the map lights its row.
+- While markers are locked, hovering one shows a small padlock beside it.
+- Settings show every choice in their tooltip, with the current one in bold; buttons with more than two choices show small arrows and dots for where you are, and the scroll wheel steps a setting. A changed setting gets a ↺ button that puts back its default.
+- The first-open setup is three short steps: the paper, the map colors, then tips. Its choices are round radio buttons, it says which step you're on, and *Skip setup* is on every step. Lettering, the minimap and the rest are left to Settings.
+- The bookmarks that switch something on and off show their state in the icon: full ink when on, faded when off.
+- New setting *Your Arrow* (Map tab): hide your position on the atlas, to find your way by landmarks.
+- New setting *Name Size* (Markers tab): marker names at 100%, 150% or 200%.
+- Marker names use the game's font automatically when Force Unicode Font is on or the game is in Chinese, Japanese or Korean.
+- New setting *Reduce Motion* (General tab): keeps the minimap north-up. By default it follows the game, turning on when Screen Effects are at 0%.
+- New setting *Crosshair Snapping* (Markers tab): when moving the map with keys or a controller, the crosshair settles on markers it passes. `Tab` and `Shift+Tab` jump from marker to marker.
+- With the game's narrator on, the atlas is described when it opens, the crosshair's spot or marker is read once it rests, list rows are read with their place ("3 of 12"), and the settings' ↺ buttons are read by what they do.
+- The minimap's rim markers point the way in ink instead of red (so they can't be taken for your arrow), go up to the nearest five, are smaller past 128 blocks, show an up or down mark when well above or below you, and move apart instead of overlapping.
+- New minimap settings *Minimap Map* and *Minimap Rim* make the map and its leather rim see-through (the rim can be hidden). Your arrow, markers and coordinates stay solid.
+- New key *Enlarge Minimap (Hold)* (unbound by default) makes the minimap bigger while held.
+- The colored Desert Pyramid, Igloo, Jungle Temple and Nether Fossil icons have a dark ink outline, so they stand out from the paper.
+
 ## 1.4.2
 
 - *Teleport here* takes you to the marker's height when it kept one (where you stood when you marked it, where you died, or the ground or water it was placed on), with `/tp`. For a marker without a height it puts you on the top block that has air above it, so markers out at sea, on lakes and on rivers put you on the water's surface. Before, it always used `/spreadplayers`, which won't put anyone on water, so those markers failed. Without a height, the Nether and the End still use `/spreadplayers`.

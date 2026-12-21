@@ -9,6 +9,9 @@ import net.minecraft.sounds.SoundEvents;
 /**
  * Soft book sounds for the atlas, all Minecraft's own: a page turn when it opens or you change dimension, the book
  * set down when it closes, a cartography scribble when a marker is saved. Off with the Atlas Sounds setting.
+ * They play on the game's Interface volume, so the sound options control them, and each one is a game sound that
+ * already has a subtitle. None of them is the only way to learn something: each comes with something you can see
+ * (the page changes, the marker appears or goes, a notice).
  */
 public final class AtlasSounds {
 	private AtlasSounds() {

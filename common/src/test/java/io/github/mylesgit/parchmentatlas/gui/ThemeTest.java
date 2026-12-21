@@ -3,6 +3,14 @@ package io.github.mylesgit.parchmentatlas.gui;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import org.junit.jupiter.api.Test;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -73,5 +81,68 @@ class ThemeTest {
 		float keep = 1 - alpha / 255F;
 		int brightness = Math.round(0xE8 * keep) + Math.round(0xD0 * keep) + Math.round(0xA0 * keep);
 		assertTrue(Math.abs(brightness - (0x74 + 0x68 + 0x50)) < 12, "brightness " + brightness);
+	}
+
+	/** The marker icons folder in the resources, found from the test's working folder (the module or the project). */
+	private static Path markerFolder() {
+		Path inModule = Path.of("src/main/resources/assets/parchment_atlas/textures/atlas/marker");
+		return Files.isDirectory(inModule) ? inModule : Path.of("common").resolve(inModule);
+	}
+
+	/**
+	 * Colored marker icons stand out from the paper: on both papers (night ones converted as the game does), at least
+	 * 70% of each icon's outer edge reaches 3:1, the WCAG minimum for graphics, either the edge pixel itself or the
+	 * one just inside it (several icons have a light rim with a dark ink line inside). Highlights such as a bed's
+	 * white sheet may stay light; a whole faint icon may not.
+	 */
+	@Test
+	void coloredIconsStandOutOnBothPapers() throws IOException {
+		List<Path> icons;
+		try (Stream<Path> files = Files.walk(markerFolder())) {
+			icons = files.filter(f -> f.toString().endsWith("_colored.png")).toList();
+		}
+		assertTrue(!icons.isEmpty(), "no colored icons found");
+		for (Path icon : icons) {
+			BufferedImage image = ImageIO.read(icon.toFile());
+			for (boolean dark : new boolean[]{false, true}) {
+				int paper = dark ? 0xFF282320 : 0xFFE7CC99;
+				double share = edgeContrastShare(image, paper, dark);
+				assertTrue(share >= 0.7, icon.getFileName() + " on " + (dark ? "night" : "day") + " paper: only "
+					+ Math.round(share * 100) + "% of its edge reaches 3:1");
+			}
+		}
+	}
+
+	/** The share of an icon's outer edge pixels (or the pixel just inside each) with 3:1 contrast against {@code paper}. */
+	private static double edgeContrastShare(BufferedImage image, int paper, boolean dark) {
+		int size = Math.min(image.getWidth(), image.getHeight()); // the first frame or mip level only
+		int edge = 0, ok = 0;
+		int[][] steps = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+		for (int y = 0; y < size; y++) {
+			for (int x = 0; x < size; x++) {
+				if (!solid(image, x, y, size)) continue;
+				boolean onEdge = false;
+				for (int[] d : steps) onEdge |= !solid(image, x + d[0], y + d[1], size);
+				if (!onEdge) continue;
+				edge++;
+				boolean stands = contrast(shown(image.getRGB(x, y), paper, dark), paper) >= 3;
+				for (int[] d : steps) {
+					int nx = x + d[0], ny = y + d[1];
+					if (!stands && solid(image, nx, ny, size)) stands = contrast(shown(image.getRGB(nx, ny), paper, dark), paper) >= 3;
+				}
+				if (stands) ok++;
+			}
+		}
+		return edge == 0 ? 1 : (double) ok / edge;
+	}
+
+	/** Part of the icon's body: mostly opaque (soft shadows and specks don't count). */
+	private static boolean solid(BufferedImage image, int x, int y, int size) {
+		return x >= 0 && y >= 0 && x < size && y < size && image.getRGB(x, y) >>> 24 >= 150;
+	}
+
+	/** A pixel as it's seen: converted for night paper when {@code dark}, then laid over the paper. */
+	private static int shown(int argb, int paper, boolean dark) {
+		return over(dark ? Theme.ink(argb) : argb, paper);
 	}
 }

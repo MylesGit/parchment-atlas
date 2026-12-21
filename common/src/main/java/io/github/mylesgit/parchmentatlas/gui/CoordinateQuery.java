@@ -19,6 +19,19 @@ final class CoordinateQuery {
 	private CoordinateQuery() {
 	}
 
+	/**
+	 * Like {@link #parse}, but keeps the height when there is one: {x, z, y} for "x y z", {x, z} for "x z", or null.
+	 */
+	static int @Nullable [] parseWithHeight(String text) {
+		int[] xz = parse(text);
+		if (xz == null) return null;
+		Matcher m = XYZ.matcher(text);
+		if (!m.matches()) return xz;
+		double y = Double.parseDouble(m.group(2));
+		if (Math.abs(y) > 4096) return null; // no world is that tall: more likely a typo than a height
+		return new int[]{xz[0], xz[1], (int) Math.floor(y)};
+	}
+
 	static int @Nullable [] parse(String text) {
 		Matcher m = XYZ.matcher(text);
 		double x, z;

@@ -65,6 +65,22 @@ public final class Settings {
 			set(config, on(config) ? 0 : 1);
 		}
 
+		/**
+		 * Every value stepping goes through, in order: the usual values for settings that have them, otherwise
+		 * min to max. For showing all the choices, not just the current one.
+		 */
+		public int[] values() {
+			if (steps != null) return steps.clone();
+			int[] all = new int[max - min + 1];
+			for (int i = 0; i < all.length; i++) all[i] = min + i;
+			return all;
+		}
+
+		/** Whether the value differs from a fresh config's. */
+		public boolean changed(AtlasConfig config) {
+			return get(config) != get(new AtlasConfig());
+		}
+
 		int next(int current, int direction) {
 			if (steps == null) return min + Math.floorMod(current - min + direction, max - min + 1);
 			if (direction > 0) {
@@ -97,6 +113,8 @@ public final class Settings {
 	public static final Setting EDGE_COORDINATES = toggle("edgeCoordinates", Tab.GENERAL, c -> c.edgeCoordinates, (c, v) -> c.edgeCoordinates = v);
 	public static final Setting ATLAS_SOUNDS = toggle("atlasSounds", Tab.GENERAL, c -> c.atlasSounds, (c, v) -> c.atlasSounds = v);
 	public static final Setting CURSOR_INFO = toggle("showCursorInfo", Tab.GENERAL, c -> c.showCursorInfo, (c, v) -> c.showCursorInfo = v);
+	/** 0 follows the game's Screen Effects, 1 on, 2 off. */
+	public static final Setting REDUCE_MOTION = number("reduceMotion", Tab.GENERAL, 0, 2, null, c -> c.reduceMotion, (c, v) -> c.reduceMotion = v);
 
 	// ---- map -----------------------------------------------------------------------------------------------------------
 
@@ -108,6 +126,7 @@ public final class Settings {
 	public static final Setting MAP_LETTERING = toggle("mapLettering", Tab.MAP, c -> c.mapLettering, (c, v) -> c.mapLettering = v);
 	public static final Setting TORN_EDGE = toggle("tornEdge", Tab.MAP, c -> c.tornEdge, (c, v) -> c.tornEdge = v);
 	public static final Setting BOOK_CREASE = toggle("bookCrease", Tab.MAP, c -> c.bookCrease, (c, v) -> c.bookCrease = v);
+	public static final Setting SHOW_PLAYER = toggle("showPlayer", Tab.MAP, c -> c.showPlayer, (c, v) -> c.showPlayer = v);
 
 	// ---- markers -------------------------------------------------------------------------------------------------------
 
@@ -118,6 +137,9 @@ public final class Settings {
 	/** Marker names on the map: 0 off, 1 when zoomed in, 2 always. */
 	public static final Setting MARKER_LABELS = number("markerLabels", Tab.MARKERS, 0, 2, null, c -> c.markerLabels, (c, v) -> c.markerLabels = v);
 	public static final Setting CHAT_LINKS = toggle("chatLinks", Tab.MARKERS, c -> c.chatLinks, (c, v) -> c.chatLinks = v);
+	/** An index into {@link AtlasConfig#LABEL_SIZES}. */
+	public static final Setting LABEL_SIZE = number("labelSize", Tab.MARKERS, 0, AtlasConfig.LABEL_SIZES.length - 1, null, c -> c.labelSize, (c, v) -> c.labelSize = v);
+	public static final Setting CROSSHAIR_SNAP = toggle("crosshairSnap", Tab.MARKERS, c -> c.crosshairSnap, (c, v) -> c.crosshairSnap = v);
 
 	// ---- trails --------------------------------------------------------------------------------------------------------
 
@@ -139,6 +161,11 @@ public final class Settings {
 		c -> c.minimapCorner, (c, v) -> c.minimapCorner = v);
 	public static final Setting MINIMAP_COORDINATES = toggle("minimapCoordinates", Tab.MINIMAP, c -> c.minimapCoordinates, (c, v) -> c.minimapCoordinates = v);
 	public static final Setting MINIMAP_ROTATE = toggle("minimapRotate", Tab.MINIMAP, c -> c.minimapRotate, (c, v) -> c.minimapRotate = v);
+	/** Percent; one of {@link AtlasConfig#MINIMAP_OPACITIES}. */
+	public static final Setting MINIMAP_MAP_OPACITY = number("minimapMapOpacity", Tab.MINIMAP, 10, 100, AtlasConfig.MINIMAP_OPACITIES,
+		c -> c.minimapMapOpacity, (c, v) -> c.minimapMapOpacity = v);
+	public static final Setting MINIMAP_RIM_OPACITY = number("minimapRimOpacity", Tab.MINIMAP, 0, 100, AtlasConfig.MINIMAP_RIM_OPACITIES,
+		c -> c.minimapRimOpacity, (c, v) -> c.minimapRimOpacity = v);
 
 	private Settings() {
 	}

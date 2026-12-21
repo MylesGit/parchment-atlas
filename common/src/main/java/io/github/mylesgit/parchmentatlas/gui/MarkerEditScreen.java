@@ -27,9 +27,10 @@ import java.util.OptionalInt;
  * existing marker to edit it.
  *
  * <p>A small card next to the marker's spot, with the atlas still showing around it. Top to bottom: the chosen icon,
- * the name and the style switch ("Default" or "Colored"; the icon beside the name shows the result); the Symbols /
- * Structures tabs; the icon grid; then To-do, Delete (when editing) and Done. Esc cancels. A new marker starts on the
- * icon and style used last.
+ * the name and the style switch ("Default" or "Colored"; the icon beside the name shows the result); the note; the
+ * coordinates; the icons used most recently; the Symbols / Structures tabs; the icon grid with the name of the icon
+ * under the mouse (or the chosen one) below it; then To-do, Delete (when editing) and Done. Esc cancels. A new marker
+ * starts on the icon and style used last.
  */
 public class MarkerEditScreen extends Screen {
 	/** Width of the style switch's two stacked words. */
@@ -42,13 +43,18 @@ public class MarkerEditScreen extends Screen {
 	private static final int NOTE_H = 14;
 	/** The tabs row. */
 	private static final int TAB_H = 12;
+	/** The coordinates line, like the note's. */
+	private static final int COORD_H = 14;
+	/** The line under the grid naming the icon under the mouse, or the chosen one. */
+	private static final int CAPTION_H = 11;
 	private static final int BUTTON_H = 16;
 	/** How far the card's pointer sticks out toward the marker's spot. */
 	private static final int POINTER = 7;
 
 	private final AtlasScreen parent;
 	private final Identifier dimension;
-	private final int x, z;
+	/** Where the marker goes: where it was opened, or what's typed in the coordinates line. */
+	private int x, z;
 	private final @Nullable Marker existing;
 
 	private Identifier icon;
@@ -58,7 +64,10 @@ public class MarkerEditScreen extends Screen {
 	private Marker.Task task;
 	/** Which tab is showing: true = Structures, false = Symbols. */
 	private boolean structures;
-	private @Nullable EditBox labelBox, noteBox;
+	private @Nullable EditBox labelBox, noteBox, coordBox;
+	private @Nullable InkButton groundButton;
+	/** The icons used most recently, newest first, offered as one-click picks above the tabs. */
+	private List<RecentMarkers.Entry> recent = List.of();
 	private @Nullable StyleButton defaultStyle, coloredStyle;
 	private @Nullable InkButton todoBox;
 	private @Nullable Layout layout;
@@ -101,14 +110,16 @@ public class MarkerEditScreen extends Screen {
 	 * left, 0 = centered on the screen).
 	 */
 	public record Layout(int panelX, int panelY, int panelW, int panelH, int columns, int rows,
-	                     int fieldY, int noteY, int tabY, int gridY, int buttonY, int spotX, int spotY, int pointer) {
-		public static Layout compute(int screenW, int screenH, int biggestTab, int spotX, int spotY, boolean spotShown) {
+	                     int fieldY, int noteY, int coordY, int recentY, int tabY, int gridY, int captionY, int buttonY,
+	                     int spotX, int spotY, int pointer) {
+		/** With {@code recentRow}, room for the row of recent icons above the tabs. */
+		public static Layout compute(int screenW, int screenH, int biggestTab, int spotX, int spotY, boolean spotShown, boolean recentRow) {
 			int inset = BookRenderer.PAGE_INSET_X;
 			int columns = MIN_COLUMNS;
-			while (height(rows(biggestTab, columns)) > screenH - 8 && (columns + 1) * CELL + 2 * inset <= screenW - 8) columns++;
+			while (height(rows(biggestTab, columns), recentRow) > screenH - 8 && (columns + 1) * CELL + 2 * inset <= screenW - 8) columns++;
 			int rows = rows(biggestTab, columns);
 			int panelW = columns * CELL + 2 * inset;
-			int panelH = height(rows);
+			int panelH = height(rows, recentRow);
 
 			int pointer = 0;
 			int panelX = (screenW - panelW) / 2;
@@ -127,18 +138,23 @@ public class MarkerEditScreen extends Screen {
 
 			int fieldY = panelY + BookRenderer.PAGE_INSET_TOP;
 			int noteY = fieldY + FIELD_H + 3;
-			int tabY = noteY + NOTE_H + 5;
+			int coordY = noteY + NOTE_H + 3;
+			int recentY = coordY + COORD_H + 5;
+			int tabY = recentY + (recentRow ? CELL + 4 : 0);
 			int gridY = tabY + TAB_H + 3;
-			int buttonY = gridY + rows * CELL + 6;
-			return new Layout(panelX, panelY, panelW, panelH, columns, rows, fieldY, noteY, tabY, gridY, buttonY, spotX, spotY, pointer);
+			int captionY = gridY + rows * CELL + 2;
+			int buttonY = captionY + CAPTION_H + 4;
+			return new Layout(panelX, panelY, panelW, panelH, columns, rows, fieldY, noteY, coordY, recentY, tabY, gridY, captionY, buttonY,
+				spotX, spotY, pointer);
 		}
 
 		private static int rows(int iconCount, int columns) {
 			return Math.max(1, (iconCount + columns - 1) / columns);
 		}
 
-		private static int height(int rows) {
-			return BookRenderer.PAGE_INSET_TOP + FIELD_H + 3 + NOTE_H + 5 + TAB_H + 3 + rows * CELL + 6 + BUTTON_H + BookRenderer.PAGE_INSET_BOTTOM;
+		private static int height(int rows, boolean recentRow) {
+			return BookRenderer.PAGE_INSET_TOP + FIELD_H + 3 + NOTE_H + 3 + COORD_H + 5 + (recentRow ? CELL + 4 : 0) + TAB_H + 3
+				+ rows * CELL + 2 + CAPTION_H + 4 + BUTTON_H + BookRenderer.PAGE_INSET_BOTTOM;
 		}
 
 		public int contentX() {
@@ -200,8 +216,9 @@ public class MarkerEditScreen extends Screen {
 	protected void init() {
 		super.init();
 		int[] spot = parent.screenPosOf(x, z);
+		recent = RecentMarkers.decodeAll(AtlasConfig.get().recentMarkers).stream().filter(e -> MarkerTextures.has(e.icon())).toList();
 		Layout l = layout = Layout.compute(width, height, Math.max(tabIcons(false).size(), tabIcons(true).size()),
-			spot[0], spot[1], parent.screenPosInMap(spot[0], spot[1]));
+			spot[0], spot[1], parent.screenPosInMap(spot[0], spot[1]), !recent.isEmpty());
 		int right = l.contentX() + l.contentW();
 
 		// The name field: no stone border, ink text on a lighter strip with an underline (drawn in extractRenderState).
@@ -222,6 +239,23 @@ public class MarkerEditScreen extends Screen {
 		noteBox.setValue(note);
 		noteBox.setResponder(text -> note = text);
 		addRenderableWidget(noteBox);
+
+		// The coordinates: "x y z", ready to change or to paste over ("x z", or a shared "Name (x, z)" works too). A
+		// Ground button at the end puts in the height of the ground there.
+		Component groundText = Component.translatable("gui.parchment_atlas.marker.ground");
+		int groundW = font.width(groundText) + 8;
+		int coordX = l.contentX() + font.width(Component.translatable("gui.parchment_atlas.marker.coords_label")) + 8;
+		coordBox = new EditBox(font, coordX, l.coordY() + 3, right - groundW - 4 - coordX - 4, 10, Component.translatable("gui.parchment_atlas.marker.coords"));
+		coordBox.setBordered(false);
+		coordBox.setTextColor(Theme.ink());
+		coordBox.setMaxLength(60);
+		coordBox.setValue(coordText(x, startY(), z));
+		addRenderableWidget(coordBox);
+		groundButton = addRenderableWidget(new InkButton(right - groundW, l.coordY(), groundW, COORD_H, groundText, b -> {
+			int[] typed = typedCoords();
+			int gx = typed != null ? typed[0] : x, gz = typed != null ? typed[1] : z;
+			if (coordBox != null) coordBox.setValue(coordText(gx, MarkerHeight.ground(dimension, gx, gz), gz));
+		}, false));
 
 		// The style switch: "Default" over "Colored", the one in use outlined in ink. The icon on the left of the name
 		// shows the result; Colored grays out when the icon has one style.
@@ -247,6 +281,29 @@ public class MarkerEditScreen extends Screen {
 			int deleteW = font.width(deleteText) + 8;
 			addRenderableWidget(new InkButton(right - doneW - 6 - deleteW, l.buttonY(), deleteW, BUTTON_H, deleteText, b -> delete(), false).danger());
 		}
+	}
+
+	/** The height shown when the editor opens: the marker's, where you stand, or the ground's (empty if unknown). */
+	private OptionalInt startY() {
+		if (existing != null && existing.y().isPresent()) return existing.y();
+		if (standingY.isPresent()) return standingY;
+		return MarkerHeight.ground(dimension, x, z);
+	}
+
+	private static String coordText(int x, OptionalInt y, int z) {
+		return y.isPresent() ? x + " " + y.getAsInt() + " " + z : x + " " + z;
+	}
+
+	/**
+	 * What's typed in the coordinates line: {x, z} or {x, z, y}, or null when it isn't coordinates. A pasted
+	 * "Name (x, z)" counts, and gives an unnamed marker its name.
+	 */
+	private int @Nullable [] typedCoords() {
+		if (coordBox == null) return null;
+		String text = coordBox.getValue();
+		io.github.mylesgit.parchmentatlas.data.MarkerShare.Shared shared = io.github.mylesgit.parchmentatlas.data.MarkerShare.parseShared(text);
+		if (shared != null) return new int[]{shared.x(), shared.z()};
+		return CoordinateQuery.parseWithHeight(text);
 	}
 
 	/** Matches the style switch to the current icon: Colored can't be picked when the icon has only one style. */
@@ -282,32 +339,46 @@ public class MarkerEditScreen extends Screen {
 			int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();
 			boolean inUse = showsColored() == isColored;
 			boolean lit = active && (isHovered() || isFocused());
-			if (inUse) {
-				g.fill(x0, y0, x1, y1, Theme.selected());
-				outline(g, x0, y0, x1, y1, Theme.ink());
-			} else if (lit) {
-				g.fill(x0, y0, x1, y1, Theme.hover());
-				outline(g, x0, y0, x1, y1, Theme.ink());
-			}
+			// Like the tabs: the style in use in ink and underlined, the other soft (underlined faintly under the mouse).
 			Component name = getMessage();
-			int color = !active ? (Theme.inkSoft() & 0xFFFFFF) | 0x80000000 : inUse ? Theme.ink() : Theme.inkSoft();
-			g.text(font, name, x0 + (getWidth() - font.width(name)) / 2, y0 + (getHeight() - 8) / 2 + 1, color, false);
+			int color = !active ? (Theme.inkSoft() & 0xFFFFFF) | 0x80000000 : inUse || lit ? Theme.ink() : Theme.inkSoft();
+			// The two words are stacked 10 pixels apart: the underline goes in the row under the letters.
+			int w = font.width(name), tx = x0 + (getWidth() - w) / 2, ty = y0;
+			g.text(font, name, tx, ty, color, false);
+			if (inUse) g.fill(tx, ty + 8, tx + w, ty + 9, Theme.ink());
+			else if (lit) g.fill(tx, ty + 8, tx + w, ty + 9, Theme.hover());
 		}
 	}
 
 	private void save() {
 		// Only icons that have a colored version keep the choice.
 		boolean style = colored && MarkerTextures.get(icon).hasColored();
+		// Coordinates typed in: the marker goes there. A height typed with them is kept; moved without one, it takes
+		// the ground's there. Text that isn't coordinates leaves the marker where it was.
+		int[] typed = typedCoords();
+		int openedX = x, openedZ = z;
+		OptionalInt typedY = OptionalInt.empty();
+		if (typed != null) {
+			x = typed[0];
+			z = typed[1];
+			if (typed.length > 2) typedY = OptionalInt.of(typed[2]);
+		}
+		boolean moved = x != openedX || z != openedZ;
+		if (label.isBlank() && coordBox != null) {
+			io.github.mylesgit.parchmentatlas.data.MarkerShare.Shared shared = io.github.mylesgit.parchmentatlas.data.MarkerShare.parseShared(coordBox.getValue());
+			if (shared != null) label = shared.name();
+		}
 		AtlasStorage storage = ParchmentAtlas.storage();
 		if (storage != null) {
 			Marker saved;
 			if (existing != null) {
 				saved = existing.edited(x, z, icon, label.strip(), style, task).withNote(note.strip());
-				if (saved.y().isEmpty()) saved = saved.withY(MarkerHeight.ground(dimension, x, z));
+				if (typedY.isPresent()) saved = saved.withY(typedY);
+				else if (moved || saved.y().isEmpty()) saved = saved.withY(MarkerHeight.ground(dimension, x, z));
 				storage.markers().edit(dimension, existing, saved);
 			} else {
 				saved = new Marker(x, z, icon, label.strip(), style).withTask(task).withNote(note.strip())
-					.withY(standingY.isPresent() ? standingY : MarkerHeight.ground(dimension, x, z));
+					.withY(typedY.isPresent() ? typedY : standingY.isPresent() && !moved ? standingY : MarkerHeight.ground(dimension, x, z));
 				storage.markers().add(dimension, saved);
 			}
 			AtlasSounds.mark();
@@ -397,10 +468,19 @@ public class MarkerEditScreen extends Screen {
 		return mx >= x0 && mx < x0 + w && my >= y0 && my < y0 + h;
 	}
 
+	/** Left edge of the {@code i}th recent icon: right after the "Recent" label. */
+	private int recentX(Layout l, int i) {
+		return l.contentX() + font.width(Component.translatable("gui.parchment_atlas.marker.recent")) + 6 + i * CELL;
+	}
+
+	/** The name of the icon under the mouse this frame, for the line under the grid (null: the chosen icon's). */
+	private @Nullable Component hoveredName;
+
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		Layout l = layout;
 		if (l == null) return;
+		hoveredName = null;
 		if (l.pointer() != 0) drawSpot(g, l.spotX(), l.spotY());
 		drawPointer(g, l);
 		BookRenderer.drawPage(BookRenderer.of(g), l.panelX(), l.panelY(), l.panelW(), l.panelH());
@@ -421,6 +501,42 @@ public class MarkerEditScreen extends Screen {
 		g.fill(l.contentX(), l.noteY(), right, l.noteY() + NOTE_H, Theme.hover());
 		g.fill(l.contentX(), l.noteY() + NOTE_H - 1, right, l.noteY() + NOTE_H, typingNote ? ink : Theme.panelBorder());
 
+		// The coordinates line: its label, then the text on a strip like the note's. Text that isn't coordinates gets
+		// a red underline, as it won't move the marker.
+		if (coordBox != null) {
+			Component coordLabel = Component.translatable("gui.parchment_atlas.marker.coords_label");
+			g.text(font, coordLabel, l.contentX(), l.coordY() + 3, Theme.inkSoft(), false);
+			int stripX = coordBox.getX() - 4, stripRight = coordBox.getX() + coordBox.getWidth() + 4;
+			boolean typingCoords = coordBox.isFocused();
+			boolean valid = typedCoords() != null;
+			g.fill(stripX, l.coordY(), stripRight, l.coordY() + COORD_H, Theme.hover());
+			g.fill(stripX, l.coordY() + COORD_H - 1, stripRight, l.coordY() + COORD_H,
+				!valid ? InkButton.dangerInk() : typingCoords ? ink : Theme.panelBorder());
+			if (inside(mouseX, mouseY, l.contentX(), l.coordY(), stripRight - l.contentX(), COORD_H)) {
+				tooltip = Component.translatable(valid ? "gui.parchment_atlas.marker.coords.tooltip" : "gui.parchment_atlas.marker.coords.invalid");
+			}
+		}
+
+		// Recent picks: the icons used last, in the style they were used in, one click away.
+		if (!recent.isEmpty()) {
+			Component recentLabel = Component.translatable("gui.parchment_atlas.marker.recent");
+			g.text(font, recentLabel, l.contentX(), l.recentY() + (CELL - 8) / 2, Theme.inkSoft(), false);
+			for (int i = 0; i < recent.size(); i++) {
+				RecentMarkers.Entry e = recent.get(i);
+				MarkerTexture t = MarkerTextures.get(e.icon());
+				int cx = recentX(l, i), cy = l.recentY();
+				boolean hover = inside(mouseX, mouseY, cx, cy, CELL, CELL);
+				boolean chosen = e.icon().equals(icon) && e.colored() == showColored;
+				if (chosen) drawSelectedCell(g, cx, cy, CELL);
+				else if (hover) g.fill(cx, cy, cx + CELL, cy + CELL, Theme.hover());
+				drawInCell(g, t, cx, cy, CELL, e.colored() && t.hasColored());
+				if (hover) {
+					hoveredName = t.displayName();
+					tooltip = t.displayName();
+				}
+			}
+		}
+
 		// Tabs: the current one in ink and underlined, the other one soft.
 		for (boolean tab : new boolean[]{false, true}) {
 			Component text = tabLabel(tab);
@@ -438,11 +554,15 @@ public class MarkerEditScreen extends Screen {
 			MarkerTexture t = icons.get(i);
 			int cx = l.cellX(i), cy = l.cellY(i);
 			boolean hover = inside(mouseX, mouseY, cx, cy, CELL, CELL);
-			if (hover) tooltip = t.displayName();
+			if (hover) hoveredName = t.displayName();
 			if (t.id().equals(icon)) drawSelectedCell(g, cx, cy, CELL);
 			else if (hover) g.fill(cx, cy, cx + CELL, cy + CELL, Theme.hover());
 			drawInCell(g, t, cx, cy, CELL, colored);
 		}
+		// The icon's name under the grid, always in view (not only in a tooltip): the one under the mouse, else the
+		// chosen one. Icons alone are easy to mistake for each other.
+		Component caption = hoveredName != null ? hoveredName : Component.translatable("gui.parchment_atlas.marker.chosen_icon", current.displayName());
+		g.text(font, caption, l.contentX(), l.captionY() + 2, hoveredName != null ? ink : Theme.inkSoft(), false);
 
 		super.extractRenderState(g, mouseX, mouseY, delta);
 
@@ -461,6 +581,7 @@ public class MarkerEditScreen extends Screen {
 			else if (over(coloredStyle, mouseX, mouseY)) {
 				tooltip = current.hasColored() ? coloredStyle.getMessage() : Component.translatable("gui.parchment_atlas.marker.one_style");
 			} else if (over(todoBox, mouseX, mouseY)) tooltip = Component.translatable("gui.parchment_atlas.marker.task.tooltip");
+			else if (over(groundButton, mouseX, mouseY)) tooltip = Component.translatable("gui.parchment_atlas.marker.ground.tooltip");
 			else if (labelBox != null && inside(mouseX, mouseY, l.fieldX(), l.fieldY(), l.fieldRight() - l.fieldX(), FIELD_H)) {
 				tooltip = Component.translatable("gui.parchment_atlas.marker.keys_hint");
 			}
@@ -472,7 +593,8 @@ public class MarkerEditScreen extends Screen {
 	public boolean keyPressed(KeyEvent event) {
 		if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
 			// Enter on a focused button presses it; anywhere else it saves.
-			if (labelBox == null || labelBox.isFocused() || noteBox != null && noteBox.isFocused() || getFocused() == null) {
+			if (labelBox == null || labelBox.isFocused() || noteBox != null && noteBox.isFocused()
+				|| coordBox != null && coordBox.isFocused() || getFocused() == null) {
 				save();
 				return true;
 			}
@@ -508,6 +630,18 @@ public class MarkerEditScreen extends Screen {
 					structures = tab;
 					return true;
 				}
+			}
+		}
+
+		if (my >= l.recentY() && my < l.recentY() + CELL) {
+			for (int i = 0; i < recent.size(); i++) {
+				if (mx < recentX(l, i) || mx >= recentX(l, i) + CELL) continue;
+				RecentMarkers.Entry e = recent.get(i);
+				pickIcon(e.icon());
+				colored = e.colored();
+				structures = MarkerTextures.get(e.icon()).isStructure();
+				if (doubleClick) save();
+				return true;
 			}
 		}
 

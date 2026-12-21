@@ -1,6 +1,7 @@
 package io.github.mylesgit.parchmentatlas.neoforge;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.Platform;
 import java.nio.file.Path;
 import net.minecraft.client.KeyMapping;
@@ -27,5 +28,11 @@ public class NeoForgePlatform implements Platform {
 	@Override
 	public boolean isModLoaded(String modId) {
 		return ModList.get().isLoaded(modId);
+	}
+
+	@Override
+	public String modVersion() {
+		return ModList.get().getModContainerById(ParchmentAtlas.MOD_ID)
+			.map(mod -> mod.getModInfo().getVersion().toString()).orElse("");
 	}
 }

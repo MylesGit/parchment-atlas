@@ -85,4 +85,17 @@ class MapCameraTest {
 		assertEquals(near * 4, c.centerX(), 1e-9);
 		assertFalse(c.unplaced());
 	}
+
+	@Test
+	void aWheelNotchIsOneStepAndTouchpadScrollingAddsUp() {
+		MapCamera c = camera();
+		assertEquals(1, c.wheelSteps(1));
+		assertEquals(-1, c.wheelSteps(-1));
+		assertEquals(0, c.wheelSteps(0.4));
+		assertEquals(0, c.wheelSteps(0.4));
+		assertEquals(1, c.wheelSteps(0.4), "three small swipes make one step");
+		assertEquals(0, c.wheelSteps(-0.5), "turning back starts again rather than undoing what's left over");
+		assertEquals(-1, c.wheelSteps(-0.5));
+		assertEquals(3, c.wheelSteps(3), "a fast flick of a free-spinning wheel");
+	}
 }

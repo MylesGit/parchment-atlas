@@ -95,6 +95,23 @@ final class MapCamera {
 		centerZ -= dy / pixelsPerBlock();
 	}
 
+	/**
+	 * Turns one scroll event into whole zoom steps. A mouse wheel sends 1 per notch, so each notch is one step; a
+	 * touchpad sends many small amounts, which add up until they make a step, so a light swipe doesn't race through
+	 * every zoom level. Turning the other way starts the count again.
+	 */
+	int wheelSteps(double scroll) {
+		if (scroll == 0) return 0;
+		if (Math.signum(scroll) != Math.signum(wheelLeft)) wheelLeft = 0;
+		wheelLeft += scroll;
+		int steps = (int) wheelLeft; // toward zero
+		wheelLeft -= steps;
+		return steps;
+	}
+
+	/** Scrolling not yet turned into a zoom step (see {@link #wheelSteps}). */
+	private double wheelLeft;
+
 	/** Zooms by {@code steps} (positive is closer), keeping the middle of the map where it is. */
 	void zoomBy(int steps) {
 		setZoom(zoom + steps);

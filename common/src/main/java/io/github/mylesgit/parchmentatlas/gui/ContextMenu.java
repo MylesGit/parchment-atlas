@@ -16,7 +16,12 @@ import java.util.List;
  * are in book pixels.
  */
 final class ContextMenu {
-	enum Action { GO_TO, EDIT, TODO, COPY, SHARE, TELEPORT, DELETE, ADD_HERE, MEASURE, EXPORT_VIEW }
+	enum Action { GO_TO, EDIT, TODO, COPY, SHARE, TELEPORT, DELETE, ADD_HERE, MEASURE, EXPORT_VIEW,
+		/** One of several markers stacked on the same spot (see {@link #forStack}). */
+		PICK }
+
+	/** What picking a marker from a stack leads to: its editor (a left click) or its own menu (a right click). */
+	enum Then { EDIT, MENU }
 
 	/** What the menu is for: a marker, or (with no marker) the empty spot wx, wz; in {@code dimension}. */
 	record Target(@Nullable Marker marker, Identifier dimension, int wx, int wz) {
@@ -32,14 +37,23 @@ final class ContextMenu {
 
 	private final Target target;
 	private final List<Action> actions;
+	/** For a stack: its markers, one per row. Empty for other menus. */
+	private final List<Marker> stack;
+	private final Then then;
 	/** Where it was opened; it opens down and right from here when there's room. */
 	private final int x, y;
 	/** The item picked with the keyboard (-1: none; the mouse highlights by hovering). */
 	private int selected = -1;
 
 	private ContextMenu(Target target, List<Action> actions, double x, double y) {
+		this(target, actions, List.of(), Then.EDIT, x, y);
+	}
+
+	private ContextMenu(Target target, List<Action> actions, List<Marker> stack, Then then, double x, double y) {
 		this.target = target;
 		this.actions = actions;
+		this.stack = stack;
+		this.then = then;
 		this.x = (int) x;
 		this.y = (int) y;
 	}
@@ -54,8 +68,34 @@ final class ContextMenu {
 		return new ContextMenu(new Target(null, dimension, wx, wz), SPOT_ACTIONS, x, y);
 	}
 
+	/**
+	 * Markers on (nearly) the same spot, which no zoom can pull apart: a list of their names to pick one from. Only
+	 * offered at the closest zoom; further out they are grouped under a count instead.
+	 */
+	static ContextMenu forStack(List<Marker> markers, Identifier dimension, Then then, double x, double y) {
+		Marker first = markers.getFirst();
+		return new ContextMenu(new Target(first, dimension, first.x(), first.z()),
+			java.util.Collections.nCopies(markers.size(), Action.PICK), List.copyOf(markers), then, x, y);
+	}
+
 	Target target() {
 		return target;
+	}
+
+	/** What picking from a stack leads to. */
+	Then then() {
+		return then;
+	}
+
+	/** The stack's marker under a point, or null (and always null for other menus). */
+	@Nullable Marker pickAt(Font font, Area area, double bx, double by) {
+		int index = indexAt(font, area, bx, by);
+		return index < 0 || index >= stack.size() ? null : stack.get(index);
+	}
+
+	/** The stack's marker picked with the keyboard, or null. */
+	@Nullable Marker selectedPick() {
+		return selected < 0 || selected >= stack.size() ? null : stack.get(selected);
 	}
 
 	/** Picks the first item, for a menu opened from the keyboard. */
@@ -91,7 +131,7 @@ final class ContextMenu {
 			int color = a == Action.DELETE ? InkButton.dangerInk() : Theme.ink();
 			// Teleporting needs cheats (or operator) and the marker in your dimension: grayed out otherwise.
 			if (a == Action.TELEPORT && !Teleport.allowed(target.dimension())) color = (Theme.inkSoft() & 0x00FFFFFF) | 0x80000000;
-			g.text(font, label(a), box[0] + 6, ry + 2, color, false);
+			g.text(font, label(i), box[0] + 6, ry + 2, color, false);
 		}
 	}
 
@@ -104,13 +144,19 @@ final class ContextMenu {
 	/** The menu's box, {x, y, w, h}: kept inside the area, opening up or left when there's no room below or to the right. */
 	private int[] box(Font font, Area area) {
 		int w = 0;
-		for (Action a : actions) w = Math.max(w, font.width(label(a)));
+		for (int i = 0; i < actions.size(); i++) w = Math.max(w, font.width(label(i)));
 		w += 12;
 		int h = actions.size() * ROW_H + 4;
 		int bx = x, by = y;
 		if (bx + w > area.right()) bx = Math.max(area.left(), bx - w);
 		if (by + h > area.bottom()) by = Math.max(area.top(), by - h);
 		return new int[]{bx, by, w, h};
+	}
+
+	private Component label(int index) {
+		Action action = actions.get(index);
+		if (action == Action.PICK) return Component.literal(AtlasScreen.displayName(stack.get(index)));
+		return label(action);
 	}
 
 	private Component label(Action action) {
@@ -133,6 +179,7 @@ final class ContextMenu {
 			case ADD_HERE -> "gui.parchment_atlas.menu.add_here";
 			case MEASURE -> "gui.parchment_atlas.menu.measure";
 			case EXPORT_VIEW -> "gui.parchment_atlas.menu.export_view";
+			case PICK -> "gui.parchment_atlas.menu.edit";
 		});
 	}
 }

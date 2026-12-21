@@ -22,6 +22,9 @@ public interface Platform {
 	/** True if a mod with this id is installed. */
 	boolean isModLoaded(String modId);
 
+	/** This mod's version as its jar declares it ("1.5.0"), or an empty string if the loader can't say. */
+	String modVersion();
+
 	/** The current loader's implementation. */
 	static Platform get() {
 		return Holder.INSTANCE;

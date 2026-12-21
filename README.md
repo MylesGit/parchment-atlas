@@ -41,7 +41,7 @@ servers. Nothing is installed or sent server-side.
   back to a cave entrance. It fades out toward its older end; set how far back it reaches, show the last three
   sessions (older ones fainter), pick its color, or turn it off.
 - **Scale bar and ruler** for measuring distances in blocks and chunks.
-- **Minimap.** An optional parchment minimap in a corner of the screen, square or round, north up or turning with you, with your markers on it; the nearest ones past its edge wait on the rim, pointing the way. It steps aside while F1 or F3 is on.
+- **Minimap.** An optional parchment minimap in a corner of the screen, square or round, north up or turning with you, with your markers on it; the nearest five past its edge wait on the rim with an ink pointer showing the way, smaller when far off and with an up or down mark when well above or below you. It steps aside while F1 or F3 is on.
 - **Links in chat.** When someone shares a marker in chat (`Iron Mine (412, -88)`), it becomes a link: click it to add the marker to your atlas.
 - **Share your map.** *Share Map* saves your explored map and markers as one file; a friend drops it onto their atlas to fill in what they haven't explored.
 - **Export as PNG.** Saves your whole explored dimension, with markers, as an image.
@@ -54,16 +54,17 @@ servers. Nothing is installed or sent server-side.
 
 | Action | How |
 |---|---|
-| Open / close | `M` (rebindable under Controls → Miscellaneous), or `Esc` to close |
+| Open / close | `M` (rebindable under Controls → Miscellaneous) opens and closes it, or `Esc` to close |
 | Show / hide the minimap | no key by default; set one under Controls → Miscellaneous |
 | Zoom the minimap | no keys by default; set *Zoom Minimap In* / *Out* under Controls → Miscellaneous |
+| Enlarge the minimap for a moment | no key by default; hold the key you set for *Enlarge Minimap (Hold)* under Controls → Miscellaneous |
 | See every shortcut | `?`, or *? Shortcuts* under the book |
 | Pan | drag with the left mouse button, or arrow keys / WASD |
-| Zoom | scroll wheel (zooms around the cursor), `+` / `-`, or the + and − buttons on the map (the zoom level shows next to them) |
+| Zoom | scroll wheel (zooms around the cursor; a touchpad's small scrolls add up to one step), `+` / `-` (or `=` / `_`), or the + and − buttons on the map (the zoom level shows next to them) |
 | Back to your position | `Space`, or the arrow bookmark (right side; also switches back to your dimension's map); hover your arrow for your coordinates |
 | Switch dimension | the tabs below the book, or `[` and `]` |
 | Go to coordinates | type them in the list's search box (`120 -45` or `120 64 -45`) and press `Enter` |
-| Copy coordinates | middle-click the map (or a marker) |
+| Copy coordinates | `C` copies the spot under the cursor (or the crosshair), or middle-click the map (or a marker) |
 | Share a marker | right-click it and pick *Copy to share*: you get `Home (120, -45)` to paste in chat. Pasted into the atlas search, `Enter` goes there and `Shift+Enter` adds it as a marker |
 | Share all your markers | *Share Markers* on the settings' Markers tab saves a file; dropping it onto a friend's open atlas adds the markers they don't have yet |
 | Share your explored map | *Share Map* on the settings' Markers tab saves a `.atlasmap` file; dropping it onto a friend's open atlas adds the chunks they haven't explored and the markers they don't have (click the notice to undo) |
@@ -71,46 +72,51 @@ servers. Nothing is installed or sent server-side.
 | Teleport to a marker | right-click it and pick *Teleport here* (needs cheats on or operator, and the marker in your dimension) |
 | Add a marker | right-click the map and pick *Add marker here*, or double-click the map |
 | Mark where you're standing | `N` |
-| Edit a marker | click it; in the editor, `↑` `↓` pick the icon and `Shift+↑` `↓` toggle *Colored* |
+| Edit a marker | click it; in the editor, `↑` `↓` pick the icon and `Shift+↑` `↓` toggle *Colored*. The editor shows the icon's name under the grid, your six most recent icons in a row, and an *X Y Z* line you can type or paste coordinates into (*Ground* puts the marker on the ground there) |
+| Markers on top of each other | at the closest zoom, clicking (or right-clicking) a spot with several markers asks which one you mean |
 | Move a marker | drag it (not while markers are locked) |
 | Lock markers so they can't be dragged by accident | `K`, or the padlock bookmark (right side); while locked, dragging a marker moves the map and a click still opens it |
 | More marker actions | right-click it, on the map or in the list: Go to, Edit, To-do, Copy coordinates, Copy to share, Teleport here, Delete (`↑` `↓` and `Enter` work in the menu too) |
 | Delete a marker | right-click it and pick *Delete*, or *Delete* in its editor |
-| Undo / redo marker changes | `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z`; after adding, editing or deleting a marker you can also click the notice at the bottom of the map |
+| Undo / redo marker changes | `Ctrl+Z`, and `Ctrl+Y` or `Ctrl+Shift+Z`, even after the notice has gone; after adding, editing or deleting a marker you can also click the notice at the bottom of the map (it stays up about 10 seconds, longer while you hover it) |
 | Hide / show markers (and trails) | `H`, or the eye bookmark (right side) |
 | Check off a to-do | shift-click it on the map or in the list |
 | Overlapping markers | shown as one tag with how many there are; hover to see them, click to zoom in |
 | Portal planning overlay | `P`, or the purple bookmark (Overworld and Nether only) |
-| Marker list | `L`, or the list bookmark (left side); searches also find other dimensions' markers |
+| Marker list | `L`, or the list bookmark (left side); searches also find other dimensions' markers. The arrow at the start of a row opens it to show the marker's note, coordinates and height (`→` and `←` from the keyboard); hovering a row rings its marker on the map, and hovering a marker lights its row |
 | Search from the keyboard | `Ctrl+F`; then `↑` `↓` pick a row, `Enter` goes there, `Shift+Enter` opens its actions, `Tab` switches list tabs, `Esc` leaves the search |
-| Ruler | `R`, or the ruler bookmark (left side), then drag on the map; or right-click the map and pick *Measure from here*; right-click or `Esc` to stop |
+| Ruler | `R`, or the ruler bookmark (left side), then drag on the map; or right-click the map and pick *Measure from here*, or `Shift+R` to measure from the cursor; right-click or `Esc` to stop |
 | Export as PNG | `E`, or the export bookmark (left side); `Shift+E`, Shift-click, or *Export this view* in the right-click menu exports just what's on screen; click the notice at the bottom of the map to open the folder |
 | Settings | gear bookmark (left side), or the mod list's *Configure* / *Config* button |
 
-Everything in the atlas can be done from the keyboard. After moving the map with the arrow keys or WASD, a crosshair marks the middle and `Enter` opens the menu for what's under it. Controller mods that map buttons to keys or a virtual mouse, such as Controlify, work with it.
+Everything in the atlas can be done from the keyboard. After moving the map with the arrow keys or WASD, a crosshair marks the middle and `Enter` opens the menu for what's under it. The crosshair settles on a marker it passes close to (*Crosshair Snapping*, Markers tab), and `Tab` / `Shift+Tab` jump from marker to marker. With the game's narrator on (`Ctrl+B`), the atlas is described when it opens, the crosshair's spot or marker is read once it rests, and list rows are read with their place ("3 of 12"). Controller mods that map buttons to keys or a virtual mouse, such as Controlify, work with it.
 
 Hovering the map shows the biome and the block coordinates under the cursor.
 
 ## Settings
 
-The first time you open the atlas, a short setup lets you pick the paper, map colors, lettering, what's drawn on the map and the minimap, with the map changing behind it as you choose. *Run Setup Again* on the General tab brings it back.
+The first time you open the atlas, a three-step setup lets you pick the paper and the map colors, then shows a few tips, with the map changing behind it as you choose. Everything else waits in Settings. *Run Setup Again* on the General tab brings it back.
 
-Settings are on five tabs, with *Reset This Tab* at the bottom (it asks for a second click first; Shift-click that second click to reset every tab). Click a setting for its next value, or right-click it for the previous one.
+Settings are on five tabs, with *Reset This Tab* at the bottom (it asks for a second click first; Shift-click that second click to reset every tab). Click a setting for its next value, right-click it for the previous one, or scroll over it; its tooltip lists every choice. A setting you've changed has a ↺ button beside it that puts back its default.
 
 | Tab | Setting | Options |
 |---|---|---|
 | General | Book Size | how much of the screen the atlas fills |
 | General | Autosave | how often the map is saved, in minutes (it also saves when you close the atlas or leave) |
 | General | Scale Bar, Edge Coordinates, Atlas Sounds, Cursor Info | on / off |
+| General | Reduce Motion | Like the Game (on when the game's Screen Effects are at 0%), On, Off: keeps the minimap north-up |
 | Map | Theme | Parchment, Night |
 | Map | Map Colors | Ink Only (the classic look), Biomes |
 | Map | Biome Blend | Off, Low, Medium, High (with Map Colors: Biomes) |
 | Map | Portal Overlay | on / off (also toggled with `P` in the atlas) |
-| Map | Map Lettering | Atlas (marker names and the scale bar in small capitals with a paper halo), Minecraft (Minecraft's font on a parchment backing) |
+| Map | Map Lettering | Atlas (marker names and the scale bar in small capitals with a paper halo), Minecraft (Minecraft's font on a parchment backing). With Force Unicode Font or a Chinese, Japanese or Korean language, names always use the game's font |
 | Map | Torn Edge | on / off: the edge of the explored map drawn as torn paper |
 | Map | Book Crease | on / off: the fold down the middle of the book shaded over the map |
+| Map | Your Arrow | Shown, Hidden: hide your position on the atlas to find your way by landmarks (`Space` still takes you back) |
 | Markers | Marker Size | Small, Normal, Large |
 | Markers | Marker Labels | Off, Zoomed In, Always: marker names under their icons |
+| Markers | Name Size | 100%, 150%, 200%: how big marker names are on the map |
+| Markers | Crosshair Snapping | on / off: the keyboard crosshair settles on markers it passes |
 | Markers | Death Markers | Off, Latest, Every Death |
 | Markers | Chat Links | on / off: shared markers in chat become links that add them |
 | Trails | Trails | Off, This Session, Last 3 Sessions |
@@ -124,6 +130,8 @@ Settings are on five tabs, with *Reset This Tab* at the bottom (it asks for a se
 | Minimap | Corner | Top Left, Top Right, Bottom Left, Bottom Right |
 | Minimap | Coordinates | on / off: your x, y, z under the minimap |
 | Minimap | Rotation | North Up, With You (turns so the way you face is up) |
+| Minimap | Minimap Map | 25%, 50%, 75%, 100%: how solid the map inside the rim is |
+| Minimap | Minimap Rim | 0%, 25%, 50%, 75%, 100%: how solid the leather rim is (0% hides it) |
 
 Settings are stored in `config/parchment_atlas.json`.
 
