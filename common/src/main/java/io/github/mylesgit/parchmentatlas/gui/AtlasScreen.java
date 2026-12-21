@@ -758,13 +758,17 @@ public class AtlasScreen extends Screen {
 		return inMap(toBookX(screenX), toBookY(screenY));
 	}
 
+	/** Lays the atlas out again if the window was resized while another screen was in front of it. */
+	private void fitTo(int screenW, int screenH) {
+		if (width == screenW && height == screenH) return;
+		width = screenW;
+		height = screenH;
+		rebuildWidgets();
+	}
+
 	/** Draws the atlas behind another screen, laid out again first if the window was resized meanwhile. */
 	void extractBehind(GuiGraphicsExtractor g, int screenW, int screenH, float delta) {
-		if (width != screenW || height != screenH) {
-			width = screenW;
-			height = screenH;
-			rebuildWidgets();
-		}
+		fitTo(screenW, screenH);
 		// The mouse is "nowhere", so nothing on the atlas shows as hovered under the editor.
 		extractBackground(g, -10000, -10000, delta);
 		extractRenderState(g, -10000, -10000, delta);
@@ -785,9 +789,10 @@ public class AtlasScreen extends Screen {
 
 	/**
 	 * The writable part of the open book on screen: {left, top, right, bottom, spine}, where spine is the middle of
-	 * the fold between the pages.
+	 * the fold between the pages. The size is the editor's, which hears of a resized window before the atlas does.
 	 */
-	int[] pageArea() {
+	int[] pageArea(int screenW, int screenH) {
+		fitTo(screenW, screenH);
 		return new int[]{toScreenX(MAP_X), toScreenY(MAP_Y), toScreenX(MAP_X + mapW), toScreenY(MAP_Y + mapH), toScreenX(bookW / 2.0)};
 	}
 

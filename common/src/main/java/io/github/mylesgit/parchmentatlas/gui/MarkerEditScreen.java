@@ -17,6 +17,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -239,7 +240,7 @@ public class MarkerEditScreen extends Screen {
 	protected void init() {
 		super.init();
 		recent = RecentMarkers.decodeAll(AtlasConfig.get().recentMarkers).stream().filter(e -> MarkerTextures.has(e.icon())).toList();
-		Pages p = pages = Pages.compute(parent.pageArea());
+		Pages p = pages = Pages.compute(parent.pageArea(width, height));
 		if (existing != null) {
 			flip = parent.flipOrder(dimension);
 			flipIndex = MarkerFlip.indexOf(flip, existing.id());
@@ -250,6 +251,7 @@ public class MarkerEditScreen extends Screen {
 		nameBox = new EditBox(font, p.left(), p.nameY() + 9, p.leftWidth(), 16, Component.translatable("gui.parchment_atlas.marker.label"));
 		nameBox.setBordered(false);
 		nameBox.setTextColor(Theme.ink());
+		nameBox.setTextShadow(false);
 		nameBox.setMaxLength(48);
 		nameBox.setValue(oldName);
 		addWidget(nameBox);
@@ -263,8 +265,11 @@ public class MarkerEditScreen extends Screen {
 			.setTextColor(Theme.ink()).setTextShadow(false).setCursorColor(Theme.ink())
 			.setShowBackground(false).setShowDecorations(false)
 			.build(font, p.leftWidth() + 8, NOTE_LINES * LINE + 8, Component.translatable("gui.parchment_atlas.marker.note"));
-		noteBox.setLineLimit(NOTE_LINES);
-		noteBox.setValue(oldNote);
+		// A note longer than the ruled lines (written on a wider book, or shared) keeps all its lines and scrolls: the
+		// box turns down text over its limit, which would leave the note empty and save it that way.
+		noteBox.setLineLimit(Math.max(NOTE_LINES, font.getSplitter().splitLines(oldNote, p.leftWidth(), Style.EMPTY).size()));
+		noteBox.setValue(oldNote, true);
+		noteBox.setScrollAmount(0);
 		addRenderableWidget(noteBox);
 
 		// To-do, at the end of the Note line: a hand-drawn box that gets an ink X.
@@ -304,6 +309,7 @@ public class MarkerEditScreen extends Screen {
 		searchBox = new EditBox(font, p.right() + 12, p.searchY() + 1, p.rightRight() - p.right() - 12, 10, Component.translatable("gui.parchment_atlas.marker.search"));
 		searchBox.setBordered(false);
 		searchBox.setTextColor(Theme.ink());
+		searchBox.setTextShadow(false);
 		searchBox.setMaxLength(32);
 		searchBox.setValue(oldSearch);
 		searchBox.setResponder(text -> legendScroll = 0);
@@ -325,6 +331,7 @@ public class MarkerEditScreen extends Screen {
 		EditBox box = new EditBox(font, bx, by, COORD_W, 10, Component.translatable(narration));
 		box.setBordered(false);
 		box.setTextColor(Theme.ink());
+		box.setTextShadow(false);
 		box.setMaxLength(48);
 		box.setValue(value);
 		box.setResponder(this::splitPasted);
