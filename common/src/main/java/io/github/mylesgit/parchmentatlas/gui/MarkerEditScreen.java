@@ -41,7 +41,8 @@ public class MarkerEditScreen extends Screen {
 	/** Room kept clear of the page's outer edge and of the fold between the pages. */
 	private static final int OUTER = 6, INNER = 14;
 	private static final int LINE = 9;
-	private static final int NOTE_LINES = 3;
+	/** Ruled note lines: this many on any book, and up to {@link #MAX_NOTE_LINES} where the page has room. */
+	private static final int NOTE_LINES = 3, MAX_NOTE_LINES = 6;
 	/** The Legend's rows: one icon and its name each, two to a row. */
 	private static final int ROW = 13;
 	/** How far, in pixels, the Legend's rows fade out where the list runs on past the page. */
@@ -121,24 +122,29 @@ public class MarkerEditScreen extends Screen {
 	 * @param bottom     the bottom of both columns
 	 */
 	record Pages(int left, int leftRight, int right, int rightRight, int top, int bottom,
-	             int nameY, int noteY, int whereY, int insetW, int insetH, int footerY, int buttonY,
+	             int nameY, int noteY, int noteLines, int whereY, int insetW, int insetH, int footerY, int buttonY,
 	             int flourishY, int searchY, int legendTop) {
 		static Pages compute(int[] area) {
 			int left = area[0] + OUTER, leftRight = area[4] - INNER, right = area[4] + INNER, rightRight = area[2] - OUTER;
 			int top = area[1] + 2, bottom = area[3];
 			int nameY = top;                      // "Name", then the lettered name on its line
 			int noteY = nameY + 30;               // "Note" and To-do, then the ruled lines
-			int whereY = noteY + 10 + NOTE_LINES * LINE + 8;
-			int buttonY = bottom - BUTTON_H;
+			int buttonY = bottom - BUTTON_H - 3;  // off the page's bottom edge
 			int footerY = buttonY - 18;
-			// The small map shrinks on a small book, and goes when there's no room for it at all.
-			int insetH = Math.min(INSET_H, footerY - 6 - (whereY + 10));
-			int insetW = Math.min(INSET_W, leftRight - left - COORD_W - 20);
+			// On a tall book the page's spare room goes half to more note lines and the rest to a bigger map.
+			int spare = footerY - 6 - (noteY + 10 + NOTE_LINES * LINE + 8 + 10) - INSET_H;
+			int noteLines = NOTE_LINES + Math.max(0, Math.min(MAX_NOTE_LINES - NOTE_LINES, spare / 2 / LINE));
+			int whereY = noteY + 10 + noteLines * LINE + 8;
+			// The small map shrinks on a small book, and goes when there's no room for it at all; on a big book it
+			// grows to fill the page, up to twice as wide as it's tall.
+			int insetH = footerY - 6 - (whereY + 10);
+			int insetW = Math.min(Math.max(INSET_W, insetH * 2), leftRight - left - COORD_W - 20);
+			if (insetW <= INSET_W) insetH = Math.min(INSET_H, insetH);
 			if (insetH < 24 || insetW < 32) insetH = insetW = 0;
 			int flourishY = top + 20;
 			int searchY = flourishY + 8;
 			int legendTop = searchY + 14;
-			return new Pages(left, leftRight, right, rightRight, top, bottom, nameY, noteY, whereY, insetW, insetH,
+			return new Pages(left, leftRight, right, rightRight, top, bottom, nameY, noteY, noteLines, whereY, insetW, insetH,
 				footerY, buttonY, flourishY, searchY, legendTop);
 		}
 
@@ -270,10 +276,10 @@ public class MarkerEditScreen extends Screen {
 			.setPlaceholder(Component.empty())
 			.setTextColor(Theme.ink()).setTextShadow(false).setCursorColor(Theme.ink())
 			.setShowBackground(false).setShowDecorations(false)
-			.build(font, p.leftWidth() + 8, NOTE_LINES * LINE + 8, Component.translatable("gui.parchment_atlas.marker.note"));
+			.build(font, p.leftWidth() + 8, p.noteLines() * LINE + 8, Component.translatable("gui.parchment_atlas.marker.note"));
 		// A note longer than the ruled lines (written on a wider book, or shared) keeps all its lines and scrolls: the
 		// box turns down text over its limit, which would leave the note empty and save it that way.
-		noteBox.setLineLimit(Math.max(NOTE_LINES, font.getSplitter().splitLines(oldNote, p.leftWidth(), Style.EMPTY).size()));
+		noteBox.setLineLimit(Math.max(p.noteLines(), font.getSplitter().splitLines(oldNote, p.leftWidth(), Style.EMPTY).size()));
 		noteBox.setValue(oldNote, true);
 		noteBox.setScrollAmount(0);
 		addWidget(noteBox); // drawn by drawNote, clipped to its lines
@@ -307,8 +313,8 @@ public class MarkerEditScreen extends Screen {
 			Component deleteText = Component.translatable("gui.parchment_atlas.marker.delete");
 			addRenderableWidget(new InkButton(p.left(), p.buttonY(), font.width(deleteText) + 8, BUTTON_H, deleteText, b -> delete(), false).danger());
 		}
-		int doneW = Math.max(44, font.width(CommonComponents.GUI_DONE) + 16);
-		addRenderableWidget(new InkButton(p.leftRight() - doneW, p.buttonY(), doneW, BUTTON_H, CommonComponents.GUI_DONE, b -> save(), false));
+		int doneW = letteredWidth(CommonComponents.GUI_DONE.getString().toLowerCase(Locale.ROOT)) + 12;
+		addRenderableWidget(new DoneBox(p.leftRight() - doneW, p.buttonY(), doneW, BUTTON_H - 1));
 
 		// The Legend: the search line, then the Default / Colored switch drawn on the title's flourish.
 		String oldSearch = searchBox != null ? searchBox.getValue() : "";
@@ -470,6 +476,25 @@ public class MarkerEditScreen extends Screen {
 		}
 	}
 
+	/** Done: the word lettered in a hand-drawn ink box with open corners, like the To-do box. */
+	private final class DoneBox extends Button {
+		DoneBox(int bx, int by, int w, int h) {
+			super(bx, by, w, h, CommonComponents.GUI_DONE, b -> save(), DEFAULT_NARRATION);
+		}
+
+		@Override
+		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+			int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();
+			int ink = Theme.ink();
+			if (isHovered() || isFocused()) g.fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, Theme.hover());
+			g.fill(x0 + 1, y0, x1 - 1, y0 + 1, ink);
+			g.fill(x0 + 1, y1 - 1, x1 - 1, y1, ink);
+			g.fill(x0, y0 + 1, x0 + 1, y1 - 1, ink);
+			g.fill(x1 - 1, y0 + 1, x1, y1 - 1, ink);
+			letter(g, getMessage().getString().toLowerCase(Locale.ROOT), x0 + 6, y0 + (getHeight() - 7) / 2, ink);
+		}
+	}
+
 	/** One word of the Default / Colored switch on the Legend's flourish: in ink and underlined while in use. */
 	private final class LookWord extends Button {
 		private final boolean isColored;
@@ -608,7 +633,7 @@ public class MarkerEditScreen extends Screen {
 		drawName(g, p, current);
 
 		label(g, "gui.parchment_atlas.marker.note", p.left(), p.noteY());
-		for (int i = 1; i <= NOTE_LINES; i++) {
+		for (int i = 1; i <= p.noteLines(); i++) {
 			int ly = p.noteY() + 10 + i * LINE;
 			boolean typing = noteBox != null && noteBox.isFocused();
 			g.fill(p.left(), ly, p.leftRight(), ly + 1, typing && i == 1 ? faint(0x80) : faint(0x40));
@@ -733,7 +758,7 @@ public class MarkerEditScreen extends Screen {
 	private void drawNote(GuiGraphicsExtractor g, Pages p, int mouseX, int mouseY, float delta) {
 		MultiLineEditBox box = noteBox;
 		if (box == null) return;
-		int top = p.noteY() + 10, bottom = top + NOTE_LINES * LINE;
+		int top = p.noteY() + 10, bottom = top + p.noteLines() * LINE;
 		boolean above = box.scrollAmount() > 0, below = box.scrollAmount() < box.maxScrollAmount();
 		// Accents on capitals reach over the first line, so there's room for them while nothing is scrolled up there.
 		g.enableScissor(p.left() - 1, above ? top : top - 3, p.leftRight() + 2, bottom);
