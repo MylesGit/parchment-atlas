@@ -44,6 +44,8 @@ public class MarkerEditScreen extends Screen {
 	private static final int NOTE_LINES = 3;
 	/** The Legend's rows: one icon and its name each, two to a row. */
 	private static final int ROW = 13;
+	/** How far, in pixels, the Legend's rows fade out where the list runs on past the page. */
+	private static final int FADE = 20;
 	private static final int ICON = 16;
 	/** The square left of a name in the Legend that an icon's drawing has to fit in, clear of the name and the row's edges. */
 	private static final int LEGEND_ICON = 11;
@@ -456,7 +458,7 @@ public class MarkerEditScreen extends Screen {
 			g.fill(bx + 1, by, bx + 8, by + 1, ink);
 			g.fill(bx + 1, by + 7, bx + 8, by + 8, ink);
 			g.fill(bx, by + 1, bx + 1, by + 7, ink);
-			g.fill(bx + 8, by + 1, bx + 9, by + 6, ink);
+			g.fill(bx + 8, by + 1, bx + 9, by + 7, ink);
 			if (on) {
 				// An X just past the box's corners, like the X on a treasure map.
 				for (int k = 0; k < 10; k++) {
@@ -858,8 +860,11 @@ public class MarkerEditScreen extends Screen {
 				if (hover && font.width(name) > cw - 16) tooltip = name;
 			}
 		}
-		g.disableScissor();
 		int max = maxScroll(p, rows);
+		// Rows ease into the paper where the list goes on past the page, instead of being cut off.
+		if (legendScroll < max) fadeEdge(g, p, bottom - FADE, FADE, false);
+		if (legendScroll > 0) fadeEdge(g, p, top, FADE / 2, true);
+		g.disableScissor();
 		if (max > 0) {
 			int track = bottom - top, knob = Math.max(12, track * track / (track + max));
 			int ky = top + (track - knob) * legendScroll / max;
@@ -868,6 +873,15 @@ public class MarkerEditScreen extends Screen {
 			g.fill(bx, ky, bx + 3, ky + knob, Theme.ink());
 		}
 		return tooltip;
+	}
+
+	/** Paper laid over a band of the Legend, see-through at one end and solid at the other, one pixel row at a time. */
+	private static void fadeEdge(GuiGraphicsExtractor g, Pages p, int y, int h, boolean solidAtTop) {
+		int paper = BookRenderer.plainPaper() & 0xFFFFFF;
+		for (int k = 0; k < h; k++) {
+			int alpha = (solidAtTop ? h - k : k + 1) * 255 / (h + 1);
+			g.fill(p.right() - 2, y + k, p.rightRight() + 1, y + k + 1, alpha << 24 | paper);
+		}
 	}
 
 	private static boolean over(@Nullable Button b, double mx, double my) {
