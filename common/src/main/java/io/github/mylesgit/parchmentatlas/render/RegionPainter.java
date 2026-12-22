@@ -65,10 +65,11 @@ public final class RegionPainter {
 				int tileChunkZ = minChunkZ - marginBefore * step + sub.y / 2 * step;
 				if (s.shape != SubTile.Shape.FULL && source instanceof TileGrid grid
 					&& ((outlineMask != null && amongLandOnly(grid, tileChunkX, tileChunkZ, step, s.texture))
-						|| (tornEdge && nextToUnexplored(grid, tileChunkX, tileChunkZ, step)))) {
+						|| (tornEdge && nextToUnexplored(grid, tileChunkX, tileChunkZ, step) && grid.surface(tileChunkX, tileChunkZ) != Surface.LAVA))) {
 					// A soft-edged tile among colored land: the colors show the border, so its edge line (a
 					// snowfield's box) would only read as a fence. At the map's edge with the torn edge on, the
-					// tear is the outline. Either way the tile is drawn whole.
+					// tear is the outline. Either way the tile is drawn whole. Lava keeps its rim even at the map's edge,
+					// so its color always stays inside the art.
 					s = new SubTile(sub.part);
 					s.texture = sub.texture;
 					s.shape = SubTile.Shape.FULL;
@@ -89,7 +90,7 @@ public final class RegionPainter {
 						for (int col = 0; col < SUB; col++) {
 							byte m = mask[from + col];
 							// Only shore art draws water; elsewhere light marks past an outline are just shading.
-							if (!shore) m &= SheetMasks.BLANK;
+							if (!shore) m &= SheetMasks.BLANK | SheetMasks.PAST_RIM;
 							outlineMask[to + col] = m;
 						}
 					}
@@ -118,7 +119,7 @@ public final class RegionPainter {
 		for (int dz = -1; dz <= 1; dz++) {
 			for (int dx = -1; dx <= 1; dx++) {
 				int x = chunkX + dx * step, z = chunkZ + dz * step;
-				if (grid.getColor(x, z) == 0 || grid.isWater(x, z)) return false;
+				if (grid.getColor(x, z) == 0 || grid.surface(x, z) == Surface.WATER) return false;
 			}
 		}
 		return true;

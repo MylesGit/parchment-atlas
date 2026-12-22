@@ -61,7 +61,8 @@ final class MapFurniture {
 			if (y < view.top() + 22) continue;
 			g.fill(left, y - 1, left + 5, y + 2, halo);
 			g.fill(left, y, left + 4, y + 1, ink);
-			drawTickLabel(g, font, MapText.formatBlocks(wz), left + 7, y - 4, false, soft);
+			// The number sits under its tick, not after it: a tick in front of it read as a minus sign.
+			drawTickLabel(g, font, MapText.formatBlocks(wz), left + 2, y + 4, false, soft);
 		}
 	}
 

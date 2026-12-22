@@ -12,7 +12,8 @@ import java.util.Map;
 import java.util.function.Function;
 
 /**
- * Paints one region of the map the way it looks on the page, in every map style: the tiles ({@link RegionPainter}),
+ * Paints one region of the map the way it looks on the page, in every map style: the tiles ({@link RegionPainter})
+ * and the Nether's cliffs ({@link Cliffs}),
  * then biome colors ({@link BiomeColors}) or, without them, the night theme's ink, then the torn edge
  * ({@link TornEdge}). The atlas, the minimap (both through {@link MapTileCache}) and Export Map all paint through
  * here, so they always match.
@@ -68,6 +69,7 @@ public final class RegionArt {
 		// Colored land may reach a few pixels into a neighboring region that has nothing explored (see TornEdge).
 		if (pixels == null && style.torn() && colored) pixels = new int[RegionPainter.REGION_PX * RegionPainter.REGION_PX];
 		if (pixels != null) {
+			Cliffs.draw(pixels, grid, regionX, regionZ, step);
 			if (colored) BiomeColors.apply(pixels, outline, grid, regionX, regionZ, step, style.dark(), style.blend(), style.torn());
 			else if (style.dark()) for (int i = 0; i < pixels.length; i++) pixels[i] = Theme.ink(pixels[i]);
 		}

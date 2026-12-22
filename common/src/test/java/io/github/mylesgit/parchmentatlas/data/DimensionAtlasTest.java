@@ -65,4 +65,35 @@ class DimensionAtlasTest {
 		byte[] future = {0, 0, 0x7F, 0x7F, 0, 0, 0, 0};
 		assertThrows(IOException.class, () -> DimensionAtlas.read(new DataInputStream(new ByteArrayInputStream(future))));
 	}
+
+	@Test
+	void lavaIsPartOfTheKeyAndIsSaved() throws IOException {
+		Identifier wastes = Identifier.withDefaultNamespace("nether_wastes");
+		TileKey ground = new TileKey(wastes, TileElevation.LOW), lava = new TileKey(wastes, TileElevation.LOW, true);
+		DimensionAtlas atlas = new DimensionAtlas();
+		atlas.put(0, 0, lava);
+		atlas.put(2, 2, ground);
+		atlas.put(5, 5, new TileKey(wastes, null, true));
+		// A 4x4 tile shows chunk (2, 2), its middle, which is ground: lava goes with the chunk the tile shows.
+		assertEquals(lava, atlas.getTileKey(0, 0, 1));
+		assertEquals(ground, atlas.getTileKey(0, 0, 4));
+
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		try (DataOutputStream out = new DataOutputStream(bytes)) {
+			DimensionAtlas.write(atlas.snapshotForSave(), out);
+		}
+		DimensionAtlas loaded = DimensionAtlas.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+		assertEquals(lava, loaded.get(0, 0));
+		assertEquals(ground, loaded.get(2, 2));
+		assertEquals(new TileKey(wastes, null, true), loaded.get(5, 5));
+	}
+
+	@Test
+	void keysWithoutLavaReadAndWriteAsBefore() {
+		Identifier wastes = Identifier.withDefaultNamespace("nether_wastes");
+		assertEquals(new TileKey(wastes, TileElevation.MID), TileKey.deserialize("minecraft:nether_wastes|mid"));
+		assertEquals("minecraft:nether_wastes|mid", new TileKey(wastes, TileElevation.MID).serialize());
+		assertEquals(new TileKey(wastes, null, true), TileKey.deserialize("minecraft:nether_wastes|lava"));
+		assertEquals(new TileKey(wastes, TileElevation.MID, true), TileKey.deserialize(new TileKey(wastes, TileElevation.MID, true).serialize()));
+	}
 }

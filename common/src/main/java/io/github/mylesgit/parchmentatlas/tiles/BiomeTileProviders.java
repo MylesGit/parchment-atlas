@@ -33,6 +33,8 @@ import java.util.Optional;
 public final class BiomeTileProviders {
 	private static final FileToIdConverter PROVIDERS = FileToIdConverter.json("atlas/biome");
 	public static final Identifier PLAINS = Identifier.withDefaultNamespace("plains");
+	/** The lava art (a molten crater with a rim), drawn on the colored map where a chunk is mostly lava from above. */
+	public static final Identifier LAVA = Identifier.fromNamespaceAndPath("parchment_atlas", "feature/lava");
 
 	private static Map<Identifier, TerrainTileProvider> providers = Map.of();
 	private static final Map<Identifier, Optional<TerrainTileProvider>> fallbackCache = new HashMap<>();
@@ -47,6 +49,11 @@ public final class BiomeTileProviders {
 		TerrainTileProvider exact = providers.get(biomeId);
 		if (exact != null) return exact;
 		return fallbackCache.computeIfAbsent(biomeId, BiomeTileProviders::computeFallback).orElse(providers.get(PLAINS));
+	}
+
+	/** The lava art's provider, or null if no resource pack provides it. */
+	public static @Nullable TerrainTileProvider lava() {
+		return providers.get(LAVA);
 	}
 
 	public static void clearFallbacks() {
@@ -109,6 +116,8 @@ public final class BiomeTileProviders {
 	}
 
 	private static Map<Identifier, Integer> colors = Map.of();
+	/** Biomes whose files set any {@link BiomeStyle} flag; the rest are {@link BiomeStyle#PLAIN}. */
+	private static Map<Identifier, BiomeStyle> styles = Map.of();
 
 	/** "#7FAE62" or "7FAE62" -> opaque ARGB. */
 	static int parseColor(String s) {
@@ -138,16 +147,29 @@ public final class BiomeTileProviders {
 		return colors.getOrDefault(lookalike != null ? lookalike : PLAINS, 0);
 	}
 
+	/**
+	 * How the biome's map departs from the defaults. Biomes without tiles of their own (modded ones) are styled like
+	 * the vanilla biome they're drawn like, except for its fixed color: they still show their own ground's color.
+	 */
+	public static BiomeStyle style(Identifier biomeId) {
+		if (providers.containsKey(biomeId)) return styles.getOrDefault(biomeId, BiomeStyle.PLAIN);
+		Identifier lookalike = lookalikeFor(biomeId);
+		return lookalike == null ? BiomeStyle.PLAIN : styles.getOrDefault(lookalike, BiomeStyle.PLAIN).inherited();
+	}
+
 	public static void reload(ResourceManager manager) {
 		Map<Identifier, TileTexture> textures = TileTextures.getTextures();
 		Map<Identifier, TerrainTileProvider> loaded = new HashMap<>();
 		Map<Identifier, Identifier> parents = new HashMap<>();
 		Map<Identifier, Integer> loadedColors = new HashMap<>();
+		Map<Identifier, BiomeStyle> loadedStyles = new HashMap<>();
 		for (Map.Entry<Identifier, Resource> e : PROVIDERS.listMatchingResources(manager).entrySet()) {
 			Identifier id = PROVIDERS.fileToId(e.getKey());
 			try (Reader reader = e.getValue().openAsReader()) {
 				JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
 				if (json.has("color")) loadedColors.put(id, parseColor(json.get("color").getAsString()));
+				BiomeStyle style = BiomeStyle.parse(json);
+				if (!style.equals(BiomeStyle.PLAIN)) loadedStyles.put(id, style);
 				if (json.has("parent")) {
 					Identifier parent = Identifier.tryParse(json.get("parent").getAsString());
 					if (parent != null) parents.put(id, parent);
@@ -186,9 +208,12 @@ public final class BiomeTileProviders {
 			if (p != null) loaded.put(id, p);
 			else ParchmentAtlas.LOGGER.error("[Parchment Atlas] Biome tile provider {} has missing parent {}", id, parent);
 			if (!loadedColors.containsKey(id) && loadedColors.containsKey(parent)) loadedColors.put(id, loadedColors.get(parent));
+			BiomeStyle inherited = loadedStyles.getOrDefault(parent, BiomeStyle.PLAIN).inherited();
+			if (!inherited.equals(BiomeStyle.PLAIN)) loadedStyles.put(id, loadedStyles.getOrDefault(id, BiomeStyle.PLAIN).or(inherited));
 		});
 		providers = Map.copyOf(loaded);
 		colors = Map.copyOf(loadedColors);
+		styles = Map.copyOf(loadedStyles);
 		clearFallbacks();
 		ParchmentAtlas.LOGGER.info("[Parchment Atlas] Loaded {} biome tile providers", providers.size());
 	}
