@@ -382,12 +382,13 @@ public class AtlasScreen extends Screen {
 	private @Nullable ContextMenu contextMenu;
 
 	ContextMenu openRowMenu(Marker marker, Identifier dimension, double bx, double by) {
-		contextMenu = ContextMenu.forMarker(marker, dimension, bx, by);
+		contextMenu = ContextMenu.forMarker(marker, dimension, bx, by, action -> runMenuAction(marker, dimension, action));
 		return contextMenu;
 	}
 
 	private ContextMenu openSpotMenu(Identifier dimension, double bx, double by) {
-		contextMenu = ContextMenu.forSpot(dimension, Mth.floor(bookToWorldX(bx)), Mth.floor(bookToWorldZ(by)), bx, by);
+		int wx = Mth.floor(bookToWorldX(bx)), wz = Mth.floor(bookToWorldZ(by));
+		contextMenu = ContextMenu.forSpot(wx, wz, bx, by, action -> runMenuAction(dimension, wx, wz, action));
 		if (!AtlasConfig.get().seenMapMenu) {
 			// Found it: the first-time hint has done its job.
 			AtlasConfig.get().seenMapMenu = true;
@@ -401,49 +402,48 @@ public class AtlasScreen extends Screen {
 		return new ContextMenu.Area(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH);
 	}
 
-	private void runMenuAction(ContextMenu.Target menu, ContextMenu.Action action) {
-		AtlasStorage storage = ParchmentAtlas.storage();
-		if (storage == null) return;
-		Marker m = menu.marker();
+	private void runMenuAction(Identifier dimension, int wx, int wz, ContextMenu.SpotAction action) {
+		if (ParchmentAtlas.storage() == null) return;
 		switch (action) {
-			case ADD_HERE -> minecraft.gui.setScreen(MarkerEditScreen.create(this, menu.dimension(), menu.wx(), OptionalInt.empty(), menu.wz()));
+			case ADD_HERE -> minecraft.gui.setScreen(MarkerEditScreen.create(this, dimension, wx, OptionalInt.empty(), wz));
 			case MEASURE -> {
 				mode = Mode.RULER;
-				ruler.measureFrom(menu.wx() + 0.5, menu.wz() + 0.5);
+				ruler.measureFrom(wx + 0.5, wz + 0.5);
 			}
-			case COPY -> copyCoordinates(menu.wx(), menu.wz());
+			case COPY -> copyCoordinates(wx, wz);
 			case EXPORT_VIEW -> startExport(true);
-			default -> {
-				if (m == null) return;
-				switch (action) {
-					case GO_TO -> goToMarker(m, menu.dimension());
-					case EDIT -> minecraft.gui.setScreen(MarkerEditScreen.edit(this, menu.dimension(), m));
-					case TODO -> {
-						if (m.isTodo()) toggleTask(storage, menu.dimension(), m);
-						else storage.markers().edit(menu.dimension(), m, m.withTask(Marker.Task.OPEN));
-					}
-					case SHARE -> {
-						String text = MarkerShare.shareText(displayName(m), m.x(), m.z());
-						minecraft.keyboardHandler.setClipboard(text);
-						notice(Component.translatable("gui.parchment_atlas.shared", text), false, 6000);
-					}
-					case TELEPORT -> {
-						if (!Teleport.allowed(menu.dimension())) {
-							notice(Component.translatable(Teleport.ownDimension(menu.dimension())
-								? "gui.parchment_atlas.teleport.needs_cheats" : "gui.parchment_atlas.teleport.other_dimension"), false, NOTICE_MILLIS);
-							return;
-						}
-						onClose();
-						Teleport.to(m, menu.dimension());
-					}
-					case DELETE -> {
-						storage.markers().delete(menu.dimension(), m);
-						AtlasSounds.erase();
-						notice(Component.translatable("gui.parchment_atlas.undo.notice", displayName(m)), true, UNDO_NOTICE_MILLIS);
-					}
-					default -> {
-					}
+		}
+	}
+
+	private void runMenuAction(Marker m, Identifier dimension, ContextMenu.MarkerAction action) {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		if (storage == null) return;
+		switch (action) {
+			case GO_TO -> goToMarker(m, dimension);
+			case EDIT -> minecraft.gui.setScreen(MarkerEditScreen.edit(this, dimension, m));
+			case TODO -> {
+				if (m.isTodo()) toggleTask(storage, dimension, m);
+				else storage.markers().edit(dimension, m, m.withTask(Marker.Task.OPEN));
+			}
+			case COPY -> copyCoordinates(m.x(), m.z());
+			case SHARE -> {
+				String text = MarkerShare.shareText(displayName(m), m.x(), m.z());
+				minecraft.keyboardHandler.setClipboard(text);
+				notice(Component.translatable("gui.parchment_atlas.shared", text), false, 6000);
+			}
+			case TELEPORT -> {
+				if (!Teleport.allowed(dimension)) {
+					notice(Component.translatable(Teleport.ownDimension(dimension)
+						? "gui.parchment_atlas.teleport.needs_cheats" : "gui.parchment_atlas.teleport.other_dimension"), false, NOTICE_MILLIS);
+					return;
 				}
+				onClose();
+				Teleport.to(m, dimension);
+			}
+			case DELETE -> {
+				storage.markers().delete(dimension, m);
+				AtlasSounds.erase();
+				notice(Component.translatable("gui.parchment_atlas.undo.notice", displayName(m)), true, UNDO_NOTICE_MILLIS);
 			}
 		}
 	}
@@ -1588,7 +1588,7 @@ public class AtlasScreen extends Screen {
 			return;
 		}
 		if (under instanceof MarkerLayout.Under.One(Marker on, List<Marker> stack)) {
-			if (normal && stack.size() > 1) contextMenu = ContextMenu.forStack(stack, dimension, ContextMenu.Then.MENU, bx, by);
+			if (normal && stack.size() > 1) contextMenu = ContextMenu.forStack(stack, bx, by, (m, x, y) -> openRowMenu(m, dimension, x, y));
 			else openRowMenu(on, dimension, bx, by);
 		} else {
 			openSpotMenu(dimension, bx, by);
@@ -1875,11 +1875,9 @@ public class AtlasScreen extends Screen {
 
 		if (contextMenu != null) {
 			// A click picks a menu item; anywhere else just closes the menu.
-			ContextMenu menu = contextMenu;
-			ContextMenu.Action action = left ? menu.actionAt(font, menuArea(), bx, by) : null;
+			Runnable picked = left ? contextMenu.itemAt(font, menuArea(), bx, by) : null;
 			contextMenu = null;
-			if (action == ContextMenu.Action.PICK) pick(menu, menu.pickAt(font, menuArea(), bx, by), bx, by);
-			else if (action != null) runMenuAction(menu.target(), action);
+			if (picked != null) picked.run();
 			return true;
 		}
 
@@ -1942,7 +1940,9 @@ public class AtlasScreen extends Screen {
 		// Markers on the same spot at the closest zoom, where nothing can spread them out: pick one from a list.
 		if (hit instanceof Hit.OnMarker(Marker top, List<Marker> stack) && stack.size() > 1
 			&& mode == Mode.NORMAL && !event.hasShiftDown() && (left || event.button() == InputConstants.MOUSE_BUTTON_RIGHT)) {
-			contextMenu = ContextMenu.forStack(stack, dimension, left ? ContextMenu.Then.EDIT : ContextMenu.Then.MENU, bx, by);
+			contextMenu = ContextMenu.forStack(stack, bx, by, left
+				? (m, x, y) -> minecraft.gui.setScreen(MarkerEditScreen.edit(this, dimension, m))
+				: (m, x, y) -> openRowMenu(m, dimension, x, y));
 			return true;
 		}
 		if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
@@ -2087,14 +2087,6 @@ public class AtlasScreen extends Screen {
 		if (!started) exportNotice = Notice.timed(Component.translatable("gui.parchment_atlas.export.nothing"), null, EXPORT_MESSAGE_MILLIS);
 	}
 
-	/** A marker picked from a stack's list: its editor, or its own menu, as the list was opened for. */
-	private void pick(ContextMenu menu, @Nullable Marker picked, double bx, double by) {
-		if (picked == null) return;
-		Identifier dimension = menu.target().dimension();
-		if (menu.then() == ContextMenu.Then.MENU) openRowMenu(picked, dimension, bx, by);
-		else minecraft.gui.setScreen(MarkerEditScreen.edit(this, dimension, picked));
-	}
-
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
 		dragging = false;
@@ -2184,20 +2176,17 @@ public class AtlasScreen extends Screen {
 		boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;
 		// An open marker menu takes Up/Down/Enter/Esc.
 		if (contextMenu != null) {
-			ContextMenu menu = contextMenu;
 			if (event.isEscape()) {
 				contextMenu = null;
 				return true;
 			}
 			// Other keys wait until the menu is closed.
-			ContextMenu.Action picked = menu.keyPressed(key, enter);
-			if (picked == ContextMenu.Action.PICK) {
+			Runnable picked = contextMenu.keyPressed(key, enter);
+			if (picked != null) {
 				contextMenu = null;
-				pick(menu, menu.selectedPick(), aim.x(), aim.y());
+				picked.run();
+				// A marker picked from a stack opens its own menu.
 				if (contextMenu != null) contextMenu.selectFirst();
-			} else if (picked != null) {
-				contextMenu = null;
-				runMenuAction(menu.target(), picked);
 			}
 			return true;
 		}
