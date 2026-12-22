@@ -419,6 +419,9 @@ public class ConfigScreen extends Screen {
 			boolean changed = s.value().isChanged(config);
 			row.reset().visible = changed;
 			row.reset().active = changed;
+			// A changed setting makes room for its reset button; otherwise it runs the page's full width, so every
+			// row's right edge lines up with the buttons under the list.
+			row.button().setWidth(changed ? PAGE_W - RESET_W - 2 : PAGE_W);
 			tips.put(row.reset(), Component.translatable("gui.parchment_atlas.settings.reset_one",
 				s.valueText().apply(s.value().get(new AtlasConfig()))));
 		}
