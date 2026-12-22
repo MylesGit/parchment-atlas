@@ -1,11 +1,13 @@
 package io.github.mylesgit.parchmentatlas.data;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Map;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
@@ -21,12 +23,16 @@ class MarkersTest {
 		return new Marker(10, 20, Identifier.withDefaultNamespace("point"), label, false);
 	}
 
+	private static Markers.Change change(Markers.Step step) {
+		return assertInstanceOf(Markers.Change.class, step);
+	}
+
 	@Test
 	void undoAndRedoAnAdd() {
 		Markers s = storage();
 		Marker home = marker("Home");
 		s.add(OVERWORLD, home);
-		assertEquals(Markers.Kind.ADD, s.undo().kind());
+		assertEquals(Markers.Kind.ADD, change(s.undo()).kind());
 		assertTrue(s.in(OVERWORLD).isEmpty());
 		s.redo();
 		assertEquals(List.of(home), s.in(OVERWORLD));
@@ -53,12 +59,12 @@ class MarkersTest {
 		s.edit(OVERWORLD, chest, renamed);
 		Marker done = renamed.withTask(Marker.Task.DONE);
 		s.edit(OVERWORLD, renamed, done);
-		assertEquals(Markers.Kind.CHECK, s.nextUndo().kind());
+		assertEquals(Markers.Kind.CHECK, change(s.nextUndo()).kind());
 		s.undo();
 		assertEquals(renamed, s.in(OVERWORLD).getFirst());
-		assertEquals(Markers.Kind.EDIT, s.undo().kind());
+		assertEquals(Markers.Kind.EDIT, change(s.undo()).kind());
 		assertEquals(chest, s.in(OVERWORLD).getFirst());
-		assertEquals(Markers.Kind.ADD, s.undo().kind());
+		assertEquals(Markers.Kind.ADD, change(s.undo()).kind());
 		assertNull(s.undo(), "nothing left");
 	}
 
@@ -71,7 +77,7 @@ class MarkersTest {
 		s.add(OVERWORLD, b);
 		assertNull(s.nextRedo());
 		s.edit(OVERWORLD, b, b);
-		assertEquals(Markers.Kind.ADD, s.nextUndo().kind(), "saving without changes isn't a step");
+		assertEquals(Markers.Kind.ADD, change(s.nextUndo()).kind(), "saving without changes isn't a step");
 	}
 
 	@Test
@@ -80,7 +86,7 @@ class MarkersTest {
 		Marker hub = marker("Hub"), other = marker("Other");
 		s.add(NETHER, hub);
 		s.addDeath(NETHER, other, false); // added automatically, so not on the history
-		assertEquals(NETHER, s.undo().dimension());
+		assertEquals(NETHER, change(s.undo()).dimension());
 		assertEquals(List.of(other), s.in(NETHER));
 	}
 
@@ -114,8 +120,8 @@ class MarkersTest {
 		Marker hub = marker("Hub"), farm = new Marker(5, 5, Identifier.withDefaultNamespace("point"), "Farm", false);
 		Map<Identifier, List<Marker>> added = s.importNew(Map.of(OVERWORLD, List.of(home, farm), NETHER, List.of(hub)));
 		assertEquals(2, added.values().stream().mapToInt(List::size).sum());
-		assertEquals(Markers.Kind.IMPORT, s.nextUndo().kind());
-		assertEquals(2, s.nextUndo().count());
+		assertEquals(Markers.Kind.IMPORT, change(s.nextUndo()).kind());
+		assertEquals(2, change(s.nextUndo()).count());
 		s.undo();
 		assertEquals(List.of(home), s.in(OVERWORLD));
 		assertTrue(s.in(NETHER).isEmpty());
@@ -132,7 +138,49 @@ class MarkersTest {
 		Map<Identifier, List<Marker>> added = s.importNew(Map.of(NETHER, List.of(marker("Hub"))));
 		s.takeBack(added);
 		assertTrue(s.in(NETHER).isEmpty());
-		assertEquals(Markers.Kind.ADD, s.nextUndo().kind());
+		assertEquals(Markers.Kind.ADD, change(s.nextUndo()).kind());
+	}
+
+	@Test
+	void otherStepsAreUndoneInTurnWithMarkerChanges() {
+		Markers s = storage();
+		List<String> takenBack = new ArrayList<>();
+		s.add(OVERWORLD, marker("Before"));
+		s.recordOther(() -> takenBack.add("map"), "undone");
+		Marker chest = marker("Chest");
+		s.add(OVERWORLD, chest);
+		s.edit(OVERWORLD, chest, chest.withTask(Marker.Task.OPEN));
+		s.undo();
+		s.undo();
+		assertEquals(List.of(), takenBack, "the marker changes came later, so they go first");
+		assertEquals("undone", assertInstanceOf(Markers.Other.class, s.undo()).undoneKey());
+		assertEquals(List.of("map"), takenBack);
+		assertEquals(1, s.in(OVERWORLD).size());
+		assertEquals(Markers.Kind.ADD, change(s.undo()).kind());
+		assertNull(s.undo());
+		assertEquals(1, takenBack.size(), "only once");
+	}
+
+	@Test
+	void aSharedMapIsOneStepWithItsMarkers() {
+		Markers s = storage();
+		s.add(OVERWORLD, marker("Home"));
+		Map<Identifier, List<Marker>> added = s.importNew(Map.of(NETHER, List.of(marker("Hub"))));
+		s.recordOther(() -> {
+			s.takeBack(added);
+			return true;
+		}, "undone");
+		assertInstanceOf(Markers.Other.class, s.undo());
+		assertTrue(s.in(NETHER).isEmpty());
+		assertEquals(Markers.Kind.ADD, change(s.nextUndo()).kind());
+	}
+
+	@Test
+	void anOtherStepWithNothingLeftToTakeBackIsPassedOver() {
+		Markers s = storage();
+		s.add(OVERWORLD, marker("Home"));
+		s.recordOther(() -> false, "undone");
+		assertEquals(Markers.Kind.ADD, change(s.undo()).kind());
 	}
 
 	@Test

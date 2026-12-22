@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * One atlas's markers, by dimension, and every way they change. Changes you make (adding, editing, deleting,
@@ -19,8 +20,10 @@ import java.util.Set;
  * markers, loading the file) don't, so undo never touches something you didn't do. Readers get read-only lists.
  *
  * <p>Each history step stores markers before and after, matched by id, so undo works even if other markers changed in
- * between. Undoing an edit only changes a marker that's still there: a marker removed some other way (an old death
- * marker cleared by "latest death only") stays gone. The history is kept for the play session only.
+ * between. Other changes to the atlas that can be taken back (adding a shared map, using an earlier atlas) go on the
+ * same history as an {@link Other} step, so undo always takes back the latest thing you did. Undoing an edit only
+ * changes a marker that's still there: a marker removed some other way (an old death marker cleared by "latest death
+ * only") stays gone. The history is kept for the play session only.
  */
 public final class Markers {
 	/** How many changes can be undone. */
@@ -28,12 +31,25 @@ public final class Markers {
 
 	public enum Kind { ADD, DELETE, EDIT, CHECK, REOPEN, IMPORT }
 
+	/** One step of the history. */
+	public sealed interface Step permits Change, Other {
+	}
+
 	/**
-	 * One step of the history. For one marker, {@code before} is null for an add and {@code after} is null for a
+	 * Something other than a marker change. It can be undone but not redone.
+	 *
+	 * @param takeBack  undoes it; false if there was nothing left to take back
+	 * @param undoneKey the message that says it was undone
+	 */
+	public record Other(BooleanSupplier takeBack, String undoneKey) implements Step {
+	}
+
+	/**
+	 * A change to markers. For one marker, {@code before} is null for an add and {@code after} is null for a
 	 * delete. An {@link Kind#IMPORT} adds every marker in {@code batch} at once; {@code after} is its first marker.
 	 */
 	public record Change(Kind kind, Identifier dimension, @Nullable Marker before, @Nullable Marker after,
-	                     Map<Identifier, List<Marker>> batch) {
+	                     Map<Identifier, List<Marker>> batch) implements Step {
 		/** The marker this change is about, for messages and for bringing it into view. */
 		public Marker subject() {
 			return after != null ? after : before;
@@ -49,7 +65,7 @@ public final class Markers {
 	}
 
 	private final Map<Identifier, List<Marker>> markers = new HashMap<>();
-	private final ArrayDeque<Change> undo = new ArrayDeque<>();
+	private final ArrayDeque<Step> undo = new ArrayDeque<>();
 	private final ArrayDeque<Change> redo = new ArrayDeque<>();
 	private boolean dirty;
 
@@ -118,6 +134,11 @@ public final class Markers {
 		return added;
 	}
 
+	/** Puts something you just did that isn't a marker change on the history (see {@link Other}). */
+	public void recordOther(BooleanSupplier takeBack, String undoneKey) {
+		record(new Other(takeBack, undoneKey));
+	}
+
 	// ---- automatic changes (not undoable) --------------------------------------------------------------------------------
 
 	/** Adds a death marker; with {@code latestOnly}, every other death marker goes first. */
@@ -133,7 +154,7 @@ public final class Markers {
 	 */
 	public void takeBack(Map<Identifier, List<Marker>> added) {
 		removeAll(added);
-		undo.removeIf(c -> c.kind() == Kind.IMPORT && c.batch().equals(added));
+		undo.removeIf(s -> s instanceof Change c && c.kind() == Kind.IMPORT && c.batch().equals(added));
 		redo.removeIf(c -> c.kind() == Kind.IMPORT && c.batch().equals(added));
 	}
 
@@ -153,7 +174,7 @@ public final class Markers {
 
 	// ---- history -----------------------------------------------------------------------------------------------------
 
-	public @Nullable Change nextUndo() {
+	public @Nullable Step nextUndo() {
 		return undo.peekLast();
 	}
 
@@ -161,14 +182,27 @@ public final class Markers {
 		return redo.peekLast();
 	}
 
-	/** Reverses the latest change; returns it, or null if there's nothing to undo. */
-	public @Nullable Change undo() {
-		Change change = undo.pollLast();
-		if (change == null) return null;
-		if (change.kind() == Kind.IMPORT) removeAll(change.batch());
-		else apply(change.dimension(), change.after(), change.before());
-		redo.addLast(change);
-		return change;
+	/**
+	 * Takes back the latest step; returns it, or null if there's nothing to undo. An {@link Other} step with nothing
+	 * left to take back is passed over for the one before it.
+	 */
+	public @Nullable Step undo() {
+		while (true) {
+			switch (undo.pollLast()) {
+				case null -> {
+					return null;
+				}
+				case Other other -> {
+					if (other.takeBack().getAsBoolean()) return other;
+				}
+				case Change change -> {
+					if (change.kind() == Kind.IMPORT) removeAll(change.batch());
+					else apply(change.dimension(), change.after(), change.before());
+					redo.addLast(change);
+					return change;
+				}
+			}
+		}
 	}
 
 	/** Does the latest undone change again; returns it, or null if there's nothing to redo. */
@@ -181,8 +215,8 @@ public final class Markers {
 		return change;
 	}
 
-	private void record(Change change) {
-		undo.addLast(change);
+	private void record(Step step) {
+		undo.addLast(step);
 		while (undo.size() > LIMIT) undo.removeFirst();
 		redo.clear();
 	}

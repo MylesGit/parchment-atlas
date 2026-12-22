@@ -111,11 +111,6 @@ public class AtlasScreen extends Screen {
 	private @Nullable Notice notice;
 	/** A notice with something to click (an Undo) that a plain notice came in front of: it comes back afterwards. */
 	private @Nullable Notice heldNotice;
-	/**
-	 * Ctrl+Z for the last undoable thing that isn't a marker change (using an earlier atlas, adding a shared map),
-	 * or null when the last one was a marker change, which the markers' own history undoes.
-	 */
-	private @Nullable Runnable otherUndo;
 	/** A marker pressed in normal mode: a click opens its editor on release, a drag moves it. */
 	private @Nullable Marker pressedMarker;
 	private double pressX, pressY;
@@ -240,20 +235,25 @@ public class AtlasScreen extends Screen {
 	}
 
 	private void undo() {
-		if (otherUndo != null) {
-			Runnable run = otherUndo;
-			otherUndo = null;
-			if (notice != null && notice.onClick() == run) notice = null;
-			if (heldNotice != null && heldNotice.onClick() == run) heldNotice = null;
-			run.run();
-			return;
-		}
 		AtlasStorage storage = ParchmentAtlas.storage();
-		Markers.Change change = storage == null ? null : storage.markers().undo();
-		if (change != null) {
-			AtlasSounds.turnBack();
-			afterHistory(change, "gui.parchment_atlas.history.undone");
+		switch (storage == null ? null : storage.markers().undo()) {
+			case null -> {
+			}
+			case Markers.Change change -> {
+				AtlasSounds.turnBack();
+				afterHistory(change, "gui.parchment_atlas.history.undone");
+			}
+			case Markers.Other other -> {
+				AtlasSounds.turnBack();
+				notice(Component.translatable(other.undoneKey()), false, NOTICE_MILLIS);
+			}
 		}
+	}
+
+	/** The step Ctrl+Z would take back now, or null. */
+	private static Markers.@Nullable Step nextUndo() {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		return storage == null ? null : storage.markers().nextUndo();
 	}
 
 	private void redo() {
@@ -274,43 +274,25 @@ public class AtlasScreen extends Screen {
 		notice(Component.translatable(noticeKey, describe(change)), false, NOTICE_MILLIS);
 	}
 
-	/** A short message in the notice strip; an add, edit or delete notice can be clicked to undo it. */
+	/** A short message in the notice strip; with {@code clickToUndo}, clicking it undoes what you just did. */
 	private void notice(Component message, boolean clickToUndo, long millis) {
-		if (clickToUndo) otherUndo = null; // the marker history holds the newest undo now
-		Runnable click = clickToUndo ? this::undo : null;
-		notice(message, click, millis);
+		if (clickToUndo) show(Notice.timed(message, this::undo, millis).undoing(nextUndo()));
+		else notice(message, null, millis);
+	}
+
+	private void notice(Component message, @Nullable Runnable onClick, long millis) {
+		show(Notice.timed(message, onClick, millis));
 	}
 
 	/**
 	 * Shows a notice. A plain one never wipes out a notice that can still be clicked (an Undo): that one waits
 	 * behind it, keeping the time it had left, and comes back when the new one is done.
 	 */
-	private void notice(Component message, @Nullable Runnable onClick, long millis) {
+	private void show(Notice next) {
 		long now = System.currentTimeMillis();
-		Notice next = Notice.timed(message, onClick, millis);
-		if (onClick == null && notice != null && notice.live(now) && notice.clickable()) {
-			heldNotice = new Notice(notice.message(), notice.onClick(), notice.until() + (next.until() - now));
-		} else if (onClick != null) {
-			heldNotice = null;
-		}
+		if (next.clickable()) heldNotice = null;
+		else if (notice != null && notice.live(now, nextUndo()) && notice.clickable()) heldNotice = notice.until(notice.until() + (next.until() - now));
 		notice = next;
-	}
-
-	/** A notice whose click undoes something that isn't a marker change; Ctrl+Z undoes it too. */
-	private void undoNotice(Component message, Runnable undo, long millis) {
-		Runnable once = new Runnable() {
-			private boolean done;
-
-			@Override
-			public void run() {
-				if (done) return;
-				done = true;
-				if (otherUndo == this) otherUndo = null;
-				undo.run();
-			}
-		};
-		notice(message, once, millis);
-		otherUndo = once;
 	}
 
 	// ---- "Use that atlas?" ---------------------------------------------------------------------------------------
@@ -342,12 +324,10 @@ public class AtlasScreen extends Screen {
 		closeMatch();
 		if (ParchmentAtlas.useAtlas(entry.folder())) {
 			AtlasSounds.turnPage();
-			undoNotice(Component.translatable("gui.parchment_atlas.match.used", entry.displayName()), () -> {
-				if (ParchmentAtlas.undoUseAtlas()) {
-					AtlasSounds.turnBack();
-					notice(Component.translatable("gui.parchment_atlas.match.undone"), false, NOTICE_MILLIS);
-				}
-			}, UNDO_NOTICE_MILLIS);
+			// On the history of the atlas now open: it's the first thing done in it.
+			AtlasStorage used = ParchmentAtlas.storage();
+			if (used != null) used.markers().recordOther(ParchmentAtlas::undoUseAtlas, "gui.parchment_atlas.match.undone");
+			notice(Component.translatable("gui.parchment_atlas.match.used", entry.displayName()), true, UNDO_NOTICE_MILLIS);
 		}
 	}
 
@@ -1174,16 +1154,16 @@ public class AtlasScreen extends Screen {
 	private @Nullable Notice currentNotice() {
 		long now = System.currentTimeMillis();
 		if (MapExporter.isRunning()) return Notice.hint(Component.translatable("gui.parchment_atlas.export.running"));
-		if (exportNotice != null && exportNotice.live(now)) return exportNotice;
+		if (exportNotice != null && exportNotice.live(now, null)) return exportNotice;
 		// What you're typing now wins over notices about earlier actions.
 		int[] typed = typedCoordinates();
 		if (typed != null && searchBox != null && searchBox.isFocused()) return Notice.hint(typedHint(typed));
-		if ((notice == null || !notice.live(now)) && heldNotice != null) {
+		if ((notice == null || !notice.live(now, nextUndo())) && heldNotice != null) {
 			// A notice that came in while an undo was still on offer has had its turn: the undo comes back.
-			notice = heldNotice.live(now) ? heldNotice : null;
+			notice = heldNotice.live(now, nextUndo()) ? heldNotice : null;
 			heldNotice = null;
 		}
-		if (notice != null && notice.live(now)) return notice;
+		if (notice != null && notice.live(now, nextUndo())) return notice;
 		return null;
 	}
 
@@ -1237,7 +1217,7 @@ public class AtlasScreen extends Screen {
 		if (hovered && shown == notice) {
 			// Reading it, or about to click it: it doesn't run out under the mouse, and lingers a moment after.
 			long keep = System.currentTimeMillis() + 1500;
-			if (notice.until() < keep) notice = new Notice(notice.message(), notice.onClick(), keep);
+			if (notice.until() < keep) notice = notice.until(keep);
 		}
 		drawStrip(g, shown.message(), box, hovered);
 		noticeBox = box;
@@ -1838,7 +1818,6 @@ public class AtlasScreen extends Screen {
 	/** Open becomes done and done becomes open; markers that aren't to-dos are left alone. */
 	private void toggleTask(AtlasStorage storage, Identifier dimension, Marker marker) {
 		if (!marker.isTodo()) return;
-		otherUndo = null;
 		storage.markers().edit(dimension, marker, marker.withTask(marker.task() == Marker.Task.OPEN ? Marker.Task.DONE : Marker.Task.OPEN));
 	}
 
@@ -2237,7 +2216,6 @@ public class AtlasScreen extends Screen {
 			} else if (moveX != pressed.x() || moveZ != pressed.z()) {
 				Marker moved = pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.colored(), pressed.task());
 				storage.markers().edit(dimension, pressed, moved.withY(MarkerHeight.ground(dimension, moveX, moveZ)));
-				otherUndo = null; // Ctrl+Z now puts the marker back
 				notice(Component.translatable("gui.parchment_atlas.moved", displayName(pressed)), false, NOTICE_MILLIS);
 			}
 			movingMarker = false;
@@ -2516,11 +2494,11 @@ public class AtlasScreen extends Screen {
 			return;
 		}
 		AtlasSounds.mark();
-		undoNotice(Component.translatable("gui.parchment_atlas.share_map.added", added.chunkCount(), added.markerCount()), () -> {
+		storage.markers().recordOther(() -> {
 			added.undo(storage);
-			AtlasSounds.turnBack();
-			notice(Component.translatable("gui.parchment_atlas.share_map.removed"), false, NOTICE_MILLIS);
-		}, 15000);
+			return true;
+		}, "gui.parchment_atlas.share_map.removed");
+		notice(Component.translatable("gui.parchment_atlas.share_map.added", added.chunkCount(), added.markerCount()), true, 15000);
 	}
 
 	/** Where the mouse last was, in screen pixels, for keys that act on the spot under it. */
