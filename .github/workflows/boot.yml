@@ -2,8 +2,8 @@
 # and reads its resources. It catches what compiling can't (metadata, event registration, a renamed hook after a
 # Minecraft or NeoForge update). Run it from the Actions tab ("Boot test", "Run workflow"), for example before a release.
 #
-# The runners have no graphics card: the game draws to a virtual screen with Mesa's software drivers (on 26.3 it falls
-# back to software Vulkan). Sound, narrator and login errors in the log come from that and can be ignored.
+# The runners have no graphics card: the game draws to a virtual screen with Mesa's software drivers (from 26.3 on it
+# falls back to software Vulkan). Sound, narrator and login errors in the log come from that and can be ignored.
 name: Boot test
 
 on:
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mc: ["26.2", "26.3"]
+        mc: ["26.2", "26.3", "26.4"]
         loader: [fabric, neoforge]
     name: ${{ matrix.loader == 'neoforge' && 'NeoForge' || 'Fabric' }} ${{ matrix.mc }}
     steps:

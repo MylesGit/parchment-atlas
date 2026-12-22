@@ -80,7 +80,7 @@ public final class WorldAtlases {
 	}
 
 	/**
-	 * Notes in the world's atlas folder that it was used just now, under this address and seed. A folder that didn't
+	 * Notes in the world's atlas folder that it was used just now, under this address, seed and spawn point. A folder that didn't
 	 * exist yet stays "not decided" while {@code asking} (there's an atlas to offer for it); otherwise it's settled, so
 	 * atlases made later are never offered for it.
 	 */
@@ -95,11 +95,17 @@ public final class WorldAtlases {
 		if (!info.customName && !id.name().isBlank() && folder.equals(id.folder())) info.name = id.name();
 		if (info.name.isBlank()) info.name = id.name();
 		if (info.kind.isEmpty() || folder.equals(id.folder())) info.kind = id.kind().id();
-		info.addresses.add(id.address());
-		if (id.seedHex() != null && id.seed() != 0) info.seeds.add(id.seedHex());
+		addTo(info, id);
 		info.lastPlayed = System.currentTimeMillis();
 		if (!asking) info.decided = true;
 		write(dir, info);
+	}
+
+	/** Adds where and how this world was seen (address, seed, spawn point) to what an atlas goes by. */
+	private static void addTo(WorldInfo info, WorldMatcher.Identity id) {
+		info.addresses.add(id.address());
+		if (id.seedHex() != null && id.seed() != 0) info.seeds.add(id.seedHex());
+		if (id.spawn() != null) info.spawns.add(id.spawn().key());
 	}
 
 	/** "Start fresh": this world isn't the suggested one, so don't ask about it again. */
@@ -113,7 +119,7 @@ public final class WorldAtlases {
 	}
 
 	/**
-	 * "Use that atlas": from now on this world opens {@code into}. Its address and seed are added to that atlas, and
+	 * "Use that atlas": from now on this world opens {@code into}. Its address, seed and spawn point are added to that atlas, and
 	 * this world's own folder is marked as folded into it (it stays on disk). Returns {@code into}'s world.json as it
 	 * was, so {@link #undoAdopt} can put it back.
 	 */
@@ -126,8 +132,7 @@ public final class WorldAtlases {
 		if (info.addresses.contains(id.address()) && id.seedHex() != null && !info.seeds.isEmpty() && !info.seeds.contains(id.seedHex())) {
 			info.anySeed = true;
 		}
-		info.addresses.add(id.address());
-		if (id.seedHex() != null && id.seed() != 0) info.seeds.add(id.seedHex());
+		addTo(info, id);
 		info.lastPlayed = System.currentTimeMillis();
 		if (info.name.isBlank()) info.name = id.name();
 		write(target, info);
@@ -179,7 +184,7 @@ public final class WorldAtlases {
 				break;
 			}
 		}
-		return name.replaceFirst("_w[0-9a-f]+$", "");
+		return name.replaceFirst("(_w[0-9a-f]+|_s-?\\d+_-?\\d+_-?\\d+(_[a-z0-9._-]+)?)$", "");
 	}
 
 	static boolean isAtlasFolder(Path dir) {

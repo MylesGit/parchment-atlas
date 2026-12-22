@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Uploads one jar to CurseForge. Usage: curseforge-upload.sh <jar> <minecraft version> <mod version> <fabric|neoforge>
+# Uploads one jar to CurseForge. Usage: curseforge-upload.sh <jar> <minecraft versions> <mod version> <fabric|neoforge>
+# The Minecraft versions are separated by commas; the file is named after the first.
 # Needs CURSEFORGE_TOKEN (an API token from CurseForge's account settings). With DRY_RUN=true it checks the token,
 # looks up the game versions and prints what it would upload, without uploading.
 set -euo pipefail
-jar=$1 mc=$2 version=$3 loader=${4:-fabric}
+jar=$1 games=$2 mc=${2%%,*} version=$3 loader=${4:-fabric}
 case "$loader" in
   fabric) loader_name=Fabric ;;
   neoforge) loader_name=NeoForge ;;
@@ -21,7 +22,8 @@ pick() { # <name> <type slug pattern>: the id of the game version with that name
     '[($types[0][] | select(.slug | test($type)) | .id)] as $ids | [.[] | select(.name == $name and (.gameVersionTypeID as $t | $ids | index($t)))][0].id // empty' versions.json
 }
 ids=()
-for want in "$mc|^minecraft-" "$loader_name|^modloader$" "Client|^environment$" "Java 25|^java$"; do
+IFS=, read -ra wanted <<< "$games"
+for want in "${wanted[@]/%/|^minecraft-}" "$loader_name|^modloader$" "Client|^environment$" "Java 25|^java$"; do
   id=$(pick "${want%%|*}" "${want#*|}")
   if [ -z "$id" ]; then echo "::error::CurseForge has no game version \"${want%%|*}\" (type ${want#*|})."; exit 1; fi
   echo "${want%%|*} -> $id"

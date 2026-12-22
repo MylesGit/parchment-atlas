@@ -6,7 +6,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Finding a world's atlas again when its address, port, seed or save folder changes. */
 class WorldMatcherTest {
@@ -17,6 +19,16 @@ class WorldMatcherTest {
 
 	private static WorldMatcher.Identity lan(String host, Long seed) {
 		return new WorldMatcher.Identity(WorldMatcher.Kind.LAN, host, seed, "LAN", WorldMatcher.sanitize("lan_" + host + "_w" + Long.toHexString(seed)), null);
+	}
+
+	/** A world on a server that sends no seed (26.4 and later). */
+	private static WorldMatcher.Identity seedless(String address, WorldMatcher.Spawn spawn) {
+		return new WorldMatcher.Identity(WorldMatcher.Kind.SERVER, address, null, spawn, address,
+			WorldMatcher.sanitize("server_" + address + WorldMatcher.folderSuffix(null, spawn)), null);
+	}
+
+	private static WorldMatcher.Spawn spawn(int x, int z) {
+		return new WorldMatcher.Spawn("minecraft:overworld", x, 64, z);
 	}
 
 	private static WorldInfo info(String address, String seed, boolean decided) {
@@ -110,6 +122,94 @@ class WorldMatcherTest {
 		Map<String, WorldMatcher.Candidate> folders = new LinkedHashMap<>();
 		folders.put("server_play.example.com_w1", new WorldMatcher.Candidate(i, true, 0));
 		assertEquals("server_play.example.com_w1", WorldMatcher.resolve(id, folders).folder());
+	}
+
+	@Test
+	void withoutASeedTheSpawnPointFindsTheAtlas() {
+		Map<String, WorldMatcher.Candidate> folders = new LinkedHashMap<>();
+		WorldInfo survival = info("play.example.com", "1", true);
+		survival.spawns.add(spawn(12, -30).key());
+		WorldInfo lobby = info("play.example.com", "2", true);
+		lobby.spawns.add(spawn(0, 0).key());
+		lobby.lastPlayed = 2000;
+		folders.put("server_play.example.com_w1", new WorldMatcher.Candidate(survival, true, 0));
+		folders.put("server_play.example.com_w2", new WorldMatcher.Candidate(lobby, true, 0));
+		WorldMatcher.Resolution r = WorldMatcher.resolve(seedless("play.example.com", spawn(12, -30)), folders);
+		assertEquals("server_play.example.com_w1", r.folder());
+		assertNull(r.suggestion());
+	}
+
+	@Test
+	void aNewSpawnPointIsAskedAboutNotTaken() {
+		WorldMatcher.Identity id = seedless("play.example.com", spawn(500, 500));
+		Map<String, WorldMatcher.Candidate> folders = new LinkedHashMap<>();
+		// One atlas with another spawn point, and a later one from before spawn points were kept.
+		WorldInfo lobby = info("play.example.com", "2", true);
+		lobby.spawns.add(spawn(0, 0).key());
+		folders.put("server_play.example.com_w2", new WorldMatcher.Candidate(lobby, true, 0));
+		WorldInfo older = info("play.example.com", "1", true);
+		older.lastPlayed = 2000;
+		folders.put("server_play.example.com_w1", new WorldMatcher.Candidate(older, true, 0));
+		WorldMatcher.Resolution r = WorldMatcher.resolve(id, folders);
+		assertEquals(id.folder(), r.folder());
+		assertEquals("server_play.example.com_w1", r.suggestion());
+	}
+
+	@Test
+	void anAtlasForTheWholeAddressGivesWayToOneThatKnowsTheSpawnPoint() {
+		Map<String, WorldMatcher.Candidate> folders = new LinkedHashMap<>();
+		WorldInfo whole = info("play.example.com", "1", true);
+		whole.anySeed = true;
+		whole.lastPlayed = 2000;
+		WorldInfo survival = info("play.example.com", "2", true);
+		survival.spawns.add(spawn(12, -30).key());
+		folders.put("whole", new WorldMatcher.Candidate(whole, true, 0));
+		folders.put("survival", new WorldMatcher.Candidate(survival, true, 0));
+		assertEquals("survival", WorldMatcher.resolve(seedless("play.example.com", spawn(12, -30)), folders).folder());
+		assertEquals("whole", WorldMatcher.resolve(seedless("play.example.com", spawn(9, 9)), folders).folder());
+	}
+
+	@Test
+	void theSameSpawnPointAtAnotherAddressIsOnlyOffered() {
+		WorldMatcher.Identity id = seedless("203.0.113.5", spawn(12, -30));
+		WorldInfo known = info("play.example.com", "1", true);
+		known.spawns.add(spawn(12, -30).key());
+		Map<String, WorldMatcher.Candidate> folders = new LinkedHashMap<>();
+		folders.put("survival", new WorldMatcher.Candidate(known, true, 0));
+		WorldMatcher.Resolution r = WorldMatcher.resolve(id, folders);
+		assertEquals(id.folder(), r.folder());
+		assertEquals("survival", r.suggestion());
+	}
+
+	@Test
+	void theSpawnPointIsLeftAloneWhereThereIsASeed() {
+		WorldMatcher.Identity here = new WorldMatcher.Identity(WorldMatcher.Kind.SERVER, "a.net", 0x1L, spawn(0, 0), "a", "server_a.net_w1", null);
+		WorldMatcher.Identity moved = new WorldMatcher.Identity(WorldMatcher.Kind.SERVER, "a.net", 0x1L, spawn(5, 5), "a", "server_a.net_w1", null);
+		assertTrue(here.sameWorld(moved));
+		assertFalse(seedless("a.net", spawn(0, 0)).sameWorld(seedless("a.net", spawn(5, 5))));
+
+		WorldMatcher.Identity another = new WorldMatcher.Identity(WorldMatcher.Kind.SERVER, "a.net", 0x2L, spawn(0, 0), "a", "server_a.net_w2", null);
+		WorldInfo first = info("a.net", "1", true);
+		first.spawns.add(spawn(0, 0).key());
+		Map<String, WorldMatcher.Candidate> folders = new LinkedHashMap<>();
+		folders.put("server_a.net_w1", new WorldMatcher.Candidate(first, true, 0));
+		assertEquals("server_a.net_w2", WorldMatcher.resolve(another, folders).folder());
+	}
+
+	@Test
+	void onlyAServerWithoutASeedHasToWaitForItsSpawnPoint() {
+		assertTrue(seedless("a.net", null).needsSpawn());
+		assertFalse(seedless("a.net", spawn(0, 0)).needsSpawn());
+		assertFalse(server("a.net", 0x1L).needsSpawn());
+	}
+
+	@Test
+	void foldersAreNamedAfterTheSeedOrTheSpawnPoint() {
+		assertEquals("_w1f", WorldMatcher.folderSuffix(0x1fL, spawn(1, 2)));
+		assertEquals("", WorldMatcher.folderSuffix(0L, spawn(1, 2)));
+		assertEquals("", WorldMatcher.folderSuffix(null, null));
+		assertEquals("_s-12_64_30", WorldMatcher.folderSuffix(null, spawn(-12, 30)));
+		assertEquals("_s0_64_0_minecraft:lobby", WorldMatcher.folderSuffix(null, new WorldMatcher.Spawn("minecraft:lobby", 0, 64, 0)));
 	}
 
 	@Test

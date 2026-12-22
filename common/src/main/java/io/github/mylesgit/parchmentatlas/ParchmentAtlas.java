@@ -79,7 +79,7 @@ public class ParchmentAtlas {
 		AtlasConfig.load();
 		// Dark copies of the art are made again on demand when the theme changes; the map repaints itself.
 		Settings.onThemeChange(Theme::clear);
-		// Keys are named through InputConstants (GLFW codes on 26.2, SDL on 26.3); the 3-argument constructor means
+		// Keys are named through InputConstants (GLFW codes on 26.2, SDL from 26.3 on); the 3-argument constructor means
 		// "a keyboard key" on both.
 		openKey = new KeyMapping("key.parchment_atlas.open", InputConstants.KEY_M, KeyMapping.Category.MISC);
 		minimapKey = new KeyMapping("key.parchment_atlas.minimap", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
@@ -128,7 +128,7 @@ public class ParchmentAtlas {
 	/** The client received a chunk. */
 	public static void onChunkLoad(ClientLevel level, LevelChunk chunk) {
 		// A server network can move you to another world without reconnecting: switch maps before mapping.
-		visit.follow(Minecraft.getInstance(), level);
+		visit.followForChunk(Minecraft.getInstance(), level);
 		AtlasStorage storage = storage();
 		if (storage == null) return;
 		ChunkPos pos = chunk.getPos();
@@ -146,7 +146,7 @@ public class ParchmentAtlas {
 		// Leaving a world is noticed here rather than from the loaders' disconnect events: those can fire on the network
 		// thread, and work queued from them for this one can be thrown away while the game disconnects.
 		if (session() != null && client.level == null) leave();
-		if (session() != null && visit.isNew(client.level)) visit.follow(client, client.level);
+		visit.follow(client, client.level);
 		while (openKey.consumeClick()) {
 			if (client.level != null && client.player != null && client.gui.screen() == null) {
 				client.gui.setScreen(new AtlasScreen());
@@ -161,6 +161,8 @@ public class ParchmentAtlas {
 		// MINIMAP_ZOOMS runs from closest (index 0) to farthest.
 		while (minimapZoomInKey.consumeClick()) zoomMinimap(-1);
 		while (minimapZoomOutKey.consumeClick()) zoomMinimap(1);
+		// Still waiting to learn which world this is: the open atlas may be another world's.
+		if (visit.isNew(client.level)) return;
 		AtlasSession session = session();
 		if (session != null) {
 			session.tick();

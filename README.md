@@ -1,7 +1,7 @@
 # Parchment Atlas
 
 A hand-drawn map of the biomes you've explored, kept in a book you open with **M**. Based on the art and style of
-[Antique Atlas](https://github.com/sleepingdragoninn/antique-atlas), for **Minecraft 26.2 and 26.3** on **Fabric** and **NeoForge**.
+[Antique Atlas](https://github.com/sleepingdragoninn/antique-atlas), for **Minecraft 26.2, 26.3 and 26.4** on **Fabric** and **NeoForge**.
 
 Parchment Atlas is **client-side only**: install it on your own game and it works everywhere, including vanilla
 servers. Nothing is installed or sent server-side.
@@ -141,17 +141,19 @@ In `.minecraft/parchment_atlas/`, one folder per world:
 
 - **Singleplayer:** by the world's save folder, so two worlds with the same name never share a map.
 - **Servers:** by server address and world. A server or network with several worlds keeps a separate map for
-  each. (Servers that hide their world seed get one map per address.)
+  each. (Servers that hide their world seed get one map per address.) From 26.4 on, servers no longer tell the game
+  which world you're in, so worlds are told apart by their spawn point. If it's a new one, the atlas asks whether to
+  use the map you already have. Two worlds at one address with the same spawn point share a map.
 
 Exports go to `.minecraft/parchment_atlas/exports/`.
 
 ## Requirements
 
-- Minecraft 26.2 or 26.3, and Java 25, with the download for your loader and version (for example
+- Minecraft 26.2, 26.3 or 26.4 (including 26.4.1), and Java 25, with the download for your loader and version (for example
   `parchment-atlas-fabric-…+26.2.jar` or `parchment-atlas-neoforge-…+26.3.jar`)
 - **Fabric:** Fabric Loader 0.20.1 or newer and [Fabric API](https://modrinth.com/mod/fabric-api). Optional:
   [Mod Menu](https://modrinth.com/mod/modmenu), for a *Configure* button in the mod list.
-- **NeoForge:** any NeoForge build for your Minecraft version (26.2.x or 26.3.x). The settings are behind the mod
+- **NeoForge:** any NeoForge build for your Minecraft version (26.2.x, 26.3.x or 26.4.x). The settings are behind the mod
   list's *Config* button.
 
 ## Resource packs and translations

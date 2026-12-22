@@ -107,6 +107,38 @@ class WorldAtlasesTest {
 	}
 
 	@Test
+	void anAtlasPlayedBeforeTheUpdateIsFoundByItsSpawnPointAfterwards() throws IOException {
+		WorldMatcher.Spawn at = new WorldMatcher.Spawn("minecraft:overworld", 12, 64, -30);
+		WorldMatcher.Identity before = new WorldMatcher.Identity(WorldMatcher.Kind.SERVER, "play.example.com", 0x1L, at, "Survival",
+			"server_play.example.com_w1", null);
+		atlas(before.folder(), 4, true);
+		WorldAtlases.recordUse(root, before, before.folder(), false);
+		WorldMatcher.Identity after = new WorldMatcher.Identity(WorldMatcher.Kind.SERVER, "play.example.com", null, at, "Survival",
+			"server_play.example.com_s12_64_-30", null);
+		WorldMatcher.Resolution r = WorldMatcher.resolve(after, WorldAtlases.scan(root));
+		assertEquals(before.folder(), r.folder());
+		assertNull(r.suggestion());
+	}
+
+	@Test
+	void anAnswerForOneSpawnPointIsNotAnAnswerForTheWholeServer() throws IOException {
+		WorldMatcher.Identity survival = new WorldMatcher.Identity(WorldMatcher.Kind.SERVER, "play.example.com", null,
+			new WorldMatcher.Spawn("minecraft:overworld", 12, 64, -30), "Survival", "server_play.example.com_s12_64_-30", null);
+		atlas("server_play.example.com_w1", 4, true);
+		WorldAtlases.recordUse(root, new WorldMatcher.Identity(WorldMatcher.Kind.SERVER, "play.example.com", 0x1L, "Survival",
+			"server_play.example.com_w1", null), "server_play.example.com_w1", false);
+		assertEquals("server_play.example.com_w1", WorldMatcher.resolve(survival, WorldAtlases.scan(root)).suggestion());
+		WorldAtlases.adopt(root, survival, survival.folder(), "server_play.example.com_w1");
+		assertEquals("server_play.example.com_w1", WorldMatcher.resolve(survival, WorldAtlases.scan(root)).folder());
+
+		WorldMatcher.Identity lobby = new WorldMatcher.Identity(WorldMatcher.Kind.SERVER, "play.example.com", null,
+			new WorldMatcher.Spawn("minecraft:overworld", 0, 64, 0), "Survival", "server_play.example.com_s0_64_0", null);
+		WorldMatcher.Resolution r = WorldMatcher.resolve(lobby, WorldAtlases.scan(root));
+		assertEquals(lobby.folder(), r.folder());
+		assertEquals("server_play.example.com_w1", r.suggestion());
+	}
+
+	@Test
 	void renaming() throws IOException {
 		atlas("server_play.example.com", 1, false);
 		WorldAtlases.rename(root, "server_play.example.com", "  Our town ");
@@ -123,6 +155,8 @@ class WorldAtlasesTest {
 	@Test
 	void namesFromOldFolders() {
 		assertEquals("play.example.com", WorldAtlases.nameFromFolder("server_play.example.com_w1f3"));
+		assertEquals("play.example.com", WorldAtlases.nameFromFolder("server_play.example.com_s-12_64_30"));
+		assertEquals("play.example.com", WorldAtlases.nameFromFolder("server_play.example.com_s0_64_0_minecraft_lobby"));
 		assertEquals("new_world_1_", WorldAtlases.nameFromFolder("singleplayer_new_world_1_"));
 	}
 
@@ -133,6 +167,7 @@ class WorldAtlasesTest {
 		info.kind = "server";
 		info.addresses.add("a");
 		info.seeds.add("1f");
+		info.spawns.add("minecraft:overworld 12 64 -30");
 		info.anySeed = true;
 		info.decided = false;
 		info.declined.add("x");
