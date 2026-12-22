@@ -36,12 +36,21 @@ final class MarkerListPanel {
 	enum Tab { MARKERS, TODO, BIOMES }
 
 	static final int ROW_H = 20, TABS_H = 13, HEADER_H = TABS_H + 24;
-	/** Notes in the list are drawn at three quarters of the font's size. */
-	private static final float NOTE_SCALE = 0.75F;
 	private static final int NOTE_MARK_W = 5;
-	/** A tiny page with a folded corner, 5x6: marks a list row's second line as the marker's note. */
+	/** A tiny page with a folded corner, 5x6: after a list row's name, says the marker has a note. */
 	private static final String[] NOTE_MARK = {"###. ", "#.##.", "#..##", "#.#.#", "#...#", "#####"};
 	private static final int ARROW = 7;
+	/**
+	 * The caret at the leading edge of a marker row that opens it to show its note, coordinates and height:
+	 * pointing right while closed, down while open (as in Apple's and the W3C's disclosure patterns).
+	 */
+	private static final int CARET_W = 8;
+	private static final String[] CARET_CLOSED = {"#  ", "## ", "###", "## ", "#  "};
+	private static final String[] CARET_OPEN = {"#####", " ### ", "  #  "};
+	/** A line of an open row's details. */
+	private static final int DETAIL_LINE = 10;
+	/** Marker rows opened to show their details; several can be open at once. Kept while the game runs. */
+	private static final Set<java.util.UUID> expanded = new java.util.HashSet<>();
 
 	/** Whether the list is open, and its tab: both kept from one opening of the atlas to the next. */
 	private static boolean open = false;
@@ -169,12 +178,41 @@ final class MarkerListPanel {
 		return open && bx >= x() && bx < x() + w() && by >= y() && by < y() + h();
 	}
 
+	/** How many rows fit from the first one shown (fewer while some are open). */
 	private int visibleRows() {
-		return Math.max(1, (h() - HEADER_H - 4) / ROW_H);
+		int room = h() - HEADER_H - 4, rows = 0;
+		for (int i = scroll; i < size(); i++) {
+			room -= rowHeight(i);
+			if (room < 0) break;
+			rows++;
+		}
+		// Past the end, count closed rows, so the list still knows how many would fit.
+		if (scroll + rows >= size()) rows += Math.max(0, room / ROW_H);
+		return Math.max(1, rows);
 	}
 
 	int size() {
 		return shown == Tab.BIOMES ? biomeEntries.size() : markerRows.size();
+	}
+
+	/**
+	 * What the narrator reads for the keyboard-picked row: "Home, 120, 3 of 12" (name, distance, place in the
+	 * list), or null when no row is picked.
+	 */
+	@Nullable Component selectedNarration() {
+		if (selected < 0 || selected >= size()) return null;
+		double[] origin = screen.distanceOrigin();
+		String name, distance;
+		if (shown == Tab.BIOMES) {
+			BiomeFinder.Result b = biomeEntries.get(selected);
+			name = AtlasScreen.biomeName(b.biome()).getString();
+			distance = distanceText(Math.round(b.distance()));
+		} else {
+			Marker m = markerRows.get(selected).marker();
+			name = AtlasScreen.displayName(m);
+			distance = distanceText(Math.round(Math.hypot(m.x() - origin[0], m.z() - origin[1])));
+		}
+		return Component.translatable("gui.parchment_atlas.narrate.row", name, distance, selected + 1, size());
 	}
 
 	/** Brings the rows up to date with the markers, the map and the search ({@code query}, lowercase). */
@@ -266,9 +304,66 @@ final class MarkerListPanel {
 	void moveSelection(int delta) {
 		if (size() == 0) return;
 		selected = selected < 0 ? (delta > 0 ? 0 : size() - 1) : Mth.clamp(selected + delta, 0, size() - 1);
-		int rows = visibleRows();
-		if (selected < scroll) scroll = selected;
-		else if (selected >= scroll + rows) scroll = selected - rows + 1;
+		scrollIntoView(selected);
+	}
+
+	/** Scrolls just enough that a row, open or not, shows whole (or starts at the top, if it's taller than the list). */
+	private void scrollIntoView(int index) {
+		if (index < scroll) scroll = index;
+		while (scroll < index && rowTop(index) + rowHeight(index) > y() + h() - 4) scroll++;
+	}
+
+	/** Right opens the keyboard-picked row, Left closes it. False when no marker row is picked. */
+	boolean openSelected(boolean open) {
+		if (shown == Tab.BIOMES || selected < 0 || selected >= markerRows.size()) return false;
+		java.util.UUID id = markerRows.get(selected).marker().id();
+		if (open) expanded.add(id);
+		else expanded.remove(id);
+		scrollIntoView(selected);
+		return true;
+	}
+
+	/** Whether a point is on the caret of a marker row (the row's first few pixels). */
+	boolean onCaret(double bx, double by) {
+		return shown != Tab.BIOMES && rowIndex(bx, by) >= 0 && bx < x() + CARET_W + 2;
+	}
+
+	/** Opens a closed row or closes an open one. */
+	void toggle(Marker marker) {
+		if (!expanded.remove(marker.id())) expanded.add(marker.id());
+	}
+
+	private boolean isExpanded(int index) {
+		return shown != Tab.BIOMES && index >= 0 && index < markerRows.size() && expanded.contains(markerRows.get(index).marker().id());
+	}
+
+	/** A row's height: one line, or with its details below while open. */
+	private int rowHeight(int index) {
+		return isExpanded(index) ? ROW_H + details(index).size() * DETAIL_LINE + 3 : ROW_H;
+	}
+
+	/** Where a row starts, counting down from the first row shown. Only for rows at or below {@link #scroll}. */
+	private int rowTop(int index) {
+		int top = y() + HEADER_H;
+		for (int i = scroll; i < index; i++) top += rowHeight(i);
+		return top;
+	}
+
+	/**
+	 * What an open marker row shows under its name: the whole note, wrapped; where it is; and how far above or below
+	 * you (or its height, when that can't be compared).
+	 */
+	private List<FormattedCharSequence> details(int index) {
+		Row row = markerRows.get(index);
+		Marker m = row.marker();
+		int width = w() - (CARET_W + 24) - 6;
+		List<FormattedCharSequence> lines = new ArrayList<>();
+		if (m.hasNote()) lines.addAll(font.split(Component.literal(m.note()).withStyle(ChatFormatting.ITALIC), width));
+		lines.add(Component.translatable("gui.parchment_atlas.list.detail.at", m.x(), m.z()).getVisualOrderText());
+		Component height = MarkerHeight.relative(m, row.dimension());
+		if (height != null) lines.add(height.getVisualOrderText());
+		else if (m.y().isPresent()) lines.add(Component.translatable("gui.parchment_atlas.list.detail.height", m.y().getAsInt()).getVisualOrderText());
+		return lines;
 	}
 
 	/** Enter on a list row: go there; with Shift, open its actions menu (markers) next to the row. */
@@ -282,7 +377,7 @@ final class MarkerListPanel {
 		Identifier dim = markerRows.get(index).dimension();
 		if (dim == null) return;
 		if (shift) {
-			int rowY = y() + HEADER_H + (index - scroll) * ROW_H + ROW_H / 2;
+			int rowY = rowTop(index) + ROW_H / 2;
 			screen.openRowMenu(m, dim, x() + w() - 24, rowY).selectFirst();
 		} else {
 			screen.goToMarker(m, dim);
@@ -297,10 +392,13 @@ final class MarkerListPanel {
 	/** Index of the list row under a point, or -1. */
 	private int rowIndex(double bx, double by) {
 		if (!contains(bx, by) || by < y() + HEADER_H) return -1;
-		int row = (int) Math.floor((by - y() - HEADER_H) / ROW_H);
-		if (row < 0 || row >= visibleRows()) return -1;
-		int index = scroll + row;
-		return index < size() ? index : -1;
+		int top = y() + HEADER_H, bottom = y() + h() - 4;
+		for (int i = scroll; i < size() && top < bottom; i++) {
+			int next = top + rowHeight(i);
+			if (by < next) return next <= bottom || i == scroll ? i : -1;
+			top = next;
+		}
+		return -1;
 	}
 
 	/**
@@ -417,51 +515,72 @@ final class MarkerListPanel {
 			}
 		}
 		double[] origin = screen.distanceOrigin();
+		int ry = y + HEADER_H;
 		for (int r = 0; r < rows && scroll + r < size(); r++) {
-			int ry = y + HEADER_H + r * ROW_H;
+			int index = scroll + r;
 			if (shown == Tab.BIOMES) {
-				BiomeFinder.Result b = biomeEntries.get(scroll + r);
+				BiomeFinder.Result b = biomeEntries.get(index);
 				boolean hovered = b == hoveredBiome;
-				if (scroll + r == selected) drawRowSelection(g, x, ry, w);
+				if (index == selected) drawRowSelection(g, x, ry, w, ROW_H);
 				else if (hovered) g.fill(x + 1, ry, x + w - 1, ry + ROW_H, Theme.hover());
 				int color = BiomeTileProviders.colorFor(b.biome());
 				g.fill(x + 6, ry + 5, x + 18, ry + 15, Theme.inkSoft());
 				g.fill(x + 7, ry + 6, x + 17, ry + 14, color == 0 ? BookRenderer.plainPaper() : ARGB.opaque(color));
-				String distance = blocksText(Math.round(b.distance()));
-				drawRowText(g, AtlasScreen.biomeName(b.biome()).getString(), distance, -1, x, ry, w, hovered || scroll + r == selected, false);
+				String distance = distanceText(Math.round(b.distance()));
+				drawRowText(g, AtlasScreen.biomeName(b.biome()).getString(), distance, -1, x, ry, w, hovered || index == selected, false);
+				ry += ROW_H;
 				continue;
 			}
-			Row row = markerRows.get(scroll + r);
+			Row row = markerRows.get(index);
 			Marker m = row.marker();
-			if (scroll + r == selected) drawRowSelection(g, x, ry, w);
-			else if (m == hoveredRow) g.fill(x + 1, ry, x + w - 1, ry + ROW_H, Theme.hover());
+			int rowH = rowHeight(index);
+			boolean open = isExpanded(index);
+			boolean lit = m == hoveredRow || index == selected;
+			if (index == selected) drawRowSelection(g, x, ry, w, rowH);
+			else if (m == hoveredRow) g.fill(x + 1, ry, x + w - 1, ry + rowH, Theme.hover());
+			int soft = lit ? Theme.ink() : Theme.inkSoft();
+			drawCaret(g, x + 3, ry + (open ? 9 : 8), open, soft);
+			int left = x + CARET_W;
 			MarkerTexture t = MarkerTextures.get(m.icon());
 			// Icons are drawn small within their 32px canvas, so show the canvas at 24px to keep the drawing legible.
 			float s = 24.0F / Math.max(t.width(), t.height());
-			t.draw(g, x + 12 - (t.offsetX() + t.width() / 2.0F) * s + 0.0F, ry + ROW_H / 2.0F - (t.offsetY() + t.height() / 2.0F) * s, s,
+			t.draw(g, left + 12 - (t.offsetX() + t.width() / 2.0F) * s + 0.0F, ry + ROW_H / 2.0F - (t.offsetY() + t.height() / 2.0F) * s, s,
 				m.colored(), m.task() == Marker.Task.DONE ? 0.55F : 1.0F);
-			if (m.isTodo()) AtlasScreen.drawTaskBadge(g, x + 15, ry + 2, m.task());
+			if (m.isTodo()) AtlasScreen.drawTaskBadge(g, left + 15, ry + 2, m.task());
 			Identifier rowDim = row.dimension();
 			boolean here = rowDim == null || rowDim.equals(screen.viewedDimension());
 			// An arrow after the distance when the marker is well above or below you.
 			String distance = here
-				? blocksText(Math.round(Math.hypot(m.x() - origin[0], m.z() - origin[1]))) + MarkerHeight.arrow(m, screen.viewedDimension())
+				? distanceText(Math.round(Math.hypot(m.x() - origin[0], m.z() - origin[1]))) + MarkerHeight.arrow(m, screen.viewedDimension())
 				: DimensionTabs.name(rowDim).getString();
 			// An arrow shows which way it lies on the map (north is up), from you or from the map's middle.
 			int direction = here ? MapText.direction(m.x() - origin[0], m.z() - origin[1]) : -1;
-			drawRowText(g, AtlasScreen.displayName(m), m.note(), distance, direction, x, ry, w, m == hoveredRow || scroll + r == selected, m.task() == Marker.Task.DONE);
+			drawMarkerRowText(g, AtlasScreen.displayName(m), m.hasNote() && !open, distance, direction, left, ry, w - CARET_W, lit, m.task() == Marker.Task.DONE);
+			if (open) {
+				int dy = ry + ROW_H - 1;
+				for (FormattedCharSequence line : details(index)) {
+					g.text(font, line, left + 24, dy, soft, false);
+					dy += DETAIL_LINE;
+				}
+			}
+			ry += rowH;
 		}
 		// Scrollbar: drag the thumb, or click the track to jump there.
 		if (size() > rows) {
-			int trackY = y + HEADER_H, trackH = rows * ROW_H;
+			int trackY = y + HEADER_H, trackH = trackH();
 			int thumbH = scrollThumbH();
 			int thumbY = trackY + (trackH - thumbH) * scroll / Math.max(1, size() - rows);
 			g.fill(x + w - 4, thumbY, x + w - 1, thumbY + thumbH, scrollDragging ? Theme.ink() : Theme.panelBorder());
 		}
 	}
 
+	/** The scrollbar's track: as tall as the closed rows that fit, whichever rows are open. */
+	private int trackH() {
+		return Math.max(1, (h() - HEADER_H - 4) / ROW_H) * ROW_H;
+	}
+
 	private int scrollThumbH() {
-		int trackH = visibleRows() * ROW_H;
+		int trackH = trackH();
 		return Math.max(8, trackH * visibleRows() / Math.max(1, size()));
 	}
 
@@ -469,68 +588,61 @@ final class MarkerListPanel {
 	boolean onScrollbar(double bx, double by) {
 		int trackY = y() + HEADER_H;
 		return size() > visibleRows() && bx >= x() + w() - 7 && bx < x() + w()
-			&& by >= trackY && by < trackY + visibleRows() * ROW_H;
+			&& by >= trackY && by < trackY + trackH();
 	}
 
 	/** Scrolls so the thumb's middle sits at a point of the track. */
 	private void scrollTo(double by) {
-		int rows = visibleRows(), trackY = y() + HEADER_H, trackH = rows * ROW_H, thumbH = scrollThumbH();
+		int rows = visibleRows(), trackY = y() + HEADER_H, trackH = trackH(), thumbH = scrollThumbH();
 		double t = (by - trackY - thumbH / 2.0) / Math.max(1, trackH - thumbH);
 		scroll = Mth.clamp((int) Math.round(t * (size() - rows)), 0, Math.max(0, size() - rows));
 	}
 
 	/** The keyboard-picked row: tinted and outlined in ink, like the selected icon in the marker editor. */
-	private static void drawRowSelection(GuiGraphicsExtractor g, int x, int ry, int w) {
-		g.fill(x + 1, ry, x + w - 1, ry + ROW_H, Theme.selected());
+	private static void drawRowSelection(GuiGraphicsExtractor g, int x, int ry, int w, int rowH) {
+		g.fill(x + 1, ry, x + w - 1, ry + rowH, Theme.selected());
 		g.fill(x + 1, ry, x + w - 1, ry + 1, Theme.ink());
-		g.fill(x + 1, ry + ROW_H - 1, x + w - 1, ry + ROW_H, Theme.ink());
-		g.fill(x + 1, ry, x + 2, ry + ROW_H, Theme.ink());
-		g.fill(x + w - 2, ry, x + w - 1, ry + ROW_H, Theme.ink());
+		g.fill(x + 1, ry + rowH - 1, x + w - 1, ry + rowH, Theme.ink());
+		g.fill(x + 1, ry, x + 2, ry + rowH, Theme.ink());
+		g.fill(x + w - 2, ry, x + w - 1, ry + rowH, Theme.ink());
 	}
 
-	/** "1,234 blocks", as the list writes distances (the same unit as tooltips and the scale bar). */
-	private static String blocksText(long blocks) {
-		return Component.translatable("gui.parchment_atlas.blocks", MapText.formatBlocks(blocks)).getString();
+	private static void drawCaret(GuiGraphicsExtractor g, int x, int y, boolean open, int color) {
+		String[] shape = open ? CARET_OPEN : CARET_CLOSED;
+		for (int r = 0; r < shape.length; r++) {
+			for (int c = 0; c < shape[r].length(); c++) if (shape[r].charAt(c) == '#') g.fill(x + c, y + r, x + c + 1, y + r + 1, color);
+		}
+	}
+
+	/** "1,234" for a marker row: the column is all distances in blocks, and "Here" when you're on it. */
+	private static String distanceText(long blocks) {
+		return blocks == 0 ? Component.translatable("gui.parchment_atlas.list.here").getString() : MapText.formatBlocks(blocks);
 	}
 
 	/**
-	 * A row's name (shortened with "…" to fit, struck through when done) and its distance on the right, followed by
-	 * an arrow toward it when direction is one of {@link MapText#direction}'s eight (-1 for none).
+	 * A marker row's one line: its name (shortened with "…" to fit, struck through when done), a little page mark
+	 * when it has a note (open the row to read it), then its distance and direction on the right.
 	 */
-	private void drawRowText(GuiGraphicsExtractor g, String name, String distance, int direction, int x, int ry, int w, boolean hovered, boolean done) {
-		drawRowText(g, name, "", distance, direction, x, ry, w, hovered, done);
-	}
-
-	/**
-	 * A list row's name, then distance and direction. A marker with a note gets it on a second, smaller line under the
-	 * name, after a little page mark, so it reads as a note and not as part of the name.
-	 */
-	private void drawRowText(GuiGraphicsExtractor g, String name, String note, String distance, int direction, int x, int ry, int w,
-			boolean hovered, boolean done) {
+	private void drawMarkerRowText(GuiGraphicsExtractor g, String name, boolean noteMark, String distance, int direction, int x, int ry, int w,
+			boolean lit, boolean done) {
 		int arrowW = direction >= 0 ? ARROW + 3 : 0;
 		int distanceW = font.width(distance) + arrowW;
-		int maxNameW = w - 26 - distanceW - 8;
-		boolean withNote = !note.isBlank();
-		int nameY = withNote ? ry + 2 : ry + 6;
+		int maxNameW = w - 26 - distanceW - 8 - (noteMark ? NOTE_MARK_W + 3 : 0);
 		name = fitText(name, maxNameW);
-		int nameColor = done && !hovered ? Theme.inkSoft() : Theme.ink();
+		int nameColor = done && !lit ? Theme.inkSoft() : Theme.ink();
 		int nameW = font.width(Component.literal(name));
+		int nameY = ry + 6;
 		g.text(font, Component.literal(name), x + 24, nameY, nameColor, false);
 		if (done) g.fill(x + 24, nameY + 4, x + 24 + nameW, nameY + 5, nameColor);
-		// Full-strength ink on the hovered row: the hover tint would make the softer color too faint.
-		int soft = hovered ? Theme.ink() : Theme.inkSoft();
-		if (withNote) {
-			int noteX = x + 24 + NOTE_MARK_W + 2, noteY = ry + 12;
-			drawNoteMark(g, x + 24, noteY, soft);
-			int room = (int) ((maxNameW - NOTE_MARK_W - 2) / NOTE_SCALE);
-			g.pose().pushMatrix();
-			g.pose().translate(noteX, noteY);
-			g.pose().scale(NOTE_SCALE, NOTE_SCALE);
-			g.text(font, Component.literal(fitText(note, room)).withStyle(ChatFormatting.ITALIC), 0, 0, soft, false);
-			g.pose().popMatrix();
-		}
-		g.text(font, Component.literal(distance), x + w - 6 - distanceW, ry + 6, soft, false);
-		if (direction >= 0) drawArrow(g, x + w - 6 - ARROW, ry + 6, direction, soft);
+		int soft = lit ? Theme.ink() : Theme.inkSoft();
+		if (noteMark) drawNoteMark(g, x + 24 + nameW + 3, nameY + 1, soft);
+		g.text(font, Component.literal(distance), x + w - 6 - distanceW, nameY, soft, false);
+		if (direction >= 0) drawArrow(g, x + w - 6 - ARROW, nameY, direction, soft);
+	}
+
+	/** A biome row's name (shortened with "…" to fit) and its distance on the right. */
+	private void drawRowText(GuiGraphicsExtractor g, String name, String distance, int direction, int x, int ry, int w, boolean hovered, boolean done) {
+		drawMarkerRowText(g, name, false, distance, direction, x, ry, w, hovered, done);
 	}
 
 	private static void drawNoteMark(GuiGraphicsExtractor g, int x, int y, int color) {

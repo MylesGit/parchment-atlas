@@ -9,8 +9,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The game's own accessibility settings (Options > Accessibility) that the atlas follows: High Contrast and
- * Notification Time. Read by name, like {@code WorldIdentity}: 26.x runs with Mojang's names, and if one is ever
+ * The game's own accessibility settings that the atlas follows: High Contrast, Notification Time, Screen Effects
+ * (for Reduce Motion) and Force Unicode Font. Read by name, like {@code WorldIdentity}: 26.x runs with Mojang's names, and if one is ever
  * renamed the atlas just uses the default instead of failing.
  */
 public final class VanillaOptions {
@@ -39,6 +39,24 @@ public final class VanillaOptions {
 	 */
 	public static double notificationTime() {
 		return value("notificationDisplayTime") instanceof Number n ? Math.max(0.5, Math.min(10, n.doubleValue())) : 1;
+	}
+
+	/**
+	 * Whether to keep the atlas still: the minimap stays north-up instead of turning with you, and nothing added
+	 * later should move on its own either. The Reduce Motion setting decides, and by default it follows the game: on
+	 * when Options > Accessibility > Screen Effects is at 0%.
+	 */
+	public static boolean reduceMotion() {
+		return switch (io.github.mylesgit.parchmentatlas.AtlasConfig.get().reduceMotion) {
+			case 1 -> true;
+			case 2 -> false;
+			default -> value("screenEffectScale") instanceof Number n && n.doubleValue() <= 0;
+		};
+	}
+
+	/** Options > Language > Force Unicode Font: the game's smooth font instead of the pixel one. */
+	public static boolean forceUnicodeFont() {
+		return value("forceUnicodeFont") instanceof Boolean b && b;
 	}
 
 	/** The value of {@code Options.<name>()}, an OptionInstance, or null if it can't be read. */

@@ -31,6 +31,7 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -41,9 +42,11 @@ import com.mojang.blaze3d.platform.InputConstants;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * The atlas: a hand-drawn map of explored biomes inside a book.
@@ -82,6 +85,8 @@ public class AtlasScreen extends Screen {
 	private float bookScale = 1;
 	private boolean dragging;
 	private final MapArt art = new MapArt();
+	/** While the marker editor draws: the book with blank pages, its bookmarks and tabs, and nothing else. */
+	private boolean pagesOnly;
 
 	// Marker list
 	private final MarkerListPanel list = new MarkerListPanel(this);
@@ -98,8 +103,20 @@ public class AtlasScreen extends Screen {
 	private int[] noticeBox = new int[4];
 	private @Nullable Notice noticeShown;
 	/** A short notice after an add, edit, delete, undo or redo; some can be clicked to undo them. */
-	private static final long UNDO_NOTICE_MILLIS = 8000, DEATH_NOTICE_MILLIS = 15_000;
+	private static final long DEATH_NOTICE_MILLIS = 15_000;
+	/**
+	 * How long notices stay up before Options > Accessibility > Notification Time stretches them: long enough to
+	 * read a line at a calm pace, and longer when there's an Undo to reach for.
+	 */
+	static final long NOTICE_MILLIS = 6000, UNDO_NOTICE_MILLIS = 10_000;
 	private @Nullable Notice notice;
+	/** A notice with something to click (an Undo) that a plain notice came in front of: it comes back afterwards. */
+	private @Nullable Notice heldNotice;
+	/**
+	 * Ctrl+Z for the last undoable thing that isn't a marker change (using an earlier atlas, adding a shared map),
+	 * or null when the last one was a marker change, which the markers' own history undoes.
+	 */
+	private @Nullable Runnable otherUndo;
 	/** A marker pressed in normal mode: a click opens its editor on release, a drag moves it. */
 	private @Nullable Marker pressedMarker;
 	private double pressX, pressY;
@@ -114,6 +131,15 @@ public class AtlasScreen extends Screen {
 	 * Enter opens the menu for what's under it.
 	 */
 	private boolean keyboardAim;
+	/**
+	 * When the keyboard crosshair last moved, so the narrator reads what's under it once it rests (about half a
+	 * second, so it isn't read at every step); 0 once read.
+	 */
+	private long aimMovedAt;
+	/** The marker the crosshair last eased onto, so the next step can leave it instead of being pulled back. */
+	private @Nullable UUID snappedTo;
+	/** How long the crosshair rests before the narrator reads what's under it, in milliseconds. */
+	private static final long AIM_NARRATION_DELAY = 500;
 	/** The "?" overlay listing every shortcut. */
 	private static boolean helpOpen;
 	/** The first-open setup: picks how the map looks, then a page of tips. Shown once (config {@code seenGuide}). */
@@ -157,6 +183,7 @@ public class AtlasScreen extends Screen {
 					notice(Component.translatable("gui.parchment_atlas.setup.new_notice"), this::openSetup, SETUP_NOTICE_MILLIS);
 				}
 			}
+			if (storage != null) mentionUpdate();
 		}
 		if (setupRequested) {
 			setupRequested = false;
@@ -212,6 +239,14 @@ public class AtlasScreen extends Screen {
 	}
 
 	private void undo() {
+		if (otherUndo != null) {
+			Runnable run = otherUndo;
+			otherUndo = null;
+			if (notice != null && notice.onClick() == run) notice = null;
+			if (heldNotice != null && heldNotice.onClick() == run) heldNotice = null;
+			run.run();
+			return;
+		}
 		AtlasStorage storage = ParchmentAtlas.storage();
 		Markers.Change change = storage == null ? null : storage.markers().undo();
 		if (change != null) {
@@ -235,17 +270,46 @@ public class AtlasScreen extends Screen {
 		Marker m = change.subject();
 		double mx = worldToBookX(m.x() + 0.5), my = worldToBookY(m.z() + 0.5);
 		if (!inMap(mx, my)) centerOn(m.x() + 0.5, m.z() + 0.5);
-		notice(Component.translatable(noticeKey, describe(change)), false, 3000);
+		notice(Component.translatable(noticeKey, describe(change)), false, NOTICE_MILLIS);
 	}
 
 	/** A short message in the notice strip; an add, edit or delete notice can be clicked to undo it. */
 	private void notice(Component message, boolean clickToUndo, long millis) {
+		if (clickToUndo) otherUndo = null; // the marker history holds the newest undo now
 		Runnable click = clickToUndo ? this::undo : null;
 		notice(message, click, millis);
 	}
 
+	/**
+	 * Shows a notice. A plain one never wipes out a notice that can still be clicked (an Undo): that one waits
+	 * behind it, keeping the time it had left, and comes back when the new one is done.
+	 */
 	private void notice(Component message, @Nullable Runnable onClick, long millis) {
-		notice = Notice.timed(message, onClick, millis);
+		long now = System.currentTimeMillis();
+		Notice next = Notice.timed(message, onClick, millis);
+		if (onClick == null && notice != null && notice.live(now) && notice.clickable()) {
+			heldNotice = new Notice(notice.message(), notice.onClick(), notice.until() + (next.until() - now));
+		} else if (onClick != null) {
+			heldNotice = null;
+		}
+		notice = next;
+	}
+
+	/** A notice whose click undoes something that isn't a marker change; Ctrl+Z undoes it too. */
+	private void undoNotice(Component message, Runnable undo, long millis) {
+		Runnable once = new Runnable() {
+			private boolean done;
+
+			@Override
+			public void run() {
+				if (done) return;
+				done = true;
+				if (otherUndo == this) otherUndo = null;
+				undo.run();
+			}
+		};
+		notice(message, once, millis);
+		otherUndo = once;
 	}
 
 	// ---- "Use that atlas?" ---------------------------------------------------------------------------------------
@@ -277,10 +341,10 @@ public class AtlasScreen extends Screen {
 		closeMatch();
 		if (ParchmentAtlas.useAtlas(entry.folder())) {
 			AtlasSounds.turnPage();
-			notice(Component.translatable("gui.parchment_atlas.match.used", entry.displayName()), () -> {
+			undoNotice(Component.translatable("gui.parchment_atlas.match.used", entry.displayName()), () -> {
 				if (ParchmentAtlas.undoUseAtlas()) {
 					AtlasSounds.turnBack();
-					notice(Component.translatable("gui.parchment_atlas.match.undone"), false, 4000);
+					notice(Component.translatable("gui.parchment_atlas.match.undone"), false, NOTICE_MILLIS);
 				}
 			}, UNDO_NOTICE_MILLIS);
 		}
@@ -317,7 +381,7 @@ public class AtlasScreen extends Screen {
 	private void copyCoordinates(int x, int z) {
 		String text = x + " " + z;
 		minecraft.keyboardHandler.setClipboard(text);
-		notice(Component.translatable("gui.parchment_atlas.copied", text), false, 3000);
+		notice(Component.translatable("gui.parchment_atlas.copied", text), false, NOTICE_MILLIS);
 	}
 
 	/** Coordinates typed in the search box ("120 -45"), or null. */
@@ -413,7 +477,7 @@ public class AtlasScreen extends Screen {
 					case TELEPORT -> {
 						if (!Teleport.allowed(menu.dimension())) {
 							notice(Component.translatable(Teleport.ownDimension(menu.dimension())
-								? "gui.parchment_atlas.teleport.needs_cheats" : "gui.parchment_atlas.teleport.other_dimension"), false, 5000);
+								? "gui.parchment_atlas.teleport.needs_cheats" : "gui.parchment_atlas.teleport.other_dimension"), false, NOTICE_MILLIS);
 							return;
 						}
 						onClose();
@@ -519,6 +583,23 @@ public class AtlasScreen extends Screen {
 		AtlasConfig.save();
 	}
 
+	/** Where "what's new" is: the changelog, which says what each version changed for players. */
+	private static final java.net.URI CHANGELOG = java.net.URI.create("https://github.com/MylesGit/parchment-atlas/blob/main/CHANGELOG.md");
+
+	/**
+	 * The first time the atlas opens after the mod was updated: one line in the notice strip, which opens the
+	 * changelog when clicked. Never on a fresh install (the setup shows then), and never more than once a version.
+	 */
+	private void mentionUpdate() {
+		String version = Platform.get().modVersion();
+		AtlasConfig config = AtlasConfig.get();
+		if (version.isEmpty() || version.equals(config.lastVersion)) return;
+		boolean updated = config.seenGuide && setup == null;
+		config.lastVersion = version;
+		AtlasConfig.save();
+		if (updated) notice(Component.translatable("gui.parchment_atlas.updated", version), () -> OpenInSystem.open(CHANGELOG), SETUP_NOTICE_MILLIS);
+	}
+
 	/** Set by {@link #openAt}: where the next atlas init centers the map. */
 	private static int @Nullable [] focusRequest;
 
@@ -595,7 +676,7 @@ public class AtlasScreen extends Screen {
 		camera.setCenter(saved[0], saved[1]);
 		LocalPlayer player = minecraft.player;
 		boolean onScreen = player != null && inMap(worldToBookX(player.getX()), worldToBookY(player.getZ()));
-		if (!onScreen) notice(Component.translatable("gui.parchment_atlas.left_off"), this::returnToPlayer, 5000);
+		if (!onScreen) notice(Component.translatable("gui.parchment_atlas.left_off"), this::returnToPlayer, NOTICE_MILLIS);
 	}
 
 	/** Where the map of {@code dimension} was left in this world ({@link AtlasSession#mapCenter}), or null. */
@@ -677,16 +758,102 @@ public class AtlasScreen extends Screen {
 		return inMap(toBookX(screenX), toBookY(screenY));
 	}
 
+	/** Lays the atlas out again if the window was resized while another screen was in front of it. */
+	private void fitTo(int screenW, int screenH) {
+		if (width == screenW && height == screenH) return;
+		width = screenW;
+		height = screenH;
+		rebuildWidgets();
+	}
+
 	/** Draws the atlas behind another screen, laid out again first if the window was resized meanwhile. */
 	void extractBehind(GuiGraphicsExtractor g, int screenW, int screenH, float delta) {
-		if (width != screenW || height != screenH) {
-			width = screenW;
-			height = screenH;
-			rebuildWidgets();
-		}
+		fitTo(screenW, screenH);
 		// The mouse is "nowhere", so nothing on the atlas shows as hovered under the editor.
 		extractBackground(g, -10000, -10000, delta);
 		extractRenderState(g, -10000, -10000, delta);
+	}
+
+	/**
+	 * Draws the atlas behind the marker editor with its pages blank: the book, the bookmarks and dimension tabs, the
+	 * caption under it. The editor writes on the pages.
+	 */
+	void extractBlankPages(GuiGraphicsExtractor g, int screenW, int screenH, float delta) {
+		pagesOnly = true;
+		try {
+			extractBehind(g, screenW, screenH, delta);
+		} finally {
+			pagesOnly = false;
+		}
+	}
+
+	/**
+	 * Fades what the marker editor drew in a rectangle of the screen into the blank page under it: solid paper at one
+	 * end, untouched at the other.
+	 */
+	void fadeIntoPage(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, boolean solidAtTop) {
+		g.pose().pushMatrix();
+		g.pose().translate(bookX, bookY);
+		g.pose().scale(bookScale, bookScale);
+		BookRenderer.drawPageOver(g, bookW, bookH, Mth.floor(toBookX(x0)), Mth.floor(toBookY(y0)), Mth.ceil(toBookX(x1)), Mth.ceil(toBookY(y1)),
+			AtlasConfig.get().bookCrease, row -> {
+				double t = Mth.clamp((bookY + (row + 0.5) * bookScale - y0) / (y1 - y0), 0, 1);
+				return (int) Math.round(255 * (solidAtTop ? 1 - t : t));
+			});
+		g.pose().popMatrix();
+	}
+
+	/**
+	 * The writable part of the open book on screen: {left, top, right, bottom, spine}, where spine is the middle of
+	 * the fold between the pages. The size is the editor's, which hears of a resized window before the atlas does.
+	 */
+	int[] pageArea(int screenW, int screenH) {
+		fitTo(screenW, screenH);
+		return new int[]{toScreenX(MAP_X), toScreenY(MAP_Y), toScreenX(MAP_X + mapW), toScreenY(MAP_Y + mapH), toScreenX(bookW / 2.0)};
+	}
+
+	/** Zoom level of the marker editor's small map: one chunk per tile, half a pixel per block. */
+	private static final int INSET_TILE_PIXELS = 8, INSET_TILE_CHUNKS = 1;
+
+	/** Blocks per GUI pixel on the marker editor's small map. */
+	static double insetPixelsPerBlock() {
+		return INSET_TILE_PIXELS / (16.0 * INSET_TILE_CHUNKS);
+	}
+
+	/**
+	 * A small map of the area around a block, for the marker editor: the explored art and trails, centered on
+	 * ({@code worldX}, {@code worldZ}), clipped to the rectangle given in screen pixels.
+	 */
+	void extractInset(GuiGraphicsExtractor g, Identifier dimension, int x, int y, int w, int h, int worldX, int worldZ) {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		DimensionAtlas atlas = storage == null ? null : storage.getDimension(dimension);
+		boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, Theme.dark());
+		g.fill(x, y, x + w, y + h, sky ? BiomeColors.END_SKY : BookRenderer.plainPaper());
+		if (atlas == null) return;
+		MapView inset = MapView.of(0, 0, w, h, worldX + 0.5, worldZ + 0.5, insetPixelsPerBlock(), x, y, 1.0,
+			Minecraft.getInstance().getWindow().getGuiScale());
+		g.enableScissor(x, y, x + w, y + h);
+		g.pose().pushMatrix();
+		g.pose().translate(x, y);
+		try {
+			art.drawTiles(g, inset, atlas, INSET_TILE_CHUNKS, INSET_TILE_PIXELS);
+			if (!markersHidden) MapArt.drawTrails(g, inset, storage, dimension);
+		} catch (Exception e) {
+			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Error drawing the marker editor's map", e);
+		}
+		g.pose().popMatrix();
+		g.disableScissor();
+	}
+
+	/**
+	 * The markers of a dimension in the order the editor flips through them: nearest first, the way the list sorts
+	 * them.
+	 */
+	List<Marker> flipOrder(Identifier dimension) {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		if (storage == null) return List.of();
+		double[] origin = distanceOrigin();
+		return MarkerFlip.order(storage.markers().in(dimension), origin[0], origin[1]);
 	}
 
 	private boolean inMap(double bx, double by) {
@@ -795,6 +962,7 @@ public class AtlasScreen extends Screen {
 		Identifier dimension = viewedDimension();
 		DimensionAtlas atlas = storage == null || dimension == null ? null : storage.getDimension(dimension);
 		double bx = toBookX(mouseX), by = toBookY(mouseY);
+		narrateAimWhenRested();
 
 		g.pose().pushMatrix();
 		g.pose().translate(bookX, bookY);
@@ -833,25 +1001,31 @@ public class AtlasScreen extends Screen {
 		try {
 			// Plain paper, the map, then the page's binder shading on top, so the spine fold and page edges show
 			// over a colored map just as they show through an ink-only one. Book Crease off leaves the map flat.
-			boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, Theme.dark());
-			g.fill(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH, sky ? BiomeColors.END_SKY : BookRenderer.plainPaper());
-			art.drawTiles(g, view, atlas, camera.tileChunks(), camera.tilePixels());
-			if (portalOverlayShown()) MapArt.drawPortalOverlay(g, view, storage, dimension);
-			if (AtlasConfig.get().bookCrease) BookRenderer.drawShade(g, 0, 0, bookW, bookH);
-			BiomeFinder finder = list.biomeFinder();
-			if (hoveredBiome != null && finder != null) MapArt.drawBiomeHighlight(g, view, finder, hoveredBiome.biome(), camera.tileChunks());
-			MapFurniture.drawCompass(g, font, view);
-			if (AtlasConfig.get().edgeCoordinates) MapFurniture.drawEdgeTicks(g, font, view, list.isOpen() ? list.x() + list.w() : MAP_X);
-			if (!markersHidden) MapArt.drawTrails(g, view, storage, dimension);
-			if (!markersHidden && portalOverlayShown()) {
-				drawPartnerMarkers(g, storage, dimension, hover instanceof Hit.OnPartnerMarker(Marker m) ? m : null);
+			if (pagesOnly) {
+				// Blank pages for the marker editor to write on: the paper and its shading, no map.
+				g.fill(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH, BookRenderer.plainPaper());
+				if (AtlasConfig.get().bookCrease) BookRenderer.drawShade(g, 0, 0, bookW, bookH);
+			} else {
+				boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, Theme.dark());
+				g.fill(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH, sky ? BiomeColors.END_SKY : BookRenderer.plainPaper());
+				art.drawTiles(g, view, atlas, camera.tileChunks(), camera.tilePixels());
+				if (portalOverlayShown()) MapArt.drawPortalOverlay(g, view, storage, dimension);
+				if (AtlasConfig.get().bookCrease) BookRenderer.drawShade(g, 0, 0, bookW, bookH);
+				BiomeFinder finder = list.biomeFinder();
+				if (hoveredBiome != null && finder != null) MapArt.drawBiomeHighlight(g, view, finder, hoveredBiome.biome(), camera.tileChunks());
+				MapFurniture.drawCompass(g, font, view);
+				if (AtlasConfig.get().edgeCoordinates) MapFurniture.drawEdgeTicks(g, font, view, list.isOpen() ? list.x() + list.w() : MAP_X);
+				if (!markersHidden) MapArt.drawTrails(g, view, storage, dimension);
+				if (!markersHidden && portalOverlayShown()) {
+					drawPartnerMarkers(g, storage, dimension, hover instanceof Hit.OnPartnerMarker(Marker m) ? m : null);
+				}
+				if (!markersHidden) {
+					drawMarkers(g, hover instanceof Hit.OnMarker(Marker m) ? m : null, hover instanceof Hit.OnGroup(MarkerLayout.Group group) ? group : null);
+				}
+				if (viewingOwnDimension()) drawPlayer(g);
+				ruler.draw(g, font, view);
+				if (keyboardAim && contextMenu == null) drawCrosshair(g, (int) Math.round(aimX()), (int) Math.round(aimY()));
 			}
-			if (!markersHidden) {
-				drawMarkers(g, hover instanceof Hit.OnMarker(Marker m) ? m : null, hover instanceof Hit.OnGroup(MarkerLayout.Group group) ? group : null);
-			}
-			if (viewingOwnDimension()) drawPlayer(g);
-			ruler.draw(g, font, view);
-			if (keyboardAim && contextMenu == null) drawCrosshair(g, (int) Math.round(aimX()), (int) Math.round(aimY()));
 		} catch (Exception e) {
 			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Error drawing the map", e);
 		}
@@ -862,6 +1036,17 @@ public class AtlasScreen extends Screen {
 		g.pose().translate(bookX, bookY);
 		g.pose().scale(bookScale, bookScale);
 		BookRenderer.drawFrame(BookRenderer.of(g), 0, 0, bookW, bookH);
+		if (pagesOnly) {
+			g.pose().popMatrix();
+			drawBookmarks(g, null);
+			g.pose().pushMatrix();
+			g.pose().translate(bookX, bookY);
+			g.pose().scale(bookScale, bookScale);
+			DimensionTabs.draw(g, tabs(), viewedDimension(), -1, bookH);
+			g.pose().popMatrix();
+			drawTabCaption(g);
+			return;
+		}
 		if (AtlasConfig.get().showScaleBar) MapFurniture.drawScaleBar(g, font, view, scaleBarX());
 		boolean overlay = helpOpen || setup != null;
 		drawZoomButtons(g, !overlay && hover instanceof Hit.Zoom(int direction) ? direction : 0);
@@ -869,7 +1054,9 @@ public class AtlasScreen extends Screen {
 		drawNotice(g, storage, bx, by);
 		if (list.isOpen()) {
 			int[] typed = typedCoordinates();
-			list.draw(g, hover instanceof Hit.ListRow row ? row.marker() : null, hoveredBiome,
+			// The row of the marker under the mouse on the map lights up too, as the marker does for a hovered row.
+			Marker litRow = hover instanceof Hit.ListRow row ? row.marker() : hover instanceof Hit.OnMarker(Marker m) ? m : null;
+			list.draw(g, litRow, hoveredBiome,
 				hover instanceof Hit.ListTab tab ? tab.tab() : null, markers, searchBox != null && searchBox.isFocused(),
 				searchBox != null && !searchBox.getValue().isBlank(), typed != null ? typedHint(typed) : null);
 		}
@@ -979,17 +1166,24 @@ public class AtlasScreen extends Screen {
 		}
 	}
 
-	/** What the notice strip shows now: what's happening, what you just did, or a hint for a mode or a new player. */
-	private @Nullable Notice currentNotice(AtlasStorage storage) {
+	/**
+	 * What the notice strip shows now: what's happening or what you just did. Null when there's nothing, and then a
+	 * mode's or a new player's hint takes the strip (see {@link #drawNotice}).
+	 */
+	private @Nullable Notice currentNotice() {
 		long now = System.currentTimeMillis();
 		if (MapExporter.isRunning()) return Notice.hint(Component.translatable("gui.parchment_atlas.export.running"));
 		if (exportNotice != null && exportNotice.live(now)) return exportNotice;
 		// What you're typing now wins over notices about earlier actions.
 		int[] typed = typedCoordinates();
 		if (typed != null && searchBox != null && searchBox.isFocused()) return Notice.hint(typedHint(typed));
+		if ((notice == null || !notice.live(now)) && heldNotice != null) {
+			// A notice that came in while an undo was still on offer has had its turn: the undo comes back.
+			notice = heldNotice.live(now) ? heldNotice : null;
+			heldNotice = null;
+		}
 		if (notice != null && notice.live(now)) return notice;
-		Component hint = hintMessage(storage);
-		return hint == null ? null : Notice.hint(hint);
+		return null;
 	}
 
 	/** What a mode wants from you, or the first hint for a new player. */
@@ -1019,32 +1213,55 @@ public class AtlasScreen extends Screen {
 	/**
 	 * The notice strip: parchment at the bottom middle of the visible map, between the scale bar and the zoom
 	 * buttons, or just above them when it doesn't fit between. Long messages wrap. Drawn in book space.
+	 *
+	 * <p>A mode's hint (measuring, moving a marker) is a status line that stays while the mode lasts. When a notice
+	 * comes in meanwhile, the hint moves up into a second strip above it rather than going away, so the player still
+	 * sees what the mode wants. A clickable notice is kept up while the mouse is on it.
 	 */
 	private void drawNotice(GuiGraphicsExtractor g, AtlasStorage storage, double bx, double by) {
-		Notice shown = currentNotice(storage);
+		Notice shown = currentNotice();
+		Component status = hintMessage(storage);
+		if (shown == null && status != null) {
+			shown = Notice.hint(status);
+			status = null;
+		}
 		noticeShown = shown;
 		noticeBox = new int[4];
 		if (shown == null || matchShown()) return; // the "Use that atlas?" panel stands where the strip goes
-		Component message = shown.message();
 		int left = visibleMapLeft() + 6, right = MAP_X + mapW - 6;
+		int[] box = stripBox(shown.message(), left, right, MAP_Y + mapH - 8);
+		int gapLeft = AtlasConfig.get().showScaleBar ? MapFurniture.scaleBarRight(font, view(), scaleBarX()) + 4 : left;
+		if (box[0] < gapLeft || box[0] + box[2] > zoomLabelLeft() - 4) box = stripBox(shown.message(), left, right, zoomButtonY() - 6);
+		boolean hovered = shown.clickable() && bx >= box[0] && bx < box[0] + box[2] && by >= box[1] && by < box[1] + box[3];
+		if (hovered && shown == notice) {
+			// Reading it, or about to click it: it doesn't run out under the mouse, and lingers a moment after.
+			long keep = System.currentTimeMillis() + 1500;
+			if (notice.until() < keep) notice = new Notice(notice.message(), notice.onClick(), keep);
+		}
+		drawStrip(g, shown.message(), box, hovered);
+		noticeBox = box;
+		if (status != null) drawStrip(g, status, stripBox(status, left, right, box[1] - 4), false);
+	}
+
+	/** Where a strip with this message goes: centered between {@code left} and {@code right}, its bottom at {@code bottom}. */
+	private int[] stripBox(Component message, int left, int right, int bottom) {
 		List<FormattedCharSequence> lines = font.split(message, Math.max(40, right - left - 16));
 		int textW = 0;
 		for (FormattedCharSequence line : lines) textW = Math.max(textW, font.width(line));
 		int w = textW + 12, h = lines.size() * 10 + 4;
-		int x = (left + right - w) / 2;
-		int y = MAP_Y + mapH - 8 - h;
-		int gapLeft = AtlasConfig.get().showScaleBar ? MapFurniture.scaleBarRight(font, view(), scaleBarX()) + 4 : left;
-		if (x < gapLeft || x + w > zoomLabelLeft() - 4) y = zoomButtonY() - 6 - h;
-		boolean hovered = shown.clickable() && bx >= x && bx < x + w && by >= y && by < y + h;
+		return new int[]{(left + right - w) / 2, bottom - h, w, h};
+	}
+
+	private void drawStrip(GuiGraphicsExtractor g, Component message, int[] box, boolean hovered) {
+		int x = box[0], y = box[1], w = box[2], h = box[3];
 		g.fill(x - 1, y - 1, x + w + 1, y + h + 1, Theme.panelBorder());
 		g.fill(x, y, x + w, y + h, Theme.panel());
 		if (hovered) g.fill(x, y, x + w, y + h, Theme.hover());
 		int ty = y + 3;
-		for (FormattedCharSequence line : lines) {
+		for (FormattedCharSequence line : font.split(message, Math.max(40, w - 12))) {
 			g.text(font, line, x + 6, ty, Theme.ink(), false);
 			ty += 10;
 		}
-		noticeBox = new int[]{x, y, w, h};
 	}
 
 	private boolean inNotice(double bx, double by) {
@@ -1124,6 +1341,8 @@ public class AtlasScreen extends Screen {
 
 	private boolean isActive(Bookmark b) {
 		return switch (b) {
+			// Lit while there's somewhere to come back to: you're off the map, or it shows another dimension.
+			case PLAYER -> !viewingOwnDimension() || playerOffMap();
 			case VISIBILITY -> markersHidden;
 			case PORTALS -> portalOverlayShown();
 			case LOCK -> AtlasConfig.get().markersLocked;
@@ -1272,6 +1491,16 @@ public class AtlasScreen extends Screen {
 			if (look.badge() != null) drawTaskBadge(g, mx + 5 * scale, my - 13 * scale, look.badge());
 			if (marker == highlighted) drawRing(g, mx, my, 14 * scale + 3);
 		}
+		// The marker a list row points at, when it's off the visible map: a ring at the map's edge, toward it.
+		if (highlighted != null && singles.stream().noneMatch(p -> p.marker() == highlighted && inMap(p.x(), p.y()))) {
+			drawEdgeRing(g, worldToBookX(highlighted.x() + 0.5), worldToBookY(highlighted.z() + 0.5));
+		}
+		// Hovering a marker while markers are locked: a small padlock says why a drag won't move it.
+		if (hovered != null && AtlasConfig.get().markersLocked) {
+			for (MarkerLayout.Placed p : singles) {
+				if (p.marker() == hovered) drawLockMark(g, p.x() + 7 * scale, p.y() - 14 * scale);
+			}
+		}
 		// A group is just its count, so no one member's icon looks like a marker left beside it.
 		for (MarkerLayout.Group group : markerLayout.groups()) drawCountBadge(g, group.x(), group.y(), group.members().size(), group == hoveredGroup);
 		// Names last, so no icon covers them.
@@ -1286,9 +1515,19 @@ public class AtlasScreen extends Screen {
 	/**
 	 * A marker's name centered under it, shortened to keep the map readable. Lettered onto the map in spaced small
 	 * capitals with a paper halo; names with letters that lettering doesn't cover go on a parchment backing in the
-	 * game's font.
+	 * game's font. The Label Size setting makes it bigger, grown from the top middle so it stays under its icon.
 	 */
 	private void drawMarkerLabel(GuiGraphicsExtractor g, Marker marker, double cx, double top) {
+		float size = AtlasConfig.LABEL_SIZES[Mth.clamp(AtlasConfig.get().labelSize, 0, AtlasConfig.LABEL_SIZES.length - 1)] / 100F;
+		g.pose().pushMatrix();
+		g.pose().translate((float) cx, (float) top);
+		g.pose().scale(size, size);
+		g.pose().translate((float) -cx, (float) -top);
+		drawMarkerName(g, marker, cx, top);
+		g.pose().popMatrix();
+	}
+
+	private void drawMarkerName(GuiGraphicsExtractor g, Marker marker, double cx, double top) {
 		String name = marker.label();
 		int max = 90;
 		int ink = MarkerLook.of(marker, false).faintName() ? Theme.inkSoft() : Theme.ink();
@@ -1379,6 +1618,33 @@ public class AtlasScreen extends Screen {
 		g.pose().popMatrix();
 	}
 
+	/** A ring at the edge of the visible map, on the way to a point beyond it, with an arrow pointing on. */
+	private void drawEdgeRing(GuiGraphicsExtractor g, double mx, double my) {
+		double cx = Mth.clamp(mx, visibleMapLeft() + 9, MAP_X + mapW - 9);
+		double cy = Mth.clamp(my, MAP_Y + 9, MAP_Y + mapH - 9);
+		drawRing(g, cx, cy, 7);
+		int direction = MapText.direction(mx - cx, my - cy);
+		if (direction < 0) return;
+		boolean[][] arrow = MapText.arrow(direction);
+		int[] at = anchor(g, cx - arrow.length / 2.0, cy - arrow.length / 2.0);
+		for (int r = 0; r < arrow.length; r++) {
+			for (int c = 0; c < arrow[r].length; c++) if (arrow[r][c]) g.fill(at[0] + c, at[1] + r, at[0] + c + 1, at[1] + r + 1, Theme.ink());
+		}
+		g.pose().popMatrix();
+	}
+
+	/** The padlock bookmark's shut lock, small, on a halo: next to a hovered marker while markers are locked. */
+	private static void drawLockMark(GuiGraphicsExtractor g, double x, double y) {
+		int[] at = anchor(g, x, y);
+		g.fill(at[0] - 1, at[1] - 1, at[0] + 9, at[1] + 9, Theme.halo());
+		g.pose().pushMatrix();
+		g.pose().translate(at[0], at[1]);
+		g.pose().scale(0.5F, 0.5F);
+		g.blit(RenderPipelines.GUI_TEXTURED, Theme.texture(Bookmark.icon("lock_markers"), Theme.Kind.INK), 0, 0, 0.0F, 0.0F, 16, 16, 16, 16);
+		g.pose().popMatrix();
+		g.pose().popMatrix();
+	}
+
 	/** The middle of the visible map, in book pixels: where the keyboard crosshair is. */
 	private double aimX() {
 		return (visibleMapLeft() + MAP_X + mapW) / 2.0;
@@ -1396,6 +1662,97 @@ public class AtlasScreen extends Screen {
 		double bx = aimX(), by = aimY();
 		Marker on = markersHidden ? null : markerAt(storage.markers().in(dimension), bx, by);
 		(on != null ? openRowMenu(on, dimension, bx, by) : openSpotMenu(dimension, bx, by)).selectFirst();
+	}
+
+	/**
+	 * Eases the keyboard crosshair onto a marker it has come close to (the Crosshair Snapping setting), so a
+	 * controller or the arrow keys can land on a marker without fine steps. The marker it just left doesn't pull it
+	 * back, so the next step moves on.
+	 */
+	private void snapAim() {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		Identifier dimension = viewedDimension();
+		if (!AtlasConfig.get().crosshairSnap || markersHidden || storage == null || dimension == null) {
+			snappedTo = null;
+			return;
+		}
+		List<Marker> markers = new ArrayList<>(storage.markers().in(dimension));
+		if (snappedTo != null) markers.removeIf(m -> m.id().equals(snappedTo));
+		Marker near = markerAt(markers, aimX(), aimY());
+		snappedTo = near == null ? null : near.id();
+		if (near != null) centerOn(near.x() + 0.5, near.z() + 0.5);
+	}
+
+	/**
+	 * Tab and Shift+Tab: moves the crosshair to the next or previous marker in this dimension, in reading order
+	 * (north to south, then west to east), and reads its name. False when there's no marker to go to.
+	 */
+	private boolean jumpToMarker(int direction) {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		Identifier dimension = viewedDimension();
+		if (markersHidden || storage == null || dimension == null) return false;
+		List<Marker> markers = new ArrayList<>(storage.markers().in(dimension));
+		if (markers.isEmpty()) return false;
+		markers.sort(Comparator.comparingInt(Marker::z).thenComparingInt(Marker::x));
+		double cx = camera.centerX(), cz = camera.centerZ();
+		// The first one after the middle of the map (or before it, going back), wrapping round at the ends.
+		Marker to = null;
+		if (direction > 0) {
+			for (Marker m : markers) {
+				if (m.z() + 0.5 > cz + 0.01 || (Math.abs(m.z() + 0.5 - cz) <= 0.01 && m.x() + 0.5 > cx + 0.01)) {
+					to = m;
+					break;
+				}
+			}
+			if (to == null) to = markers.getFirst();
+		} else {
+			for (int i = markers.size() - 1; i >= 0; i--) {
+				Marker m = markers.get(i);
+				if (m.z() + 0.5 < cz - 0.01 || (Math.abs(m.z() + 0.5 - cz) <= 0.01 && m.x() + 0.5 < cx - 0.01)) {
+					to = m;
+					break;
+				}
+			}
+			if (to == null) to = markers.getLast();
+		}
+		centerOn(to.x() + 0.5, to.z() + 0.5);
+		keyboardAim = true;
+		snappedTo = to.id();
+		aimMovedAt = 0;
+		narrate(Component.translatable("gui.parchment_atlas.narrate.marker", displayName(to), markers.indexOf(to) + 1, markers.size()));
+		return true;
+	}
+
+	/** Says something right away when the game's narrator is on (Ctrl+B); nothing otherwise. */
+	private void narrate(Component message) {
+		if (minecraft.getNarrator().isActive()) minecraft.getNarrator().saySystemNow(message);
+	}
+
+	/** Once the keyboard crosshair has rested, the narrator reads what's under it: a marker's name, or the spot. */
+	private void narrateAimWhenRested() {
+		if (!keyboardAim || aimMovedAt == 0 || System.currentTimeMillis() - aimMovedAt < AIM_NARRATION_DELAY) return;
+		aimMovedAt = 0;
+		AtlasStorage storage = ParchmentAtlas.storage();
+		Identifier dimension = viewedDimension();
+		if (storage == null || dimension == null) return;
+		double bx = aimX(), by = aimY();
+		Marker on = markersHidden ? null : markerAt(storage.markers().in(dimension), bx, by);
+		int x = Mth.floor(bookToWorldX(bx)), z = Mth.floor(bookToWorldZ(by));
+		narrate(on != null ? Component.translatable("gui.parchment_atlas.narrate.aim_marker", displayName(on), on.x(), on.z())
+			: Component.translatable("gui.parchment_atlas.narrate.aim", x, z));
+	}
+
+	/**
+	 * What the narrator reads when the atlas opens: which dimension, how many markers, and how to get around
+	 * without a mouse.
+	 */
+	@Override
+	public Component getNarrationMessage() {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		Identifier dimension = viewedDimension();
+		int markers = storage == null || dimension == null ? 0 : storage.markers().in(dimension).size();
+		Component where = dimension == null ? Component.empty() : DimensionTabs.name(dimension);
+		return Component.translatable("gui.parchment_atlas.narrate.open", getTitle(), where, markers);
 	}
 
 	/** A small crosshair with a halo, so it shows on any map color. */
@@ -1417,7 +1774,7 @@ public class AtlasScreen extends Screen {
 	/** Whether a book-space point is on the player arrow (as drawn, so also at the edge when you're off the map). */
 	private boolean onPlayer(double bx, double by) {
 		LocalPlayer player = minecraft.player;
-		if (player == null || !viewingOwnDimension()) return false;
+		if (player == null || !viewingOwnDimension() || !AtlasConfig.get().showPlayer) return false;
 		double px = Mth.clamp(worldToBookX(player.getX()), MAP_X + 3, MAP_X + mapW - 3);
 		double py = Mth.clamp(worldToBookY(player.getZ()), MAP_Y + 3, MAP_Y + mapH - 3);
 		return Math.abs(bx - px) <= 6 && Math.abs(by - py) <= 6;
@@ -1438,9 +1795,10 @@ public class AtlasScreen extends Screen {
 		return lines;
 	}
 
+	/** Your arrow, unless Show Player is off (a map that only shows the land; the minimap still shows it). */
 	private void drawPlayer(GuiGraphicsExtractor g) {
 		LocalPlayer player = minecraft.player;
-		if (player == null) return;
+		if (player == null || !AtlasConfig.get().showPlayer) return;
 		float px = (float) Mth.clamp(worldToBookX(player.getX()), MAP_X + 3, MAP_X + mapW - 3);
 		float py = (float) Mth.clamp(worldToBookY(player.getZ()), MAP_Y + 3, MAP_Y + mapH - 3);
 		boolean offMap = playerOffMap();
@@ -1491,6 +1849,7 @@ public class AtlasScreen extends Screen {
 	/** Open becomes done and done becomes open; markers that aren't to-dos are left alone. */
 	private void toggleTask(AtlasStorage storage, Identifier dimension, Marker marker) {
 		if (!marker.isTodo()) return;
+		otherUndo = null;
 		storage.markers().edit(dimension, marker, marker.withTask(marker.task() == Marker.Task.OPEN ? Marker.Task.DONE : Marker.Task.OPEN));
 	}
 
@@ -1624,7 +1983,8 @@ public class AtlasScreen extends Screen {
 			ContextMenu menu = contextMenu;
 			ContextMenu.Action action = left ? menu.actionAt(font, menuArea(), bx, by) : null;
 			contextMenu = null;
-			if (action != null) runMenuAction(menu.target(), action);
+			if (action == ContextMenu.Action.PICK) pick(menu, menu.pickAt(font, menuArea(), bx, by), bx, by);
+			else if (action != null) runMenuAction(menu.target(), action);
 			return true;
 		}
 
@@ -1682,6 +2042,12 @@ public class AtlasScreen extends Screen {
 			// Middle-click copies coordinates: a marker's if you're on one, else the spot under the cursor.
 			if (under != null) copyCoordinates(under.x(), under.z());
 			else copyCoordinates(Mth.floor(bookToWorldX(bx)), Mth.floor(bookToWorldZ(by)));
+			return true;
+		}
+		// Markers on the same spot at the closest zoom, where nothing can spread them out: pick one from a list.
+		List<Marker> stack = under != null && mode == Mode.NORMAL && !event.hasShiftDown() ? stackAt(storage.markers().in(dimension), under) : List.of();
+		if (stack.size() > 1 && (left || event.button() == InputConstants.MOUSE_BUTTON_RIGHT)) {
+			contextMenu = ContextMenu.forStack(stack, dimension, left ? ContextMenu.Then.EDIT : ContextMenu.Then.MENU, bx, by);
 			return true;
 		}
 		if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
@@ -1756,7 +2122,9 @@ public class AtlasScreen extends Screen {
 			case Hit.ListBiome(BiomeFinder.Result biome) -> list.jumpTo(biome);
 			case Hit.ListRow(Marker row, Identifier dimension) when dimension != null -> {
 				AtlasStorage storage = ParchmentAtlas.storage();
-				if (event.hasShiftDown() && row.isTodo()) {
+				if (list.onCaret(bx, by)) {
+					list.toggle(row);
+				} else if (event.hasShiftDown() && row.isTodo()) {
 					if (storage != null) toggleTask(storage, dimension, row);
 				} else {
 					goToMarker(row, dimension);
@@ -1824,6 +2192,33 @@ public class AtlasScreen extends Screen {
 		if (!started) exportNotice = Notice.timed(Component.translatable("gui.parchment_atlas.export.nothing"), null, EXPORT_MESSAGE_MILLIS);
 	}
 
+	/**
+	 * The markers drawn on top of each other at {@code top}'s spot (within a few book pixels), {@code top} first, at the
+	 * closest zoom only: further out, overlapping markers are grouped under a count instead.
+	 */
+	private List<Marker> stackAt(List<Marker> markers, Marker top) {
+		if (!camera.closest()) return List.of();
+		double tx = worldToBookX(top.x() + 0.5), ty = worldToBookY(top.z() + 0.5);
+		List<Marker> stack = new ArrayList<>();
+		stack.add(top);
+		for (Marker m : markers) {
+			if (m == top || isMoving(m)) continue;
+			if (Math.hypot(worldToBookX(m.x() + 0.5) - tx, worldToBookY(m.z() + 0.5) - ty) <= STACK_REACH) stack.add(m);
+		}
+		return stack;
+	}
+
+	/** How close (in book pixels, at the closest zoom) markers must be to count as one stack. */
+	private static final double STACK_REACH = 4;
+
+	/** A marker picked from a stack's list: its editor, or its own menu, as the list was opened for. */
+	private void pick(ContextMenu menu, @Nullable Marker picked, double bx, double by) {
+		if (picked == null) return;
+		Identifier dimension = menu.target().dimension();
+		if (menu.then() == ContextMenu.Then.MENU) openRowMenu(picked, dimension, bx, by);
+		else minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, picked.x(), picked.z(), picked));
+	}
+
 	private @Nullable Marker markerAt(List<Marker> markers, double bx, double by) {
 		Marker best = null;
 		double bestDistance = 12 * markerScale();
@@ -1853,7 +2248,8 @@ public class AtlasScreen extends Screen {
 			} else if (moveX != pressed.x() || moveZ != pressed.z()) {
 				Marker moved = pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.colored(), pressed.task());
 				storage.markers().edit(dimension, pressed, moved.withY(MarkerHeight.ground(dimension, moveX, moveZ)));
-				notice(Component.translatable("gui.parchment_atlas.moved", displayName(pressed)), false, 4000);
+				otherUndo = null; // Ctrl+Z now puts the marker back
+				notice(Component.translatable("gui.parchment_atlas.moved", displayName(pressed)), false, NOTICE_MILLIS);
 			}
 			movingMarker = false;
 			return true;
@@ -1876,7 +2272,7 @@ public class AtlasScreen extends Screen {
 						camera.pan((event.x() - pressX) / bookScale, (event.y() - pressY) / bookScale);
 						if (!lockNoticeShown) {
 							lockNoticeShown = true;
-							notice(Component.translatable("gui.parchment_atlas.markers_locked"), this::toggleMarkerLock, 5000);
+							notice(Component.translatable("gui.parchment_atlas.markers_locked"), this::toggleMarkerLock, NOTICE_MILLIS);
 						}
 						return true;
 					}
@@ -1910,7 +2306,8 @@ public class AtlasScreen extends Screen {
 			list.scrollBy(-(int) Math.signum(scrollY) * 2);
 			return true;
 		}
-		int steps = scrollY > 0 ? 1 : -1;
+		int steps = camera.wheelSteps(scrollY);
+		if (steps == 0) return true;
 		// Over the map, the point under the cursor stays in place while zooming.
 		if (inMap(bx, by)) camera.zoomAt(steps, bx, by);
 		else camera.zoomBy(steps);
@@ -1933,7 +2330,11 @@ public class AtlasScreen extends Screen {
 			}
 			// Other keys wait until the menu is closed.
 			ContextMenu.Action picked = menu.keyPressed(key, enter);
-			if (picked != null) {
+			if (picked == ContextMenu.Action.PICK) {
+				contextMenu = null;
+				pick(menu, menu.selectedPick(), aimX(), aimY());
+				if (contextMenu != null) contextMenu.selectFirst();
+			} else if (picked != null) {
 				contextMenu = null;
 				runMenuAction(menu.target(), picked);
 			}
@@ -1963,13 +2364,20 @@ public class AtlasScreen extends Screen {
 			if (typed != null && enter) {
 				centerOn(typed[0] + 0.5, typed[1] + 0.5);
 				setFocused(null);
-				notice(Component.translatable("gui.parchment_atlas.went_to", typed[0], typed[1]), false, 3000);
+				notice(Component.translatable("gui.parchment_atlas.went_to", typed[0], typed[1]), false, NOTICE_MILLIS);
 				return true;
 			}
 			// The list from the keyboard: Up/Down pick a row, Enter goes there (Shift+Enter: more actions),
 			// Tab switches list tabs, Esc leaves the search box (a second Esc closes the atlas).
 			if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN) {
 				list.moveSelection(key == InputConstants.KEY_UP ? -1 : 1);
+				Component row = list.selectedNarration();
+				if (row != null) narrate(row);
+				return true;
+			}
+			// Right opens the picked row to show its note, coordinates and height; Left closes it. (With no row
+			// picked, the arrows move the cursor in the search text as usual.)
+			if ((key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_LEFT) && list.openSelected(key == InputConstants.KEY_RIGHT)) {
 				return true;
 			}
 			if (enter && list.size() > 0) {
@@ -2025,18 +2433,25 @@ public class AtlasScreen extends Screen {
 			|| key == InputConstants.KEY_D || key == InputConstants.KEY_UP || key == InputConstants.KEY_W
 			|| key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S;
 		if (pan || enter) keyboardAim = true;
-		if (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_A) camera.pan(PAN_STEP, 0);
-		else if (key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_D) camera.pan(-PAN_STEP, 0);
-		else if (key == InputConstants.KEY_UP || key == InputConstants.KEY_W) camera.pan(0, PAN_STEP);
-		else if (key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S) camera.pan(0, -PAN_STEP);
+		if (pan) {
+			if (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_A) camera.pan(PAN_STEP, 0);
+			else if (key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_D) camera.pan(-PAN_STEP, 0);
+			else if (key == InputConstants.KEY_UP || key == InputConstants.KEY_W) camera.pan(0, PAN_STEP);
+			else camera.pan(0, -PAN_STEP);
+			snapAim();
+			aimMovedAt = System.currentTimeMillis();
+		}
 		else if (enter) openAimMenu();
+		else if (key == InputConstants.KEY_TAB && jumpToMarker(event.hasShiftDown() ? -1 : 1)) return true;
 		else if (key == InputConstants.KEY_SPACE) returnToPlayer();
 		else if (key == Platform.get().boundKey(ParchmentAtlas.openKey).getValue()) onClose();
 		else if (key == InputConstants.KEY_P && portalPartner() != null) togglePortalOverlay();
 		// Letter shortcuts for the bookmarks (after the open key, so rebinding that to a letter still works).
 		else if (key == InputConstants.KEY_N) markHere();
 		else if (key == InputConstants.KEY_L) clickBookmark(Bookmark.LIST);
+		else if (key == InputConstants.KEY_R && event.hasShiftDown()) measureFromPointer();
 		else if (key == InputConstants.KEY_R) clickBookmark(Bookmark.RULER);
+		else if (key == InputConstants.KEY_C) copyAtPointer();
 		else if (key == InputConstants.KEY_H) clickBookmark(Bookmark.VISIBILITY);
 		else if (key == InputConstants.KEY_K) clickBookmark(Bookmark.LOCK);
 		else if (key == InputConstants.KEY_E) startExport(event.hasShiftDown());
@@ -2112,17 +2527,53 @@ public class AtlasScreen extends Screen {
 			return;
 		}
 		AtlasSounds.mark();
-		notice(Component.translatable("gui.parchment_atlas.share_map.added", added.chunkCount(), added.markerCount()), () -> {
+		undoNotice(Component.translatable("gui.parchment_atlas.share_map.added", added.chunkCount(), added.markerCount()), () -> {
 			added.undo(storage);
 			AtlasSounds.turnBack();
-			notice(Component.translatable("gui.parchment_atlas.share_map.removed"), false, 3000);
+			notice(Component.translatable("gui.parchment_atlas.share_map.removed"), false, NOTICE_MILLIS);
 		}, 15000);
+	}
+
+	/** Where the mouse last was, in screen pixels, for keys that act on the spot under it. */
+	private double lastMouseX = Double.NaN, lastMouseY = Double.NaN;
+
+	/**
+	 * The spot keys act on, in book pixels: the crosshair when moving with keys, else the mouse if it's on the map,
+	 * else the middle of the visible map.
+	 */
+	private double[] pointer() {
+		if (!keyboardAim && !Double.isNaN(lastMouseX)) {
+			double bx = toBookX(lastMouseX), by = toBookY(lastMouseY);
+			if (inMap(bx, by)) return new double[]{bx, by};
+		}
+		return new double[]{aimX(), aimY()};
+	}
+
+	/** C: copies the coordinates of the marker under the pointer, or of the spot. */
+	private void copyAtPointer() {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		Identifier dimension = viewedDimension();
+		if (storage == null || dimension == null) return;
+		double[] at = pointer();
+		Marker on = markersHidden ? null : markerAt(storage.markers().in(dimension), at[0], at[1]);
+		if (on != null) copyCoordinates(on.x(), on.z());
+		else copyCoordinates(Mth.floor(bookToWorldX(at[0])), Mth.floor(bookToWorldZ(at[1])));
+	}
+
+	/** Shift+R: the ruler, measuring from the pointer, its far end following the mouse until a click. */
+	private void measureFromPointer() {
+		double[] at = pointer();
+		mode = Mode.RULER;
+		ruler.measureFrom(Mth.floor(bookToWorldX(at[0])) + 0.5, Mth.floor(bookToWorldZ(at[1])) + 0.5);
 	}
 
 	/** The mouse moved: the keyboard crosshair goes away until the map is moved with keys again. */
 	@Override
 	public void mouseMoved(double mouseX, double mouseY) {
+		lastMouseX = mouseX;
+		lastMouseY = mouseY;
 		keyboardAim = false;
+		snappedTo = null;
 		keyboardFocus = false;
 		super.mouseMoved(mouseX, mouseY);
 	}

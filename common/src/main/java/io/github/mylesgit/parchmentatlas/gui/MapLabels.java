@@ -44,9 +44,27 @@ public final class MapLabels {
 		return MapLettering.width(text);
 	}
 
-	/** Whether text should be lettered: the Map Lettering setting is on and every character has a glyph. */
+	/**
+	 * Whether text should be lettered: the Map Lettering setting is on, every character has a glyph, and the game
+	 * isn't set to read in its smooth font (Force Unicode Font, or a Chinese, Japanese or Korean language, where the
+	 * rest of the game's text wouldn't match small pixel capitals).
+	 */
 	public static boolean letters(String text) {
-		return AtlasConfig.get().mapLettering && MapLettering.canLetter(text);
+		return AtlasConfig.get().mapLettering && MapLettering.canLetter(text) && !plainLanguage();
+	}
+
+	/** The game reads in its smooth font: Force Unicode Font is on, or the language is Chinese, Japanese or Korean. */
+	static boolean plainLanguage() {
+		if (VanillaOptions.forceUnicodeFont()) return true;
+		Minecraft minecraft = Minecraft.getInstance();
+		String language = minecraft == null || minecraft.options == null ? "" : minecraft.options.languageCode;
+		return isCjk(language);
+	}
+
+	/** Whether a game language code (zh_cn, ja_jp, ko_kr, lzh...) is Chinese, Japanese or Korean. */
+	static boolean isCjk(@Nullable String code) {
+		if (code == null) return false;
+		return code.startsWith("zh_") || code.startsWith("ja_") || code.startsWith("ko_") || code.equals("lzh");
 	}
 
 	/**
@@ -66,19 +84,6 @@ public final class MapLabels {
 		int x = (int) Math.round(left) - MapLettering.HALO;
 		int y = (int) Math.round(top) - MapLettering.HALO;
 		g.blit(RenderPipelines.GUI_TEXTURED, label.texture(), x, y, 0.0F, 0.0F, label.width(), label.height(), label.width(), label.height());
-		return true;
-	}
-
-	/**
-	 * Draws a name in the atlas lettering whatever the Map Lettering setting says, in the given colors (the setup's
-	 * preview of the lettering). Returns false if some character has no glyph.
-	 */
-	public static boolean drawAlways(GuiGraphicsExtractor g, String text, double left, double top, int ink, int halo) {
-		if (!MapLettering.canLetter(text)) return false;
-		Label label = get(text, ink, halo);
-		if (label == null) return false;
-		g.blit(RenderPipelines.GUI_TEXTURED, label.texture(), (int) Math.round(left) - MapLettering.HALO, (int) Math.round(top) - MapLettering.HALO,
-			0.0F, 0.0F, label.width(), label.height(), label.width(), label.height());
 		return true;
 	}
 

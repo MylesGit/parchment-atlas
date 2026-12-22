@@ -68,10 +68,10 @@ moved into a sidecar file: `parent`, `tags`, `tilesTo`, `tilesToThis`, `borderTy
 
 ## Marker icons: `assets/<namespace>/textures/atlas/marker/<path>.png`
 
-Every icon found is offered in the marker picker: paths starting with `structure/` on its Structures tab, the rest on Symbols.
+Every icon found is offered in the editor's Legend with its name: paths starting with `structure/` under Structures, the rest under Symbols.
 
-- `<path>_colored.png` (optional): the icon's colored version, the same size. The editor's Colored checkbox switches
-  to it.
+- `<path>_colored.png` (optional): the icon's colored version, the same size. The editor's Default / Colored switch
+  picks it.
 - `assets/<namespace>/atlas/marker/<path>.json` (optional): `textureWidth`, `textureHeight`, `offsetX`, `offsetY`.
 - Name it in a language file as `marker.<namespace>.<path with dots>`, e.g.
   `"marker.mypack.custom.lighthouse": "Lighthouse"`.

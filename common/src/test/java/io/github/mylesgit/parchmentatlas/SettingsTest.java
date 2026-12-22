@@ -118,4 +118,25 @@ class SettingsTest {
 		assertEquals(1, calls[0], "setting the same value changes nothing");
 		assertFalse(Settings.on(Settings.Tab.MAP).isEmpty());
 	}
+
+	@Test
+	void everyDefaultIsOneOfTheListedChoices() {
+		AtlasConfig c = new AtlasConfig();
+		for (Settings.Setting s : Settings.all()) {
+			int v = s.get(c);
+			assertTrue(java.util.Arrays.stream(s.values()).anyMatch(x -> x == v), s.name() + " = " + v + " isn't among its choices");
+		}
+		assertEquals(java.util.List.of(0, 1, 2, 3), java.util.Arrays.stream(Settings.BIOME_BLEND.values()).boxed().toList());
+		assertEquals(java.util.List.of(0, 25, 50, 75, 100), java.util.Arrays.stream(Settings.MINIMAP_RIM_OPACITY.values()).boxed().toList());
+	}
+
+	@Test
+	void aSettingCountsAsChangedUntilItsReset() {
+		AtlasConfig c = new AtlasConfig();
+		for (Settings.Setting s : Settings.all()) assertFalse(s.isChanged(c), s.name() + " changed in a fresh config");
+		Settings.LABEL_SIZE.step(c, 1);
+		assertTrue(Settings.LABEL_SIZE.isChanged(c));
+		Settings.LABEL_SIZE.reset(c);
+		assertFalse(Settings.LABEL_SIZE.isChanged(c));
+	}
 }

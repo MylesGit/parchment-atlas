@@ -26,4 +26,22 @@ class IconOutlineTest {
 		int[] halo = IconOutline.grow(texture, 4, 2, 1);
 		for (int p : halo) assertEquals(0, p);
 	}
+
+	@Test
+	void boundsAreTheOpaquePart() {
+		// A 3x2 main image in a texture 4 pixels wide: a faint speck and the mip level beside it don't count.
+		int[] texture = {
+			0x20000000, 0xFF000000, 0, 0xFF000000,
+			0, 0xFF000000, 0xFF000000, 0xFF000000,
+		};
+		IconOutline.Bounds art = IconOutline.bounds(texture, 4, 3, 2);
+		assertEquals(new IconOutline.Bounds(1, 0, 3, 2), art);
+		assertEquals(2.0F, art.centerX());
+		assertEquals(new IconOutline.Bounds(0, 0, 3, 2), art.and(new IconOutline.Bounds(0, 1, 1, 2)));
+	}
+
+	@Test
+	void anEmptyImageCountsAsFull() {
+		assertEquals(new IconOutline.Bounds(0, 0, 2, 2), IconOutline.bounds(new int[4], 2, 2, 2));
+	}
 }

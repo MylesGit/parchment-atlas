@@ -38,6 +38,12 @@ public final class AtlasConfig {
 	public static final double[] MINIMAP_ZOOMS = {0.5, 1, 2, 4};
 
 	public static final int[] BOOK_SIZES = {70, 80, 90, 95, 100};
+	/** Minimap opacity choices, in percent: the map inside the rim, and the rim itself, are set apart. */
+	public static final int[] MINIMAP_OPACITIES = {25, 50, 75, 100};
+	/** The rim can go all the way: no leather at all. */
+	public static final int[] MINIMAP_RIM_OPACITIES = {0, 25, 50, 75, 100};
+	/** Marker name sizes on the map, in percent of the normal size. */
+	public static final int[] LABEL_SIZES = {100, 150, 200};
 	public static final int[] AUTOSAVE_MINUTES = {1, 2, 5, 10};
 
 	/** Share of the screen the book fills, in percent. */
@@ -86,6 +92,8 @@ public final class AtlasConfig {
 	public boolean seenMapMenu = false;
 	/** Whether the first-open guide has been shown and closed. */
 	public boolean seenGuide = false;
+	/** The mod version the atlas was last opened with, so an update is mentioned once. Not a setting. */
+	public @org.jspecify.annotations.Nullable String lastVersion;
 	/** The edge of the explored map drawn as torn paper. */
 	public boolean tornEdge = true;
 	/** The book's fold (the shading down the spine) drawn over the map, as if the atlas lay open. */
@@ -102,6 +110,21 @@ public final class AtlasConfig {
 	public boolean minimapRotate = false;
 	/** Shared markers ("Name (x, z)") in chat become links that add them to the atlas. */
 	public boolean chatLinks = true;
+	/**
+	 * Less movement on screen: 0 follows the game (on when Options > Accessibility > Screen Effects is 0%), 1 on,
+	 * 2 off. With it on, rings and pointers don't pulse and the minimap keeps north up.
+	 */
+	public int reduceMotion = 0;
+	/** Marker names on the map: an index into {@link #LABEL_SIZES}. */
+	public int labelSize = 0;
+	/** The player's arrow on the atlas; off for those who'd rather find themselves by landmarks. */
+	public boolean showPlayer = true;
+	/** The keyboard (and controller) crosshair eases onto a marker it passes close to. */
+	public boolean crosshairSnap = true;
+	/** How solid the minimap's map is, in percent (one of {@link #MINIMAP_OPACITIES}). */
+	public int minimapMapOpacity = 100;
+	/** How solid the minimap's leather rim is, in percent (one of {@link #MINIMAP_RIM_OPACITIES}). */
+	public int minimapRimOpacity = 100;
 
 	private static AtlasConfig instance = new AtlasConfig();
 
@@ -132,7 +155,9 @@ public final class AtlasConfig {
 	public static void resetToDefaults() {
 		java.util.List<String> recent = instance.recentMarkers;
 		boolean seenMapMenu = instance.seenMapMenu, seenGuide = instance.seenGuide;
+		String lastVersion = instance.lastVersion;
 		instance = new AtlasConfig();
+		instance.lastVersion = lastVersion;
 		instance.seenGuide = seenGuide;
 		instance.recentMarkers = recent;
 		instance.seenMapMenu = seenMapMenu;

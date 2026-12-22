@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.Trails;
+import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.render.PngEncoder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -14,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
@@ -277,28 +279,56 @@ public final class Theme {
 		if (outlines.containsKey(texture)) return outlines.get(texture);
 		Identifier result = null;
 		try {
-			Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(texture);
-			if (resource.isPresent()) {
-				BufferedImage image;
-				try (InputStream in = resource.get().open()) {
-					image = ImageIO.read(in);
+			BufferedImage image = readImage(texture);
+			if (image != null) {
+				int iw = Math.min(w, image.getWidth()), ih = Math.min(h, image.getHeight());
+				int[] pixels = image.getRGB(0, 0, iw, ih, null, 0, iw);
+				int[] halo = IconOutline.grow(pixels, iw, iw, ih);
+				Identifier id = ParchmentAtlas.id("outline/" + nextId++);
+				try (InputStream png = new ByteArrayInputStream(PngEncoder.encode(halo, iw + 2 * IconOutline.GROW, ih + 2 * IconOutline.GROW))) {
+					Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, NativeImage.read(png)));
 				}
-				if (image != null) {
-					int iw = Math.min(w, image.getWidth()), ih = Math.min(h, image.getHeight());
-					int[] pixels = image.getRGB(0, 0, iw, ih, null, 0, iw);
-					int[] halo = IconOutline.grow(pixels, iw, iw, ih);
-					Identifier id = ParchmentAtlas.id("outline/" + nextId++);
-					try (InputStream png = new ByteArrayInputStream(PngEncoder.encode(halo, iw + 2 * IconOutline.GROW, ih + 2 * IconOutline.GROW))) {
-						Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, NativeImage.read(png)));
-					}
-					result = id;
-				}
+				result = id;
 			}
 		} catch (Exception e) {
 			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't make the halo of {}", texture, e);
 		}
 		outlines.put(texture, result);
 		return result;
+	}
+
+	private static @Nullable BufferedImage readImage(Identifier texture) throws IOException {
+		Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(texture);
+		if (resource.isEmpty()) return null;
+		try (InputStream in = resource.get().open()) {
+			return ImageIO.read(in);
+		}
+	}
+
+	private static final Map<Identifier, IconOutline.Bounds> artBounds = new HashMap<>();
+
+	/**
+	 * How much of its image a marker icon's drawing fills, in its default and colored versions together, so switching
+	 * between them doesn't move or resize it. Read once and cached; the whole image if a texture can't be read.
+	 */
+	public static IconOutline.Bounds artBounds(MarkerTexture icon) {
+		return artBounds.computeIfAbsent(icon.id(), id -> {
+			IconOutline.Bounds art = artBounds(icon.texture(), icon.width(), icon.height());
+			return icon.colored() == null ? art : art.and(artBounds(icon.colored(), icon.width(), icon.height()));
+		});
+	}
+
+	private static IconOutline.Bounds artBounds(Identifier texture, int w, int h) {
+		try {
+			BufferedImage image = readImage(texture);
+			if (image != null) {
+				int iw = Math.min(w, image.getWidth()), ih = Math.min(h, image.getHeight());
+				return IconOutline.bounds(image.getRGB(0, 0, iw, ih, null, 0, iw), iw, iw, ih);
+			}
+		} catch (Exception e) {
+			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't measure the icon {}", texture, e);
+		}
+		return new IconOutline.Bounds(0, 0, w, h);
 	}
 
 	/** Frees the converted textures (after switching theme or reloading resource packs). */
@@ -311,6 +341,7 @@ public final class Theme {
 			if (outline != null) Minecraft.getInstance().getTextureManager().release(outline);
 		}
 		outlines.clear();
+		artBounds.clear();
 		for (Shade shade : shades.values()) {
 			if (shade != null) Minecraft.getInstance().getTextureManager().release(shade.texture());
 		}

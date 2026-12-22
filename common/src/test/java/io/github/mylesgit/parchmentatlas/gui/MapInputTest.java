@@ -22,6 +22,15 @@ class MapInputTest {
 	}
 
 	@Test
+	void theEditorKeepsTheHeightWhenThereIsOne() {
+		org.junit.jupiter.api.Assertions.assertArrayEquals(new int[]{120, -45, 64}, CoordinateQuery.parseWithHeight("120 64 -45"));
+		org.junit.jupiter.api.Assertions.assertArrayEquals(new int[]{120, -45}, CoordinateQuery.parseWithHeight("120, -45"));
+		org.junit.jupiter.api.Assertions.assertArrayEquals(new int[]{-1, 3, -59}, CoordinateQuery.parseWithHeight("-0.5 -58.5 3.9"));
+		assertNull(CoordinateQuery.parseWithHeight("120 99999 -45"), "no world is that tall");
+		assertNull(CoordinateQuery.parseWithHeight("home"));
+	}
+
+	@Test
 	void namesAreNotCoordinates() {
 		assertNull(xz("village"));
 		assertNull(xz("Diamonds at y=-58"));

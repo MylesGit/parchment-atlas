@@ -5,6 +5,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
+import java.util.function.IntUnaryOperator;
+import java.util.function.UnaryOperator;
+
 /**
  * Draws the atlas book at any size. The textures are Antique Atlas 4's "fullscreen" book: a left page with the
  * spine on a 256x256 sheet, and a mirrored right page on a second sheet. Each page is nine-sliced: corners stay
@@ -60,6 +63,34 @@ public final class BookRenderer {
 	/** The page border drawn over the map, so the map's edges fade into the parchment. */
 	public static void drawFrame(Blitter b, int x, int y, int width, int height) {
 		drawSpread(b, FRAME, FRAME_R, x, y, width, height);
+	}
+
+	/**
+	 * Lays the open book's blank page (paper, shading and worn border) over a rectangle of it, each row as solid as
+	 * {@code alphaAt} says (0 to 255), so what's drawn there fades into the page itself and not into a flat color.
+	 *
+	 * @param crease whether the page shows its binder shading, as in {@link #drawShade}
+	 */
+	public static void drawPageOver(GuiGraphicsExtractor g, int bookW, int bookH, int x0, int y0, int x1, int y1, boolean crease, IntUnaryOperator alphaAt) {
+		int paper = plainPaper() & 0xFFFFFF;
+		for (int y = y0; y < y1; y++) g.fill(x0, y, x1, y + 1, alphaAt.applyAsInt(y) << 24 | paper);
+		Theme.Shade left = Theme.shade(BOOK), right = Theme.shade(BOOK_R);
+		if (crease && left != null && right != null) {
+			drawSpread(rows(g, t -> (t.equals(BOOK) ? left : right).texture(), x0, y0, x1, y1, alphaAt), BOOK, BOOK_R, 0, 0, bookW, bookH);
+		}
+		drawSpread(rows(g, t -> Theme.texture(t, Theme.Kind.PAPER), x0, y0, x1, y1, alphaAt), FRAME, FRAME_R, 0, 0, bookW, bookH);
+	}
+
+	/** Draws only what falls inside a rectangle, one pixel row at a time, each with its own opacity. */
+	private static Blitter rows(GuiGraphicsExtractor g, UnaryOperator<Identifier> textures, int x0, int y0, int x1, int y1, IntUnaryOperator alphaAt) {
+		return (texture, x, y, u, v, w, h) -> {
+			int left = Math.max(x, x0), right = Math.min(x + w, x1);
+			if (left >= right) return;
+			for (int row = Math.max(y, y0); row < Math.min(y + h, y1); row++) {
+				g.blit(RenderPipelines.GUI_TEXTURED, textures.apply(texture), left, row, u + left - x, v + row - y, right - left, 1, SHEET, SHEET,
+					alphaAt.applyAsInt(row) << 24 | 0xFFFFFF);
+			}
+		};
 	}
 
 	/**
