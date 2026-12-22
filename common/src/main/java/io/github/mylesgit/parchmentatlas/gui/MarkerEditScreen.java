@@ -22,7 +22,6 @@ import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 import com.mojang.blaze3d.platform.InputConstants;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -45,39 +44,28 @@ public class MarkerEditScreen extends Screen {
 	private static final int LINE = 9;
 	/** Ruled note lines: this many on any book, and up to {@link #MAX_NOTE_LINES} where the page has room. */
 	private static final int NOTE_LINES = 3, MAX_NOTE_LINES = 6;
-	/** The Legend's rows: one icon and its name each, two to a row. */
-	private static final int ROW = 13;
-	/** How far, in pixels, the Legend's rows fade out where the list goes on below and, once scrolled, above. */
-	private static final int FADE = 20, FADE_TOP = 10;
-	private static final int ICON = 16;
-	/** The square left of a name in the Legend that an icon's drawing has to fit in, clear of the name and the row's edges. */
-	private static final int LEGEND_ICON = 11;
 	private static final int BUTTON_H = 16;
-	/** The small map of the spot. */
-	private static final int INSET_W = 76, INSET_H = 54;
+	/** The small map of the spot, and the marker's icon on it. */
+	private static final int INSET_W = 76, INSET_H = 54, ICON = 16;
 	private static final int COORD_W = 40;
 
 	private final AtlasScreen parent;
 	private final Identifier dimension;
 	/** The marker as it's being written: everything typed and picked here goes into it, and it decides what's saved. */
 	private final MarkerDraft draft;
+	private final Legend legend;
 
-	private @Nullable EditBox nameBox, searchBox;
+	private @Nullable EditBox nameBox;
 	private final Map<MarkerDraft.Axis, EditBox> spotBoxes = new EnumMap<>(MarkerDraft.Axis.class);
 	private @Nullable MultiLineEditBox noteBox;
 	/** The box that kept the marker from being saved, until it's typed in: its tooltip says why. */
 	private MarkerDraft.@Nullable Axis refused;
-	/** The icons used most recently, newest first, as the Legend's first section. */
-	private List<RecentMarkers.Entry> recent = List.of();
 	/** The markers to turn through with the previous and next links, and where this one is among them. */
 	private List<Marker> flip = List.of();
 	private int flipIndex = -1;
 	private @Nullable Pages pages;
-	/** How far the Legend is scrolled, in pixels. */
-	private int legendScroll;
-	private boolean scrolledToChoice;
-	/** Where the last click in the Legend picked an icon: picking can move the rows before a double-click's second click. */
-	private double pickedX = -1, pickedY = -1;
+	private @Nullable LegendPanel legendPanel;
+	private @Nullable TodoToggle todo;
 	/** Wheel movement over the note that hasn't added up to a line yet (touchpads send small steps). */
 	private double noteWheel;
 	/** Keeps the N or space that opened the editor out of the name, and the space that pressed Done out of a refused box. */
@@ -88,6 +76,7 @@ public class MarkerEditScreen extends Screen {
 		this.parent = parent;
 		this.dimension = dimension;
 		this.draft = draft;
+		this.legend = new Legend(draft, MarkerTextures::all, recentIcons());
 	}
 
 	/** Edits a marker. */
@@ -101,9 +90,13 @@ public class MarkerEditScreen extends Screen {
 	 * @param y the height you're at, for "mark where I'm standing" (so not the ground above a cave); empty for the ground's
 	 */
 	static MarkerEditScreen create(AtlasScreen parent, Identifier dimension, int x, OptionalInt y, int z) {
-		RecentMarkers.Entry look = RecentMarkers.decodeAll(AtlasConfig.get().recentMarkers).stream()
-			.filter(e -> MarkerTextures.has(e.icon())).findFirst().orElse(new RecentMarkers.Entry(MarkerTextures.DEFAULT, false));
+		RecentMarkers.Entry look = recentIcons().stream().findFirst().orElse(new RecentMarkers.Entry(MarkerTextures.DEFAULT, false));
 		return new MarkerEditScreen(parent, dimension, MarkerDraft.at(x, y, z, look, ground(dimension), MarkerEditScreen::hasColored));
+	}
+
+	/** The icons used most recently, newest first, without those that are no longer there. */
+	private static List<RecentMarkers.Entry> recentIcons() {
+		return RecentMarkers.decodeAll(AtlasConfig.get().recentMarkers).stream().filter(e -> MarkerTextures.has(e.icon())).toList();
 	}
 
 	private static MarkerDraft.Ground ground(Identifier dimension) {
@@ -119,20 +112,15 @@ public class MarkerEditScreen extends Screen {
 	 *
 	 * @param left       the left page's text column, left edge
 	 * @param leftRight  the left page's text column, right edge
-	 * @param right      the Legend's column, left edge
-	 * @param rightRight the Legend's column, right edge
-	 * @param top        the top of both columns
-	 * @param bottom     the bottom of both columns
+	 * @param legend     the right page's column
 	 */
-	record Pages(int left, int leftRight, int right, int rightRight, int top, int bottom,
-	             int nameY, int noteY, int noteLines, int whereY, int insetW, int insetH, int footerY, int buttonY,
-	             int flourishY, int searchY, int legendTop) {
+	record Pages(int left, int leftRight, LegendPanel.Area legend, int nameY, int noteY, int noteLines, int whereY,
+	             int insetW, int insetH, int footerY, int buttonY) {
 		static Pages compute(int[] area) {
-			int left = area[0] + OUTER, leftRight = area[4] - INNER, right = area[4] + INNER, rightRight = area[2] - OUTER;
-			int top = area[1] + 2, bottom = area[3];
-			int nameY = top;                      // "Name", then the lettered name on its line
+			int left = area[0] + OUTER, leftRight = area[4] - INNER;
+			int nameY = area[1] + 2;              // "Name", then the lettered name on its line
 			int noteY = nameY + 30;               // "Note" and To-do, then the ruled lines
-			int buttonY = bottom - BUTTON_H - 3;  // off the page's bottom edge
+			int buttonY = area[3] - BUTTON_H - 3; // off the page's bottom edge
 			int footerY = buttonY - 18;
 			// On a tall book the page's spare room goes half to more note lines and the rest to a bigger map.
 			int spare = footerY - 6 - (noteY + 10 + NOTE_LINES * LINE + 8 + 10) - INSET_H;
@@ -144,11 +132,8 @@ public class MarkerEditScreen extends Screen {
 			int insetW = Math.min(Math.max(INSET_W, insetH * 2), leftRight - left - COORD_W - 20);
 			if (insetW <= INSET_W) insetH = Math.min(INSET_H, insetH);
 			if (insetH < 24 || insetW < 32) insetH = insetW = 0;
-			int flourishY = top + 20;
-			int searchY = flourishY + 8;
-			int legendTop = searchY + 14;
-			return new Pages(left, leftRight, right, rightRight, top, bottom, nameY, noteY, noteLines, whereY, insetW, insetH,
-				footerY, buttonY, flourishY, searchY, legendTop);
+			LegendPanel.Area legend = new LegendPanel.Area(area[4] + INNER, area[2] - OUTER, nameY, buttonY - 4);
+			return new Pages(left, leftRight, legend, nameY, noteY, noteLines, whereY, insetW, insetH, footerY, buttonY);
 		}
 
 		int leftWidth() {
@@ -163,90 +148,6 @@ public class MarkerEditScreen extends Screen {
 		int coordX() {
 			return insetW > 0 ? left + insetW + 10 : left;
 		}
-
-		int columnW() {
-			return (rightRight - right) / 2;
-		}
-	}
-
-	// ---- the Legend's rows ------------------------------------------------------------------------------------
-
-	/** One row of the Legend: a section's heading, or up to two icons. */
-	private record Row(@Nullable Component heading, @Nullable Pick first, @Nullable Pick second) {
-	}
-
-	/** An icon in the Legend, in the style it's shown in (recent picks keep the style they were used in). */
-	private record Pick(MarkerTexture texture, boolean colored, boolean recent) {
-	}
-
-	/** The Legend: Recent (without the icon in use), Symbols, then Structures, filtered by the search. */
-	private List<Row> rows() {
-		String query = searchBox == null ? "" : searchBox.getValue().strip().toLowerCase(Locale.ROOT);
-		List<Row> rows = new ArrayList<>();
-		if (query.isEmpty()) {
-			List<Pick> picks = new ArrayList<>();
-			for (RecentMarkers.Entry e : recent) {
-				if (e.icon().equals(draft.icon())) continue;
-				picks.add(new Pick(MarkerTextures.get(e.icon()), e.colored(), true));
-			}
-			section(rows, "gui.parchment_atlas.marker.recent", picks);
-		}
-		for (boolean structures : new boolean[]{false, true}) {
-			List<Pick> picks = new ArrayList<>();
-			for (MarkerTexture t : MarkerTextures.all()) {
-				if (t.isStructure() != structures) continue;
-				if (!query.isEmpty() && !t.displayName().getString().toLowerCase(Locale.ROOT).contains(query)) continue;
-				picks.add(new Pick(t, draft.colored(), false));
-			}
-			section(rows, structures ? "gui.parchment_atlas.marker.structures" : "gui.parchment_atlas.marker.symbols", picks);
-		}
-		return rows;
-	}
-
-	private static void section(List<Row> rows, String heading, List<Pick> picks) {
-		if (picks.isEmpty()) return;
-		rows.add(new Row(Component.translatable(heading), null, null));
-		for (int i = 0; i < picks.size(); i += 2) rows.add(new Row(null, picks.get(i), i + 1 < picks.size() ? picks.get(i + 1) : null));
-	}
-
-	/** Every icon in the Legend's order (not the recent ones), for the arrow keys. */
-	private List<MarkerTexture> legendOrder() {
-		List<MarkerTexture> order = new ArrayList<>();
-		for (Row r : rows()) {
-			for (Pick p : new Pick[]{r.first(), r.second()}) if (p != null && !p.recent()) order.add(p.texture());
-		}
-		return order;
-	}
-
-	private int legendBottom(Pages p) {
-		return p.buttonY() - 4;
-	}
-
-	private int legendHeight(List<Row> rows) {
-		return rows.size() * ROW;
-	}
-
-	private int maxScroll(Pages p, List<Row> rows) {
-		return Math.max(0, legendHeight(rows) - (legendBottom(p) - p.legendTop()));
-	}
-
-	/** Scrolls the Legend so the chosen icon's row is in view, clear of the faded rows at either end. */
-	private void scrollToChoice(Pages p) {
-		List<Row> rows = rows();
-		for (int i = 0; i < rows.size(); i++) {
-			Row r = rows.get(i);
-			if (isChoice(r.first()) || isChoice(r.second())) {
-				int y = i * ROW, view = legendBottom(p) - p.legendTop();
-				if (y - FADE_TOP < legendScroll) legendScroll = y - FADE_TOP;
-				else if (y + ROW + FADE > legendScroll + view) legendScroll = y + ROW + FADE - view;
-				break;
-			}
-		}
-		legendScroll = Math.max(0, Math.min(legendScroll, maxScroll(p, rows)));
-	}
-
-	private boolean isChoice(@Nullable Pick pick) {
-		return pick != null && !pick.recent() && pick.texture().id().equals(draft.icon());
 	}
 
 	// ---- set up ------------------------------------------------------------------------------------------------
@@ -254,7 +155,6 @@ public class MarkerEditScreen extends Screen {
 	@Override
 	protected void init() {
 		super.init();
-		recent = RecentMarkers.decodeAll(AtlasConfig.get().recentMarkers).stream().filter(e -> MarkerTextures.has(e.icon())).toList();
 		Pages p = pages = Pages.compute(parent.pageArea(width, height));
 		if (draft.existing() != null) {
 			flip = parent.flipOrder(dimension);
@@ -289,7 +189,7 @@ public class MarkerEditScreen extends Screen {
 		// To-do, at the end of the Note line: a hand-drawn box that gets an ink X.
 		Component todoText = Component.translatable("gui.parchment_atlas.marker.todo");
 		int todoW = 12 + Ink.width(font, Ink.word(todoText));
-		addRenderableWidget(new TodoToggle(p.leftRight() - todoW, p.noteY() - 2, todoW, 11, todoText));
+		todo = addRenderableWidget(new TodoToggle(p.leftRight() - todoW, p.noteY() - 2, todoW, 11, todoText));
 
 		// X, Y and Z, each on its own dotted line. Pasting "x y z", "x z" or a shared "Name (x, z)" fills all three.
 		int cx = p.coordX() + 10, cy = p.insetY() + 2;
@@ -311,27 +211,10 @@ public class MarkerEditScreen extends Screen {
 		int doneW = Ink.width(font, Ink.word(CommonComponents.GUI_DONE)) + 12;
 		addRenderableWidget(new DoneBox(p.leftRight() - doneW, p.buttonY(), doneW, BUTTON_H - 1));
 
-		// The Legend: the search line, then the Default / Colored switch drawn on the title's flourish.
-		String oldSearch = searchBox != null ? searchBox.getValue() : "";
-		searchBox = new EditBox(font, p.right() + 12, p.searchY() + 1, p.rightRight() - p.right() - 12, 10, Component.translatable("gui.parchment_atlas.marker.search"));
-		searchBox.setBordered(false);
-		searchBox.setTextColor(Theme.ink());
-		searchBox.setTextShadow(false);
-		searchBox.setMaxLength(32);
-		searchBox.setValue(oldSearch);
-		searchBox.setResponder(text -> legendScroll = 0);
-		addRenderableWidget(searchBox);
-		int mid = (p.right() + p.rightRight()) / 2;
-		String defaultWord = Ink.word(Component.translatable("gui.parchment_atlas.marker.style.default"));
-		String coloredWord = Ink.word(Component.translatable("gui.parchment_atlas.marker.style.colored"));
-		int dw = Ink.width(font, defaultWord), cw = Ink.width(font, coloredWord);
-		addRenderableWidget(new LookWord(mid - 8 - dw, p.flourishY() - 4, dw, false));
-		addRenderableWidget(new LookWord(mid + 8, p.flourishY() - 4, cw, true));
-
-		if (!scrolledToChoice) {
-			scrollToChoice(p);
-			scrolledToChoice = true;
-		}
+		boolean opening = legendPanel == null;
+		legendPanel = new LegendPanel(parent, draft, legend, font, p.legend(), this::save);
+		legendPanel.addWidgets(this::addRenderableWidget);
+		if (opening) legend.scrollToChosen(p.legend().listHeight());
 	}
 
 	/**
@@ -365,16 +248,6 @@ public class MarkerEditScreen extends Screen {
 	private void showPasted() {
 		spotBoxes.forEach((axis, box) -> box.setValue(draft.text(axis)));
 		if (nameBox != null) nameBox.setValue(draft.name());
-	}
-
-	private void pickIcon(Identifier id) {
-		draft.icon(id);
-	}
-
-	/** Picks an icon from the keyboard and, with the narrator on, reads its name (it can't be seen to change). */
-	private void pickIconByKey(Identifier id) {
-		pickIcon(id);
-		if (minecraft.getNarrator().isActive()) minecraft.getNarrator().saySystemNow(MarkerTextures.get(id).displayName());
 	}
 
 	// ---- lettering ---------------------------------------------------------------------------------------------
@@ -445,27 +318,6 @@ public class MarkerEditScreen extends Screen {
 			String done = Ink.word(getMessage());
 			// Small capitals stand on the bottom five of a line's seven pixels, so they go a pixel up to look centered.
 			Ink.write(g, font, done, x0 + 6, y0 + (getHeight() - 7) / 2 - (MapLabels.letters(done) ? 1 : 0), ink);
-		}
-	}
-
-	/** One word of the Default / Colored switch on the Legend's flourish: in ink and underlined while in use. */
-	private final class LookWord extends Button {
-		private final boolean isColored;
-
-		LookWord(int bx, int by, int w, boolean coloredWord) {
-			super(bx, by, w, 11, Component.translatable(coloredWord ? "gui.parchment_atlas.marker.style.colored" : "gui.parchment_atlas.marker.style.default"),
-				b -> draft.colored(coloredWord), DEFAULT_NARRATION);
-			this.isColored = coloredWord;
-		}
-
-		@Override
-		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-			boolean inUse = draft.colored() == isColored;
-			boolean lit = isHovered() || isFocused();
-			int ink = inUse || lit ? Theme.ink() : Ink.faint(0x99);
-			int w = Ink.write(g, font, Ink.word(getMessage()), getX(), getY() + 2, ink);
-			if (inUse) g.fill(getX(), getY() + 10, getX() + w, getY() + 11, Theme.ink());
-			else if (lit) g.fill(getX(), getY() + 10, getX() + w, getY() + 11, Theme.hover());
 		}
 	}
 
@@ -623,22 +475,16 @@ public class MarkerEditScreen extends Screen {
 			Ink.write(g, font, count, (p.left() + p.leftRight() - cw) / 2, p.footerY() + 4, Theme.inkSoft());
 		}
 
-		// ---- right page: the Legend ----
-		drawLegendTitle(g, p);
-		drawSearch(g, p);
-		tooltip = drawLegend(g, p, mouseX, mouseY, tooltip);
+		// ---- right page ----
+		Component legendTooltip = legendPanel == null ? null : legendPanel.draw(g, mouseX, mouseY);
+		if (legendTooltip != null) tooltip = legendTooltip;
 
 		super.extractRenderState(g, mouseX, mouseY, delta);
 
-		if (searchBox != null && searchBox.getValue().isEmpty() && !searchBox.isFocused()) {
-			g.text(font, Component.translatable("gui.parchment_atlas.marker.search_hint"), searchBox.getX(), searchBox.getY(), Ink.faint(0x99), false);
-		}
 		if (tooltip == null && inside(mouseX, mouseY, p.left(), p.nameY(), p.leftWidth(), 26)) {
 			tooltip = Component.translatable("gui.parchment_atlas.marker.keys_hint");
-		} else if (tooltip == null && hovered(TodoToggle.class, mouseX, mouseY)) {
+		} else if (tooltip == null && todo != null && todo.isMouseOver(mouseX, mouseY)) {
 			tooltip = Component.translatable("gui.parchment_atlas.marker.task.tooltip");
-		} else if (tooltip == null && !current.hasColored() && hoveredLook(true, mouseX, mouseY)) {
-			tooltip = Component.translatable("gui.parchment_atlas.marker.one_style");
 		}
 		if (tooltip != null) {
 			ParchmentTooltip.draw(g, font, font.split(tooltip, 200), mouseX, mouseY, width, height);
@@ -647,20 +493,6 @@ public class MarkerEditScreen extends Screen {
 			ParchmentTooltip.draw(g, font, font.split(Component.translatable("gui.parchment_atlas.marker.coords.invalid"), 200),
 				box.getX() + box.getWidth(), box.getY(), width, height);
 		}
-	}
-
-	private boolean hovered(Class<?> type, int mouseX, int mouseY) {
-		for (var child : children()) {
-			if (type.isInstance(child) && child instanceof Button b && over(b, mouseX, mouseY)) return true;
-		}
-		return false;
-	}
-
-	private boolean hoveredLook(boolean coloredWord, int mouseX, int mouseY) {
-		for (var child : children()) {
-			if (child instanceof LookWord w && w.isColored == coloredWord && over(w, mouseX, mouseY)) return true;
-		}
-		return false;
 	}
 
 	/**
@@ -751,109 +583,6 @@ public class MarkerEditScreen extends Screen {
 		}
 	}
 
-	/** "Legend", lettered large, over a flourish that carries the Default / Colored switch. */
-	private void drawLegendTitle(GuiGraphicsExtractor g, Pages p) {
-		String title = Component.translatable("gui.parchment_atlas.marker.legend").getString();
-		int mid = (p.right() + p.rightRight()) / 2;
-		if (MapLabels.letters(title)) {
-			Ink.writeLarge(g, title, mid - MapLettering.width(title), p.top(), Theme.ink());
-		} else {
-			g.text(font, title, mid - font.width(title) / 2, p.top() + 4, Theme.ink(), false);
-		}
-		// The flourish: a rule each side of the switch's words, with a diamond between them.
-		int y = p.flourishY() + 2, reach = Math.min(66, (p.rightRight() - p.right()) / 2 - 4);
-		int inner = 0;
-		for (var child : children()) {
-			if (child instanceof LookWord w) inner = Math.max(inner, Math.abs((w.isColored ? w.getX() + w.getWidth() : w.getX()) - mid));
-		}
-		inner += 5;
-		if (reach > inner + 4) {
-			g.fill(mid - reach, y, mid - inner, y + 1, Theme.ink());
-			g.fill(mid + inner, y, mid + reach, y + 1, Theme.ink());
-			g.fill(mid - reach - 2, y, mid - reach - 1, y + 1, Theme.ink());
-			g.fill(mid + reach + 1, y, mid + reach + 2, y + 1, Theme.ink());
-		}
-		for (int k = 0; k < 3; k++) {
-			g.fill(mid - 2 + k, y - k, mid + 3 - k, y - k + 1, Theme.ink());
-			g.fill(mid - 2 + k, y + k, mid + 3 - k, y + k + 1, Theme.ink());
-		}
-	}
-
-	/** The search line: a small magnifying glass and an ink rule under the typing. */
-	private void drawSearch(GuiGraphicsExtractor g, Pages p) {
-		int sx = p.right(), sy = p.searchY();
-		int ink = searchBox != null && searchBox.isFocused() ? Theme.ink() : Theme.inkSoft();
-		g.fill(sx + 1, sy + 1, sx + 5, sy + 2, ink);
-		g.fill(sx + 1, sy + 5, sx + 5, sy + 6, ink);
-		g.fill(sx, sy + 2, sx + 1, sy + 5, ink);
-		g.fill(sx + 5, sy + 2, sx + 6, sy + 5, ink);
-		g.fill(sx + 5, sy + 6, sx + 6, sy + 7, ink);
-		g.fill(sx + 6, sy + 7, sx + 8, sy + 9, ink);
-		g.fill(sx, sy + 11, p.rightRight(), sy + 12, ink);
-	}
-
-	/** The Legend's rows, scrolled and clipped, with a thin ink scrollbar. Returns the tooltip to show, if any. */
-	private @Nullable Component drawLegend(GuiGraphicsExtractor g, Pages p, int mouseX, int mouseY, @Nullable Component tooltip) {
-		List<Row> rows = rows();
-		legendScroll = Math.max(0, Math.min(legendScroll, maxScroll(p, rows)));
-		int top = p.legendTop(), bottom = legendBottom(p);
-		if (rows.isEmpty()) {
-			g.text(font, Component.translatable("gui.parchment_atlas.marker.no_icons"), p.right(), top + 2, Theme.inkSoft(), false);
-			return tooltip;
-		}
-		g.enableScissor(p.right() - 2, top, p.rightRight() + 1, bottom);
-		for (int i = 0; i < rows.size(); i++) {
-			int ry = top + i * ROW - legendScroll;
-			if (ry + ROW < top || ry > bottom) continue;
-			Row r = rows.get(i);
-			if (r.heading() != null) {
-				int w = Ink.write(g, font, r.heading().getString(), p.right(), ry + 3, Theme.inkSoft());
-				g.fill(p.right() + w + 4, ry + 6, p.rightRight(), ry + 7, Ink.faint(0x40));
-				continue;
-			}
-			Pick[] picks = {r.first(), r.second()};
-			for (int c = 0; c < 2; c++) {
-				Pick pick = picks[c];
-				if (pick == null) continue;
-				int cx = p.right() + c * p.columnW(), cw = p.columnW() - 2;
-				boolean hover = inside(mouseX, mouseY, cx - 2, ry, cw, ROW) && mouseY >= top && mouseY < bottom;
-				if (isChoice(pick)) {
-					g.fill(cx - 2, ry, cx - 2 + cw, ry + ROW - 1, Theme.selected());
-					g.fill(cx - 2, ry + ROW - 1, cx - 2 + cw, ry + ROW, Theme.ink());
-				} else if (hover) {
-					g.fill(cx - 2, ry, cx - 2 + cw, ry + ROW, Theme.hover());
-				}
-				MarkerTexture t = pick.texture();
-				// Icons share one scale, except art that fills its texture (the End City): that shrinks to fit the row.
-				IconOutline.Bounds art = Theme.artBounds(t);
-				float scale = Math.min(ICON / (float) Math.max(t.width(), t.height()), LEGEND_ICON / (float) Math.max(art.width(), art.height()));
-				float ox = cx + 5 - (t.offsetX() + art.centerX()) * scale;
-				float oy = ry + ROW / 2.0F - (t.offsetY() + art.centerY()) * scale;
-				t.draw(g, ox, oy, scale, pick.colored() && t.hasColored(), 1.0F);
-				Component name = t.displayName();
-				g.text(font, Ink.fit(font, name.getString(), cw - 16), cx + 14, ry + 3, Theme.ink(), false);
-				if (hover && font.width(name) > cw - 16) tooltip = name;
-			}
-		}
-		int max = maxScroll(p, rows);
-		// Rows ease into the paper where the list goes on past the page, instead of being cut off.
-		if (legendScroll < max) parent.fadeIntoPage(g, p.right() - 2, bottom - FADE, p.rightRight() + 1, bottom, false);
-		if (legendScroll > 0) parent.fadeIntoPage(g, p.right() - 2, top, p.rightRight() + 1, top + FADE_TOP, true);
-		g.disableScissor();
-		if (max > 0) {
-			int track = bottom - top, knob = Math.max(12, track * track / (track + max));
-			int ky = top + (track - knob) * legendScroll / max;
-			int bx = p.rightRight() + 3;
-			g.fill(bx + 1, top, bx + 2, bottom, Ink.faint(0x40));
-			g.fill(bx, ky, bx + 3, ky + knob, Theme.ink());
-		}
-		return tooltip;
-	}
-
-	private static boolean over(@Nullable Button b, double mx, double my) {
-		return b != null && inside(mx, my, b.getX(), b.getY(), b.getWidth(), b.getHeight());
-	}
-
 	private static boolean inside(double mx, double my, int x0, int y0, int w, int h) {
 		return mx >= x0 && mx < x0 + w && my >= y0 && my < y0 + h;
 	}
@@ -874,7 +603,7 @@ public class MarkerEditScreen extends Screen {
 		// While typing the name or a search, Up/Down pick the icon before or after in the Legend and Shift+Up/Down
 		// switch Colored (Tab still moves on to the buttons, where the arrow keys move between them as usual).
 		boolean up = event.key() == InputConstants.KEY_UP, down = event.key() == InputConstants.KEY_DOWN;
-		boolean inNameOrSearch = getFocused() == nameBox || getFocused() == searchBox;
+		boolean inNameOrSearch = getFocused() == nameBox || legendPanel != null && legendPanel.isSearching();
 		if ((up || down) && inNameOrSearch) {
 			if (event.hasShiftDown()) {
 				draft.colored(!draft.colored());
@@ -882,14 +611,9 @@ public class MarkerEditScreen extends Screen {
 					minecraft.getNarrator().saySystemNow(Component.translatable(draft.colored() ? "gui.parchment_atlas.marker.style.colored" : "gui.parchment_atlas.marker.style.default"));
 				}
 			} else {
-				List<MarkerTexture> order = legendOrder();
-				if (!order.isEmpty()) {
-					int i = -1;
-					for (int k = 0; k < order.size(); k++) if (order.get(k).id().equals(draft.icon())) i = k;
-					int next = i < 0 ? (up ? order.size() - 1 : 0) : Math.floorMod(i + (up ? -1 : 1), order.size());
-					pickIconByKey(order.get(next).id());
-					if (pages != null) scrollToChoice(pages);
-				}
+				MarkerTexture picked = legendPanel == null ? null : legendPanel.step(up ? -1 : 1);
+				// With the narrator on, its name is read: it can't be seen to change.
+				if (picked != null && minecraft.getNarrator().isActive()) minecraft.getNarrator().saySystemNow(picked.displayName());
 			}
 			return true;
 		}
@@ -915,11 +639,7 @@ public class MarkerEditScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-		Pages p = pages;
-		if (p != null && inside(mouseX, mouseY, p.right() - 2, p.legendTop(), p.rightRight() - p.right() + 8, legendBottom(p) - p.legendTop())) {
-			legendScroll = Math.max(0, Math.min(legendScroll - (int) Math.round(scrollY * ROW * 2), maxScroll(p, rows())));
-			return true;
-		}
+		if (legendPanel != null && legendPanel.mouseScrolled(mouseX, mouseY, scrollY)) return true;
 		// The note scrolls by whole lines, so its text stays on the rules.
 		if (noteBox != null && noteBox.isMouseOver(mouseX, mouseY)) {
 			noteWheel += scrollY;
@@ -945,29 +665,7 @@ public class MarkerEditScreen extends Screen {
 			return true;
 		}
 
-		int top = p.legendTop(), bottom = legendBottom(p);
-		if (my >= top && my < bottom && mx >= p.right() - 2 && mx < p.rightRight()) {
-			// The second click of a double-click saves what the first one picked, wherever its row went since.
-			if (doubleClick && Math.abs(mx - pickedX) < 3 && Math.abs(my - pickedY) < 3) {
-				save();
-				return true;
-			}
-			int i = (int) ((my - top + legendScroll) / ROW);
-			List<Row> rows = rows();
-			if (i >= 0 && i < rows.size()) {
-				Row r = rows.get(i);
-				int c = mx < p.right() + p.columnW() - 2 ? 0 : 1;
-				Pick pick = c == 0 ? r.first() : r.second();
-				if (pick != null) {
-					pickIcon(pick.texture().id());
-					if (pick.recent()) draft.colored(pick.colored());
-					scrollToChoice(p);
-					pickedX = mx;
-					pickedY = my;
-					return true;
-				}
-			}
-		}
+		if (legendPanel != null && legendPanel.mouseClicked(mx, my, doubleClick)) return true;
 		return super.mouseClicked(event, doubleClick);
 	}
 }
