@@ -42,7 +42,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -138,6 +137,8 @@ public class AtlasScreen extends Screen {
 	private long aimMovedAt;
 	/** The marker the crosshair last eased onto, so the next step can leave it instead of being pulled back. */
 	private @Nullable UUID snappedTo;
+	/** The marker Tab last went to. Unlike {@link #snappedTo} it's kept when the mouse moves, so Tab still goes on from it. */
+	private @Nullable UUID tabbedTo;
 	/** How long the crosshair rests before the narrator reads what's under it, in milliseconds. */
 	private static final long AIM_NARRATION_DELAY = 500;
 	/** The "?" overlay listing every shortcut. */
@@ -1691,36 +1692,24 @@ public class AtlasScreen extends Screen {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		Identifier dimension = viewedDimension();
 		if (markersHidden || storage == null || dimension == null) return false;
-		List<Marker> markers = new ArrayList<>(storage.markers().in(dimension));
+		List<Marker> markers = MarkerFlip.readingOrder(storage.markers().in(dimension));
 		if (markers.isEmpty()) return false;
-		markers.sort(Comparator.comparingInt(Marker::z).thenComparingInt(Marker::x));
-		double cx = camera.centerX(), cz = camera.centerZ();
-		// The first one after the middle of the map (or before it, going back), wrapping round at the ends.
-		Marker to = null;
-		if (direction > 0) {
-			for (Marker m : markers) {
-				if (m.z() + 0.5 > cz + 0.01 || (Math.abs(m.z() + 0.5 - cz) <= 0.01 && m.x() + 0.5 > cx + 0.01)) {
-					to = m;
-					break;
-				}
-			}
-			if (to == null) to = markers.getFirst();
-		} else {
-			for (int i = markers.size() - 1; i >= 0; i--) {
-				Marker m = markers.get(i);
-				if (m.z() + 0.5 < cz - 0.01 || (Math.abs(m.z() + 0.5 - cz) <= 0.01 && m.x() + 0.5 < cx - 0.01)) {
-					to = m;
-					break;
-				}
-			}
-			if (to == null) to = markers.getLast();
-		}
+		UUID last = snappedTo != null ? snappedTo : tabbedTo;
+		int at = last == null ? -1 : MarkerFlip.indexOf(markers, last);
+		// On from the marker the crosshair is on; if it's on none (or was moved off since), on from the spot it's at.
+		Marker to = at >= 0 && underAim(markers.get(at)) ? MarkerFlip.step(markers, at, direction)
+			: MarkerFlip.stepFrom(markers, camera.worldX(aimX()), camera.worldZ(aimY()), direction);
 		centerOn(to.x() + 0.5, to.z() + 0.5);
 		keyboardAim = true;
-		snappedTo = to.id();
+		snappedTo = tabbedTo = to.id();
 		aimMovedAt = 0;
 		narrate(Component.translatable("gui.parchment_atlas.narrate.marker", displayName(to), markers.indexOf(to) + 1, markers.size()));
 		return true;
+	}
+
+	/** Whether the crosshair is still on a marker it was centered on (within a pixel or so: the map snaps to whole pixels). */
+	private boolean underAim(Marker marker) {
+		return Math.hypot(worldToBookX(marker.x() + 0.5) - aimX(), worldToBookY(marker.z() + 0.5) - aimY()) <= 1.5;
 	}
 
 	/** Says something right away when the game's narrator is on (Ctrl+B); nothing otherwise. */

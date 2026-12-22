@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- `Tab` and `Shift+Tab` on the map go through every marker again while the marker list is open, instead of staying on one, and no longer skip a marker that shares its block with another.
+
 ## 1.5.0
 
 - The scroll wheel zooms one step per notch, and a touchpad's small scrolls add up to a step instead of jumping several levels. `=` and `_` zoom too, like `+` and `-`.
