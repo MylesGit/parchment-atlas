@@ -84,9 +84,17 @@ final class MapCamera {
 	 * pixels): with the list open that's the map to the right of the list, not the middle of the whole page.
 	 */
 	void centerOn(double worldX, double worldZ, int visibleLeft) {
-		double visibleMiddle = (visibleLeft + left + width) / 2.0;
-		centerX = worldX - (visibleMiddle - (left + width / 2.0)) / pixelsPerBlock();
+		centerX = worldX - (visibleMiddleX(visibleLeft) - (left + width / 2.0)) / pixelsPerBlock();
 		centerZ = worldZ;
+	}
+
+	/** The middle of the part of the map you can see, in book pixels (see {@link #centerOn}). */
+	double visibleMiddleX(int visibleLeft) {
+		return (visibleLeft + left + width) / 2.0;
+	}
+
+	double middleY() {
+		return top + height / 2.0;
 	}
 
 	/** Moves the map with the mouse or keys: the art follows a drag of {@code dx}, {@code dy} book pixels. */

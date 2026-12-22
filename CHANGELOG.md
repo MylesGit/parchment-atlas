@@ -6,6 +6,10 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- `Enter` at the crosshair does what a click does for grouped markers: on a group it zooms in, and on markers stacked on one spot it lets you pick one. Before, it opened the menu for an empty spot.
+- `Tab` to a marker inside a group shows that marker on its own under the crosshair, and `Enter` opens its menu. The same goes for one of several markers on the same block. `C` copies its coordinates.
+- A marker you drag, pick in the list or reach with the keyboard is drawn over a group's count instead of under it.
+- Zooming in on a group with the marker list open centers it in the part of the map you can see, not behind the list.
 - `Tab` and `Shift+Tab` on the map go through every marker again while the marker list is open, instead of staying on one, and no longer skip a marker that shares its block with another.
 - `Ctrl+Z` always takes back the latest thing you did. After adding a shared map or using an earlier atlas, making a marker a to-do or dropping in a marker file no longer makes it undo the map or the atlas switch first.
 - A notice that offers an undo goes away once that's been undone or you've done something else, instead of coming back and undoing a different change when clicked.
