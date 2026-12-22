@@ -274,7 +274,6 @@ public class MarkerEditScreen extends Screen {
 		nameBox.setMaxLength(48);
 		nameBox.setValue(oldName);
 		addWidget(nameBox);
-		setInitialFocus(nameBox);
 
 		// The note, on ruled lines. Enter saves (see keyPressed), so it wraps instead of taking new lines.
 		String oldNote = noteBox != null ? noteBox.getValue() : existing != null ? existing.note() : "";
@@ -347,6 +346,15 @@ public class MarkerEditScreen extends Screen {
 			scrollToChoice(p);
 			scrolledToChoice = true;
 		}
+	}
+
+	/**
+	 * The editor always opens ready to type the name. The game calls this after {@link #init}; its own version moves
+	 * the focus one Tab further when the last key was Tab or an arrow, which would leave the name for the note.
+	 */
+	@Override
+	protected void setInitialFocus() {
+		if (nameBox != null) setInitialFocus(nameBox);
 	}
 
 	private EditBox coordBox(int bx, int by, String value, String narration) {
