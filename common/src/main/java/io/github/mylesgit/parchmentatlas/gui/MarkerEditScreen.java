@@ -288,7 +288,7 @@ public class MarkerEditScreen extends Screen {
 
 		// To-do, at the end of the Note line: a hand-drawn box that gets an ink X.
 		Component todoText = Component.translatable("gui.parchment_atlas.marker.todo");
-		int todoW = 12 + letteredWidth(word(todoText));
+		int todoW = 12 + Ink.width(font, Ink.word(todoText));
 		addRenderableWidget(new TodoToggle(p.leftRight() - todoW, p.noteY() - 2, todoW, 11, todoText));
 
 		// X, Y and Z, each on its own dotted line. Pasting "x y z", "x z" or a shared "Name (x, z)" fills all three.
@@ -308,7 +308,7 @@ public class MarkerEditScreen extends Screen {
 			Component deleteText = Component.translatable("gui.parchment_atlas.marker.delete");
 			addRenderableWidget(new InkButton(p.left(), p.buttonY(), font.width(deleteText) + 8, BUTTON_H, deleteText, b -> delete(), false).danger());
 		}
-		int doneW = letteredWidth(word(CommonComponents.GUI_DONE)) + 12;
+		int doneW = Ink.width(font, Ink.word(CommonComponents.GUI_DONE)) + 12;
 		addRenderableWidget(new DoneBox(p.leftRight() - doneW, p.buttonY(), doneW, BUTTON_H - 1));
 
 		// The Legend: the search line, then the Default / Colored switch drawn on the title's flourish.
@@ -322,9 +322,9 @@ public class MarkerEditScreen extends Screen {
 		searchBox.setResponder(text -> legendScroll = 0);
 		addRenderableWidget(searchBox);
 		int mid = (p.right() + p.rightRight()) / 2;
-		String defaultWord = word(Component.translatable("gui.parchment_atlas.marker.style.default"));
-		String coloredWord = word(Component.translatable("gui.parchment_atlas.marker.style.colored"));
-		int dw = letteredWidth(defaultWord), cw = letteredWidth(coloredWord);
+		String defaultWord = Ink.word(Component.translatable("gui.parchment_atlas.marker.style.default"));
+		String coloredWord = Ink.word(Component.translatable("gui.parchment_atlas.marker.style.colored"));
+		int dw = Ink.width(font, defaultWord), cw = Ink.width(font, coloredWord);
 		addRenderableWidget(new LookWord(mid - 8 - dw, p.flourishY() - 4, dw, false));
 		addRenderableWidget(new LookWord(mid + 8, p.flourishY() - 4, cw, true));
 
@@ -379,38 +379,9 @@ public class MarkerEditScreen extends Screen {
 
 	// ---- lettering ---------------------------------------------------------------------------------------------
 
-	/** A word as the page writes it: all small capitals where it's lettered, as it's written in the game's font. */
-	private static String word(Component text) {
-		String written = text.getString(), small = written.toLowerCase(Locale.ROOT);
-		return MapLabels.letters(small) ? small : written;
-	}
-
-	/** Width of text in the atlas's lettering, or in the game's font where it can't be lettered. */
-	private int letteredWidth(String text) {
-		return MapLabels.letters(text) ? MapLettering.width(text) : font.width(text);
-	}
-
-	/** Text in the atlas's lettering, or in the game's font (on the same baseline) where it can't be lettered. Returns its width. */
-	private int letter(GuiGraphicsExtractor g, String text, int lx, int ly, int ink) {
-		if (MapLabels.drawAt(g, text, lx, ly, ink)) return MapLettering.width(text);
-		g.text(font, text, lx, ly, ink, false);
-		return font.width(text);
-	}
-
-	/** Text shortened with "…" to fit a width in the game's font. */
-	private String fitText(String text, int maxW) {
-		if (font.width(text) <= maxW) return text;
-		return font.plainSubstrByWidth(text, maxW - font.width("…")).stripTrailing() + "…";
-	}
-
 	/** A page label: soft ink, small capitals after the first letter. */
 	private void label(GuiGraphicsExtractor g, String key, int lx, int ly) {
-		letter(g, Component.translatable(key).getString(), lx, ly, Theme.inkSoft());
-	}
-
-	/** Faint ink for ruled lines and things that are off. */
-	private static int faint(int alpha) {
-		return (Theme.inkSoft() & 0xFFFFFF) | (alpha << 24);
+		Ink.write(g, font, Component.translatable(key).getString(), lx, ly, Theme.inkSoft());
 	}
 
 	private static void dotted(GuiGraphicsExtractor g, int x0, int y0, int w, int argb) {
@@ -443,7 +414,7 @@ public class MarkerEditScreen extends Screen {
 					g.fill(bx + 9 - k, by - 1 + k, bx + 10 - k, by + k, Theme.ink());
 				}
 			}
-			letter(g, word(getMessage()), bx + 12, by, ink);
+			Ink.write(g, font, Ink.word(getMessage()), bx + 12, by, ink);
 		}
 	}
 
@@ -471,9 +442,9 @@ public class MarkerEditScreen extends Screen {
 			g.fill(x0 + 1, y1 - thick, x1 - 1, y1, ink);
 			g.fill(x0, y0 + 1, x0 + thick, y1 - 1, ink);
 			g.fill(x1 - thick, y0 + 1, x1, y1 - 1, ink);
-			String done = word(getMessage());
+			String done = Ink.word(getMessage());
 			// Small capitals stand on the bottom five of a line's seven pixels, so they go a pixel up to look centered.
-			letter(g, done, x0 + 6, y0 + (getHeight() - 7) / 2 - (MapLabels.letters(done) ? 1 : 0), ink);
+			Ink.write(g, font, done, x0 + 6, y0 + (getHeight() - 7) / 2 - (MapLabels.letters(done) ? 1 : 0), ink);
 		}
 	}
 
@@ -491,8 +462,8 @@ public class MarkerEditScreen extends Screen {
 		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 			boolean inUse = draft.colored() == isColored;
 			boolean lit = isHovered() || isFocused();
-			int ink = inUse || lit ? Theme.ink() : faint(0x99);
-			int w = letter(g, word(getMessage()), getX(), getY() + 2, ink);
+			int ink = inUse || lit ? Theme.ink() : Ink.faint(0x99);
+			int w = Ink.write(g, font, Ink.word(getMessage()), getX(), getY() + 2, ink);
 			if (inUse) g.fill(getX(), getY() + 10, getX() + w, getY() + 11, Theme.ink());
 			else if (lit) g.fill(getX(), getY() + 10, getX() + w, getY() + 11, Theme.hover());
 		}
@@ -519,7 +490,7 @@ public class MarkerEditScreen extends Screen {
 		@Override
 		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 			boolean lit = isHovered() || isFocused();
-			String name = fitText(AtlasScreen.displayName(target), getWidth() - font.width("‹ "));
+			String name = Ink.fit(font, AtlasScreen.displayName(target), getWidth() - font.width("‹ "));
 			String shown = step < 0 ? "‹ " + name : name + " ›";
 			int tx = step < 0 ? getX() : getX() + getWidth() - font.width(shown);
 			g.text(font, shown, tx, getY() + 1, lit ? Theme.ink() : Theme.inkSoft(), false);
@@ -624,10 +595,10 @@ public class MarkerEditScreen extends Screen {
 		for (int i = 1; i <= p.noteLines(); i++) {
 			int ly = p.noteY() + 10 + i * LINE;
 			boolean typing = noteBox != null && noteBox.isFocused();
-			g.fill(p.left(), ly, p.leftRight(), ly + 1, typing && i == 1 ? faint(0x80) : faint(0x40));
+			g.fill(p.left(), ly, p.leftRight(), ly + 1, typing && i == 1 ? Ink.faint(0x80) : Ink.faint(0x40));
 		}
 		if (noteBox != null && noteBox.getValue().isEmpty() && !noteBox.isFocused()) {
-			g.text(font, Component.translatable("gui.parchment_atlas.marker.note_hint"), p.left(), p.noteY() + 10, faint(0x99), false);
+			g.text(font, Component.translatable("gui.parchment_atlas.marker.note_hint"), p.left(), p.noteY() + 10, Ink.faint(0x99), false);
 		}
 		drawNote(g, p, mouseX, mouseY, delta);
 
@@ -635,9 +606,9 @@ public class MarkerEditScreen extends Screen {
 		if (p.insetW() > 0) drawInset(g, p, current, draft.x(), draft.z());
 		for (MarkerDraft.Axis axis : MarkerDraft.Axis.values()) {
 			EditBox box = spotBoxes.get(axis);
-			letter(g, axis.name(), p.coordX(), box.getY(), Theme.inkSoft());
+			Ink.write(g, font, axis.name(), p.coordX(), box.getY(), Theme.inkSoft());
 			boolean valid = draft.readable(axis);
-			int line = !valid ? InkButton.dangerInk() : box.isFocused() ? ink : faint(0x99);
+			int line = !valid ? InkButton.dangerInk() : box.isFocused() ? ink : Ink.faint(0x99);
 			dotted(g, box.getX(), box.getY() + 9, COORD_W, line);
 			if (inside(mouseX, mouseY, p.coordX(), box.getY() - 2, COORD_W + 12, 12)) {
 				tooltip = Component.translatable(!valid ? "gui.parchment_atlas.marker.coords.invalid"
@@ -646,10 +617,10 @@ public class MarkerEditScreen extends Screen {
 		}
 
 		if (flip.size() > 1 && flipIndex >= 0) {
-			g.fill(p.left(), p.footerY(), p.leftRight(), p.footerY() + 1, faint(0x40));
+			g.fill(p.left(), p.footerY(), p.leftRight(), p.footerY() + 1, Ink.faint(0x40));
 			String count = Component.translatable("gui.parchment_atlas.marker.flip_count", flipIndex + 1, flip.size()).getString().toLowerCase(Locale.ROOT);
-			int cw = letteredWidth(count);
-			letter(g, count, (p.left() + p.leftRight() - cw) / 2, p.footerY() + 4, Theme.inkSoft());
+			int cw = Ink.width(font, count);
+			Ink.write(g, font, count, (p.left() + p.leftRight() - cw) / 2, p.footerY() + 4, Theme.inkSoft());
 		}
 
 		// ---- right page: the Legend ----
@@ -660,7 +631,7 @@ public class MarkerEditScreen extends Screen {
 		super.extractRenderState(g, mouseX, mouseY, delta);
 
 		if (searchBox != null && searchBox.getValue().isEmpty() && !searchBox.isFocused()) {
-			g.text(font, Component.translatable("gui.parchment_atlas.marker.search_hint"), searchBox.getX(), searchBox.getY(), faint(0x99), false);
+			g.text(font, Component.translatable("gui.parchment_atlas.marker.search_hint"), searchBox.getX(), searchBox.getY(), Ink.faint(0x99), false);
 		}
 		if (tooltip == null && inside(mouseX, mouseY, p.left(), p.nameY(), p.leftWidth(), 26)) {
 			tooltip = Component.translatable("gui.parchment_atlas.marker.keys_hint");
@@ -703,7 +674,7 @@ public class MarkerEditScreen extends Screen {
 		String value = box.getValue();
 		boolean empty = value.isEmpty();
 		String shown = empty ? current.displayName().getString() : value;
-		int ink = empty ? faint(0x80) : Theme.ink();
+		int ink = empty ? Ink.faint(0x80) : Theme.ink();
 		int lineY = p.nameY() + 26;
 		int avail = p.leftWidth() - 8;
 		boolean typing = box.isFocused();
@@ -712,11 +683,7 @@ public class MarkerEditScreen extends Screen {
 		boolean lettered = MapLabels.letters(shown);
 		int top = p.nameY() + 10;
 		if (lettered && 2 * MapLettering.width(shown) <= avail) {
-			g.pose().pushMatrix();
-			g.pose().translate(p.left(), top);
-			g.pose().scale(2.0F, 2.0F);
-			MapLabels.drawAt(g, shown, 0, 0, ink);
-			g.pose().popMatrix();
+			Ink.writeLarge(g, shown, p.left(), top, ink);
 			if (blink) {
 				int cx = p.left() + (empty ? 0 : 2 * (MapLettering.width(value.substring(0, cursor)) + (cursor > 0 ? 1 : 0)));
 				g.fill(cx, top - 1, cx + 1, top + 15, Theme.ink());
@@ -734,8 +701,8 @@ public class MarkerEditScreen extends Screen {
 			if (empty) g.text(font, shown, p.left(), top + 5, ink, false);
 			box.extractRenderState(g, -1, -1, 0);
 		}
-		g.fill(p.left(), lineY, p.leftRight(), lineY + 1, typing ? Theme.ink() : faint(0xCC));
-		g.fill(p.left(), lineY + 2, p.leftRight(), lineY + 3, faint(0x40));
+		g.fill(p.left(), lineY, p.leftRight(), lineY + 1, typing ? Theme.ink() : Ink.faint(0xCC));
+		g.fill(p.left(), lineY + 2, p.leftRight(), lineY + 3, Ink.faint(0x40));
 	}
 
 	/**
@@ -789,12 +756,7 @@ public class MarkerEditScreen extends Screen {
 		String title = Component.translatable("gui.parchment_atlas.marker.legend").getString();
 		int mid = (p.right() + p.rightRight()) / 2;
 		if (MapLabels.letters(title)) {
-			int w = 2 * MapLettering.width(title);
-			g.pose().pushMatrix();
-			g.pose().translate(mid - w / 2, p.top());
-			g.pose().scale(2.0F, 2.0F);
-			MapLabels.drawAt(g, title, 0, 0, Theme.ink());
-			g.pose().popMatrix();
+			Ink.writeLarge(g, title, mid - MapLettering.width(title), p.top(), Theme.ink());
 		} else {
 			g.text(font, title, mid - font.width(title) / 2, p.top() + 4, Theme.ink(), false);
 		}
@@ -845,8 +807,8 @@ public class MarkerEditScreen extends Screen {
 			if (ry + ROW < top || ry > bottom) continue;
 			Row r = rows.get(i);
 			if (r.heading() != null) {
-				int w = letter(g, r.heading().getString(), p.right(), ry + 3, Theme.inkSoft());
-				g.fill(p.right() + w + 4, ry + 6, p.rightRight(), ry + 7, faint(0x40));
+				int w = Ink.write(g, font, r.heading().getString(), p.right(), ry + 3, Theme.inkSoft());
+				g.fill(p.right() + w + 4, ry + 6, p.rightRight(), ry + 7, Ink.faint(0x40));
 				continue;
 			}
 			Pick[] picks = {r.first(), r.second()};
@@ -869,7 +831,7 @@ public class MarkerEditScreen extends Screen {
 				float oy = ry + ROW / 2.0F - (t.offsetY() + art.centerY()) * scale;
 				t.draw(g, ox, oy, scale, pick.colored() && t.hasColored(), 1.0F);
 				Component name = t.displayName();
-				g.text(font, fitText(name.getString(), cw - 16), cx + 14, ry + 3, Theme.ink(), false);
+				g.text(font, Ink.fit(font, name.getString(), cw - 16), cx + 14, ry + 3, Theme.ink(), false);
 				if (hover && font.width(name) > cw - 16) tooltip = name;
 			}
 		}
@@ -882,7 +844,7 @@ public class MarkerEditScreen extends Screen {
 			int track = bottom - top, knob = Math.max(12, track * track / (track + max));
 			int ky = top + (track - knob) * legendScroll / max;
 			int bx = p.rightRight() + 3;
-			g.fill(bx + 1, top, bx + 2, bottom, faint(0x40));
+			g.fill(bx + 1, top, bx + 2, bottom, Ink.faint(0x40));
 			g.fill(bx, ky, bx + 3, ky + knob, Theme.ink());
 		}
 		return tooltip;

@@ -539,7 +539,7 @@ final class MarkerListPanel {
 			if (index == selected) drawRowSelection(g, x, ry, w, rowH);
 			else if (m == hoveredRow) g.fill(x + 1, ry, x + w - 1, ry + rowH, Theme.hover());
 			int soft = lit ? Theme.ink() : Theme.inkSoft();
-			drawCaret(g, x + 3, ry + (open ? 9 : 8), open, soft);
+			Ink.shape(g, open ? CARET_OPEN : CARET_CLOSED, x + 3, ry + (open ? 9 : 8), soft);
 			int left = x + CARET_W;
 			MarkerTexture t = MarkerTextures.get(m.icon());
 			// Icons are drawn small within their 32px canvas, so show the canvas at 24px to keep the drawing legible.
@@ -607,13 +607,6 @@ final class MarkerListPanel {
 		g.fill(x + w - 2, ry, x + w - 1, ry + rowH, Theme.ink());
 	}
 
-	private static void drawCaret(GuiGraphicsExtractor g, int x, int y, boolean open, int color) {
-		String[] shape = open ? CARET_OPEN : CARET_CLOSED;
-		for (int r = 0; r < shape.length; r++) {
-			for (int c = 0; c < shape[r].length(); c++) if (shape[r].charAt(c) == '#') g.fill(x + c, y + r, x + c + 1, y + r + 1, color);
-		}
-	}
-
 	/** "1,234" for a marker row: the column is all distances in blocks, and "Here" when you're on it. */
 	private static String distanceText(long blocks) {
 		return blocks == 0 ? Component.translatable("gui.parchment_atlas.list.here").getString() : MapText.formatBlocks(blocks);
@@ -628,14 +621,14 @@ final class MarkerListPanel {
 		int arrowW = direction >= 0 ? ARROW + 3 : 0;
 		int distanceW = font.width(distance) + arrowW;
 		int maxNameW = w - 26 - distanceW - 8 - (noteMark ? NOTE_MARK_W + 3 : 0);
-		name = fitText(name, maxNameW);
+		name = Ink.fit(font, name, maxNameW);
 		int nameColor = done && !lit ? Theme.inkSoft() : Theme.ink();
 		int nameW = font.width(Component.literal(name));
 		int nameY = ry + 6;
 		g.text(font, Component.literal(name), x + 24, nameY, nameColor, false);
 		if (done) g.fill(x + 24, nameY + 4, x + 24 + nameW, nameY + 5, nameColor);
 		int soft = lit ? Theme.ink() : Theme.inkSoft();
-		if (noteMark) drawNoteMark(g, x + 24 + nameW + 3, nameY + 1, soft);
+		if (noteMark) Ink.shape(g, NOTE_MARK, x + 24 + nameW + 3, nameY + 1, soft);
 		g.text(font, Component.literal(distance), x + w - 6 - distanceW, nameY, soft, false);
 		if (direction >= 0) drawArrow(g, x + w - 6 - ARROW, nameY, direction, soft);
 	}
@@ -643,21 +636,6 @@ final class MarkerListPanel {
 	/** A biome row's name (shortened with "…" to fit) and its distance on the right. */
 	private void drawRowText(GuiGraphicsExtractor g, String name, String distance, int direction, int x, int ry, int w, boolean hovered, boolean done) {
 		drawMarkerRowText(g, name, false, distance, direction, x, ry, w, hovered, done);
-	}
-
-	private static void drawNoteMark(GuiGraphicsExtractor g, int x, int y, int color) {
-		for (int r = 0; r < NOTE_MARK.length; r++) {
-			for (int c = 0; c < NOTE_MARK[r].length(); c++) {
-				if (NOTE_MARK[r].charAt(c) == '#') g.fill(x + c, y + r, x + c + 1, y + r + 1, color);
-			}
-		}
-	}
-
-	/** Text shortened with "…" to fit a width in the game's font. */
-	private String fitText(String text, int maxW) {
-		if (font.width(Component.literal(text)) <= maxW) return text;
-		while (text.length() > 1 && font.width(Component.literal(text + "…")) > maxW) text = text.substring(0, text.length() - 1);
-		return text + "…";
 	}
 
 	/** Whether a marker matches the list's search: its name or its note contains it. */

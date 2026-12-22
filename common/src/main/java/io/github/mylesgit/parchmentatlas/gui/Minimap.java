@@ -384,11 +384,7 @@ public final class Minimap {
 		String[] shape = up ? new String[] {".#.", "###", ".#.", ".#."} : new String[] {".#.", ".#.", "###", ".#."};
 		int left = x - 1, top = y - 2;
 		g.fill(left - 1, top - 1, left + 4, top + 5, halo);
-		for (int r = 0; r < shape.length; r++) {
-			for (int c = 0; c < 3; c++) {
-				if (shape[r].charAt(c) == '#') g.fill(left + c, top + r, left + c + 1, top + r + 1, ink);
-			}
-		}
+		Ink.shape(g, shape, left, top, ink);
 	}
 
 	private static void drawPlayer(GuiGraphicsExtractor g, View v, float yaw) {

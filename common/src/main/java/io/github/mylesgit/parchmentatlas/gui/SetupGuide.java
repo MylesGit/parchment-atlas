@@ -316,9 +316,7 @@ final class SetupGuide {
 	/** A round radio button, 9 pixels across: a ring, with a dot in it while it's the one chosen. */
 	private static void drawRadio(GuiGraphicsExtractor g, int x, int y, boolean on, int color) {
 		String[] ring = {"  ###  ", " #   # ", "#     #", "#     #", "#     #", " #   # ", "  ###  "};
-		for (int r = 0; r < ring.length; r++) {
-			for (int c = 0; c < ring[r].length(); c++) if (ring[r].charAt(c) == '#') g.fill(x + 1 + c, y + 1 + r, x + 2 + c, y + 2 + r, color);
-		}
+		Ink.shape(g, ring, x + 1, y + 1, color);
 		if (on) {
 			g.fill(x + 4, y + 3, x + 7, y + 8, color);
 			g.fill(x + 3, y + 4, x + 8, y + 7, color);
