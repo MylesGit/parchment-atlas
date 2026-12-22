@@ -84,8 +84,6 @@ public class AtlasScreen extends Screen {
 	private float bookScale = 1;
 	private boolean dragging;
 	private final MapArt art = new MapArt();
-	/** While the marker editor draws: the book with blank pages, its bookmarks and tabs, and nothing else. */
-	private boolean pagesOnly;
 
 	// Marker list
 	private final MarkerListPanel list = new MarkerListPanel(this);
@@ -721,25 +719,47 @@ public class AtlasScreen extends Screen {
 		rebuildWidgets();
 	}
 
-	/** Draws the atlas behind another screen, laid out again first if the window was resized meanwhile. */
-	void extractBehind(GuiGraphicsExtractor g, int screenW, int screenH, float delta) {
-		fitTo(screenW, screenH);
-		// The mouse is "nowhere", so nothing on the atlas shows as hovered under the editor.
-		extractBackground(g, -10000, -10000, delta);
-		extractRenderState(g, -10000, -10000, delta);
-	}
-
 	/**
 	 * Draws the atlas behind the marker editor with its pages blank: the book, the bookmarks and dimension tabs, the
-	 * caption under it. The editor writes on the pages.
+	 * caption under it. The editor writes on the pages. The mouse is on the editor, so nothing here shows as hovered.
 	 */
 	void extractBlankPages(GuiGraphicsExtractor g, int screenW, int screenH, float delta) {
-		pagesOnly = true;
-		try {
-			extractBehind(g, screenW, screenH, delta);
-		} finally {
-			pagesOnly = false;
-		}
+		fitTo(screenW, screenH);
+		extractBackground(g, -10000, -10000, delta);
+		pushBook(g);
+		BookRenderer.drawBook(BookRenderer.of(g), 0, 0, bookW, bookH);
+		g.pose().popMatrix();
+		clipToPages(g);
+		pushBook(g);
+		g.fill(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH, BookRenderer.plainPaper());
+		if (AtlasConfig.get().bookCrease) BookRenderer.drawShade(g, 0, 0, bookW, bookH);
+		g.pose().popMatrix();
+		g.disableScissor();
+		pushBook(g);
+		BookRenderer.drawFrame(BookRenderer.of(g), 0, 0, bookW, bookH);
+		g.pose().popMatrix();
+		drawBookmarks(g, null);
+		drawTabs(g, -1);
+		drawTabCaption(g);
+	}
+
+	/** Until {@code disableScissor}, draws only on the pages. Call it before {@link #pushBook}: it takes screen pixels. */
+	private void clipToPages(GuiGraphicsExtractor g) {
+		g.enableScissor(toScreenX(MAP_X), toScreenY(MAP_Y), toScreenX(MAP_X + mapW), toScreenY(MAP_Y + mapH));
+	}
+
+	/** Until the matching {@code popMatrix}, draws in book space: (0, 0) is the book's corner and it's drawn to size. */
+	private void pushBook(GuiGraphicsExtractor g) {
+		g.pose().pushMatrix();
+		g.pose().translate(bookX, bookY);
+		g.pose().scale(bookScale, bookScale);
+	}
+
+	/** The dimension tabs, with one of them hovered (-1 for none). */
+	private void drawTabs(GuiGraphicsExtractor g, int hovered) {
+		pushBook(g);
+		DimensionTabs.draw(g, tabs(), viewedDimension(), hovered, bookH);
+		g.pose().popMatrix();
 	}
 
 	/**
@@ -747,9 +767,7 @@ public class AtlasScreen extends Screen {
 	 * end, untouched at the other.
 	 */
 	void fadeIntoPage(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, boolean solidAtTop) {
-		g.pose().pushMatrix();
-		g.pose().translate(bookX, bookY);
-		g.pose().scale(bookScale, bookScale);
+		pushBook(g);
 		BookRenderer.drawPageOver(g, bookW, bookH, Mth.floor(toBookX(x0)), Mth.floor(toBookY(y0)), Mth.ceil(toBookX(x1)), Mth.ceil(toBookY(y1)),
 			AtlasConfig.get().bookCrease, row -> {
 				double t = Mth.clamp((bookY + (row + 0.5) * bookScale - y0) / (y1 - y0), 0, 1);
@@ -919,9 +937,7 @@ public class AtlasScreen extends Screen {
 		double bx = toBookX(mouseX), by = toBookY(mouseY);
 		narrateAimWhenRested();
 
-		g.pose().pushMatrix();
-		g.pose().translate(bookX, bookY);
-		g.pose().scale(bookScale, bookScale);
+		pushBook(g);
 		BookRenderer.drawBook(BookRenderer.of(g), 0, 0, bookW, bookH);
 		g.pose().popMatrix();
 
@@ -948,60 +964,38 @@ public class AtlasScreen extends Screen {
 		if (ruler.following() && inMap(bx, by)) ruler.end(bookToWorldX(bx), bookToWorldZ(by));
 
 		MapView view = view();
-		// Map contents, clipped to the page area. The scissor is set while the pose is still identity.
-		g.enableScissor(toScreenX(MAP_X), toScreenY(MAP_Y), toScreenX(MAP_X + mapW), toScreenY(MAP_Y + mapH));
-		g.pose().pushMatrix();
-		g.pose().translate(bookX, bookY);
-		g.pose().scale(bookScale, bookScale);
+		clipToPages(g);
+		pushBook(g);
 		try {
 			// Plain paper, the map, then the page's binder shading on top, so the spine fold and page edges show
 			// over a colored map just as they show through an ink-only one. Book Crease off leaves the map flat.
-			if (pagesOnly) {
-				// Blank pages for the marker editor to write on: the paper and its shading, no map.
-				g.fill(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH, BookRenderer.plainPaper());
-				if (AtlasConfig.get().bookCrease) BookRenderer.drawShade(g, 0, 0, bookW, bookH);
-			} else {
-				boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, Theme.dark());
-				g.fill(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH, sky ? BiomeColors.END_SKY : BookRenderer.plainPaper());
-				art.drawTiles(g, view, atlas, camera.tileChunks(), camera.tilePixels());
-				if (portalOverlayShown()) MapArt.drawPortalOverlay(g, view, storage, dimension);
-				if (AtlasConfig.get().bookCrease) BookRenderer.drawShade(g, 0, 0, bookW, bookH);
-				BiomeFinder finder = list.biomeFinder();
-				if (hoveredBiome != null && finder != null) MapArt.drawBiomeHighlight(g, view, finder, hoveredBiome.biome(), camera.tileChunks());
-				MapFurniture.drawCompass(g, font, view);
-				if (AtlasConfig.get().edgeCoordinates) MapFurniture.drawEdgeTicks(g, font, view, list.isOpen() ? list.x() + list.w() : MAP_X);
-				if (!markersHidden) MapArt.drawTrails(g, view, storage, dimension);
-				if (!markersHidden && portalOverlayShown()) {
-					drawPartnerMarkers(g, storage, dimension, hover instanceof Hit.OnPartnerMarker(Marker m) ? m : null);
-				}
-				if (!markersHidden) {
-					drawMarkers(g, hover instanceof Hit.OnMarker(Marker m, var stack) ? m : null, hover instanceof Hit.OnGroup(MarkerLayout.Group group) ? group : null);
-				}
-				if (viewingOwnDimension()) drawPlayer(g);
-				ruler.draw(g, font, view);
-				if (aim.active() && contextMenu == null) drawCrosshair(g, (int) Math.round(aim.x()), (int) Math.round(aim.y()));
+			boolean sky = BiomeColors.skyBackdrop(dimension, AtlasConfig.get().biomeColors, Theme.dark());
+			g.fill(MAP_X, MAP_Y, MAP_X + mapW, MAP_Y + mapH, sky ? BiomeColors.END_SKY : BookRenderer.plainPaper());
+			art.drawTiles(g, view, atlas, camera.tileChunks(), camera.tilePixels());
+			if (portalOverlayShown()) MapArt.drawPortalOverlay(g, view, storage, dimension);
+			if (AtlasConfig.get().bookCrease) BookRenderer.drawShade(g, 0, 0, bookW, bookH);
+			BiomeFinder finder = list.biomeFinder();
+			if (hoveredBiome != null && finder != null) MapArt.drawBiomeHighlight(g, view, finder, hoveredBiome.biome(), camera.tileChunks());
+			MapFurniture.drawCompass(g, font, view);
+			if (AtlasConfig.get().edgeCoordinates) MapFurniture.drawEdgeTicks(g, font, view, list.isOpen() ? list.x() + list.w() : MAP_X);
+			if (!markersHidden) MapArt.drawTrails(g, view, storage, dimension);
+			if (!markersHidden && portalOverlayShown()) {
+				drawPartnerMarkers(g, storage, dimension, hover instanceof Hit.OnPartnerMarker(Marker m) ? m : null);
 			}
+			if (!markersHidden) {
+				drawMarkers(g, hover instanceof Hit.OnMarker(Marker m, var stack) ? m : null, hover instanceof Hit.OnGroup(MarkerLayout.Group group) ? group : null);
+			}
+			if (viewingOwnDimension()) drawPlayer(g);
+			ruler.draw(g, font, view);
+			if (aim.active() && contextMenu == null) drawCrosshair(g, (int) Math.round(aim.x()), (int) Math.round(aim.y()));
 		} catch (Exception e) {
 			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Error drawing the map", e);
 		}
 		g.pose().popMatrix();
 		g.disableScissor();
 
-		g.pose().pushMatrix();
-		g.pose().translate(bookX, bookY);
-		g.pose().scale(bookScale, bookScale);
+		pushBook(g);
 		BookRenderer.drawFrame(BookRenderer.of(g), 0, 0, bookW, bookH);
-		if (pagesOnly) {
-			g.pose().popMatrix();
-			drawBookmarks(g, null);
-			g.pose().pushMatrix();
-			g.pose().translate(bookX, bookY);
-			g.pose().scale(bookScale, bookScale);
-			DimensionTabs.draw(g, tabs(), viewedDimension(), -1, bookH);
-			g.pose().popMatrix();
-			drawTabCaption(g);
-			return;
-		}
 		if (AtlasConfig.get().showScaleBar) MapFurniture.drawScaleBar(g, font, view, scaleBarX());
 		boolean overlay = helpOpen || setup != null;
 		drawZoomButtons(g, !overlay && hover instanceof Hit.Zoom(int direction) ? direction : 0);
@@ -1019,11 +1013,7 @@ public class AtlasScreen extends Screen {
 		g.pose().popMatrix();
 
 		drawBookmarks(g, hover instanceof Hit.OnBookmark(Bookmark b) ? b : null);
-		g.pose().pushMatrix();
-		g.pose().translate(bookX, bookY);
-		g.pose().scale(bookScale, bookScale);
-		DimensionTabs.draw(g, tabs(), viewedDimension(), hover instanceof Hit.OnTab tab ? tab.index() : -1, bookH);
-		g.pose().popMatrix();
+		drawTabs(g, hover instanceof Hit.OnTab tab ? tab.index() : -1);
 		drawCursorInfo(g, atlas, bx, by);
 		boolean helpLinkHovered = drawHelpLink(g, mouseX, mouseY);
 		drawTabCaption(g);
@@ -1273,9 +1263,7 @@ public class AtlasScreen extends Screen {
 
 	/** Bookmark tabs on both edges, drawn over the book's cover like Antique Atlas does. */
 	private void drawBookmarks(GuiGraphicsExtractor g, @Nullable Bookmark hovered) {
-		g.pose().pushMatrix();
-		g.pose().translate(bookX, bookY);
-		g.pose().scale(bookScale, bookScale);
+		pushBook(g);
 		for (Bookmark b : Bookmark.values()) {
 			if (!available(b)) continue;
 			Identifier icon = b == Bookmark.VISIBILITY && markersHidden ? Bookmark.icon("show_markers")
