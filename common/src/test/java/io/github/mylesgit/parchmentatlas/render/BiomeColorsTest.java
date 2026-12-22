@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The colored map style: shores, blending, and readable ink. */
@@ -29,16 +30,17 @@ class BiomeColorsTest {
 		int border = 4, size = RegionPainter.REGION_TILES + 2 * border;
 		TileTexture[] tiles = new TileTexture[size * size];
 		int[] colors = new int[size * size];
-		boolean[] water = new boolean[size * size];
+		Surface[] surfaces = new Surface[size * size];
+		java.util.Arrays.fill(surfaces, Surface.LAND);
 		for (int i = 0; i < tiles.length; i++) {
 			int color = biomeAt.applyAsInt(i % size - border, i / size - border);
 			if (color == 0) continue;
 			colors[i] = color;
-			water[i] = color == OCEAN;
+			surfaces[i] = color == OCEAN ? Surface.WATER : color == BiomeColors.LAVA ? Surface.LAVA : Surface.LAND;
 			tiles[i] = TestSheets.texture(color == OCEAN ? "feature/water/water_1" : color == BEACH ? "biome/wetland/beach/sand_shore_water_1"
 				: color == FOREST ? "biome/woodland/forest/oak_mixed" : "base/grass");
 		}
-		TileGrid grid = new TileGrid(-border, -border, 1, size, tiles, colors, water);
+		TileGrid grid = new TileGrid(-border, -border, 1, size, tiles, colors, surfaces);
 		byte[] outline = new byte[W * W];
 		int[] pixels = RegionPainter.paint(grid, 0, 0, 1, TestSheets::pixels, outline);
 		BiomeColors.apply(pixels, outline, grid, 0, 0, 1, false, blend);
@@ -65,6 +67,49 @@ class BiomeColorsTest {
 		int blended = 0;
 		for (int y = 0; y < W; y++) for (int x = 160; x < 192; x++) if (off[y * W + x] != high[y * W + x]) blended++;
 		assertTrue(blended > 2000, "forest and badlands blend into each other: " + blended);
+	}
+
+	@Test
+	void lavaGlowsAtNight() {
+		// At night the ground dims, but lava keeps a bright paper under dark ink, so it still reads as molten.
+		int paper = BiomeColors.paper(BiomeColors.LAVA, Surface.LAVA, false, true);
+		int ink = BiomeColors.ink(BiomeColors.LAVA, paper, Surface.LAVA, true);
+		int wastes = BiomeColors.paper(0xFF612727, true);
+		assertTrue(BiomeColors.luminance(paper) > 2 * BiomeColors.luminance(wastes), "lava brighter than the wastes at night");
+		assertTrue(BiomeColors.luminance(ink) < BiomeColors.luminance(paper) / 3, "dark crust on the lava, not pale ink");
+	}
+
+	@Test
+	void netherBiomesStandOutAtNight() {
+		// At night the Nether's papers keep their colors, dimmed, instead of all sinking to a near-black maroon;
+		// lava still glows brighter than the ground round it.
+		int wastes = 0xFFA0583E, crimson = 0xFFC01E3C, lava = BiomeColors.paper(BiomeColors.LAVA, Surface.LAVA, false, true);
+		for (int wash : new int[]{wastes, crimson}) {
+			int nether = BiomeColors.paper(wash, Surface.LAND, true, true), usual = BiomeColors.paper(wash, Surface.LAND, false, true);
+			assertTrue(BiomeColors.luminance(nether) > BiomeColors.luminance(usual), "brighter than the usual night paper");
+			assertTrue(BiomeColors.luminance(lava) > 1.5 * BiomeColors.luminance(nether), "lava still glows brighter");
+		}
+		assertNotEquals(BiomeColors.vividNightPaper(wastes), BiomeColors.vividNightPaper(crimson));
+	}
+
+	@Test
+	void lavaKeepsItsColorAmongLand() {
+		// One lava chunk in Nether wastes: blending must not fade it into the ground round it.
+		int wastes = 0xFF6F3534;
+		IntBinaryOperator pool = (x, z) -> x == 8 && z == 8 ? BiomeColors.LAVA : wastes;
+		int[] off = paint(pool, 0), high = paint(pool, 3);
+		int center = (8 * 16 + 8) * W + 8 * 16 + 8;
+		assertEquals(off[center], high[center], "the lava's middle is the same with or without blending");
+		long r = 0, g = 0, b = 0;
+		for (int y = 8 * 16 + 4; y < 8 * 16 + 12; y++) {
+			for (int x = 8 * 16 + 4; x < 8 * 16 + 12; x++) {
+				int c = high[y * W + x];
+				r += (c >> 16) & 0xFF;
+				g += (c >> 8) & 0xFF;
+				b += c & 0xFF;
+			}
+		}
+		assertTrue(r > g && g > b + 20 * 64, "lava orange, not wastes maroon: " + r / 64 + "," + g / 64 + "," + b / 64);
 	}
 
 	@Test

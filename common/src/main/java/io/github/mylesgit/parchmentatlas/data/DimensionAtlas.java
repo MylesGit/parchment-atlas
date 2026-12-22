@@ -123,7 +123,10 @@ public final class DimensionAtlas {
 		TerrainTileProvider provider = providerCache[index];
 		TileKey key = palette.get(index);
 		if (provider == null) {
-			provider = BiomeTileProviders.get(key.biome());
+			// Lava is drawn as lava, not as the trees or basalt of the ledges above it, so lava seas and lakes read
+			// as one body with a rim. Without lava art (a resource pack that leaves it out), the biome's own.
+			if (key.lava()) provider = BiomeTileProviders.lava();
+			if (provider == null) provider = BiomeTileProviders.get(key.biome());
 			if (provider == null) return null;
 			providerCache[index] = provider;
 		}
