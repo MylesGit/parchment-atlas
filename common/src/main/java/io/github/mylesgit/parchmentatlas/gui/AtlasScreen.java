@@ -788,6 +788,22 @@ public class AtlasScreen extends Screen {
 	}
 
 	/**
+	 * Fades what the marker editor drew in a rectangle of the screen into the blank page under it: solid paper at one
+	 * end, untouched at the other.
+	 */
+	void fadeIntoPage(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, boolean solidAtTop) {
+		g.pose().pushMatrix();
+		g.pose().translate(bookX, bookY);
+		g.pose().scale(bookScale, bookScale);
+		BookRenderer.drawPageOver(g, bookW, bookH, Mth.floor(toBookX(x0)), Mth.floor(toBookY(y0)), Mth.ceil(toBookX(x1)), Mth.ceil(toBookY(y1)),
+			AtlasConfig.get().bookCrease, row -> {
+				double t = Mth.clamp((bookY + (row + 0.5) * bookScale - y0) / (y1 - y0), 0, 1);
+				return (int) Math.round(255 * (solidAtTop ? 1 - t : t));
+			});
+		g.pose().popMatrix();
+	}
+
+	/**
 	 * The writable part of the open book on screen: {left, top, right, bottom, spine}, where spine is the middle of
 	 * the fold between the pages. The size is the editor's, which hears of a resized window before the atlas does.
 	 */

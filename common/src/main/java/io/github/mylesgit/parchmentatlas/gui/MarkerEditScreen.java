@@ -45,8 +45,8 @@ public class MarkerEditScreen extends Screen {
 	private static final int NOTE_LINES = 3, MAX_NOTE_LINES = 6;
 	/** The Legend's rows: one icon and its name each, two to a row. */
 	private static final int ROW = 13;
-	/** How far, in pixels, the Legend's rows fade out where the list runs on past the page. */
-	private static final int FADE = 20;
+	/** How far, in pixels, the Legend's rows fade out where the list goes on below and, once scrolled, above. */
+	private static final int FADE = 20, FADE_TOP = 10;
 	private static final int ICON = 16;
 	/** The square left of a name in the Legend that an icon's drawing has to fit in, clear of the name and the row's edges. */
 	private static final int LEGEND_ICON = 11;
@@ -77,6 +77,8 @@ public class MarkerEditScreen extends Screen {
 	/** How far the Legend is scrolled, in pixels. */
 	private int legendScroll;
 	private boolean scrolledToChoice;
+	/** Where the last click in the Legend picked an icon: picking can move the rows before a double-click's second click. */
+	private double pickedX = -1, pickedY = -1;
 	/** Set while a pasted "x y z" is being split over the three boxes, so their responders don't run again. */
 	private boolean splitting;
 	/** Wheel movement over the note that hasn't added up to a line yet (touchpads send small steps). */
@@ -227,15 +229,15 @@ public class MarkerEditScreen extends Screen {
 		return Math.max(0, legendHeight(rows) - (legendBottom(p) - p.legendTop()));
 	}
 
-	/** Scrolls the Legend so the chosen icon's row is in view. */
+	/** Scrolls the Legend so the chosen icon's row is in view, clear of the faded rows at either end. */
 	private void scrollToChoice(Pages p) {
 		List<Row> rows = rows();
 		for (int i = 0; i < rows.size(); i++) {
 			Row r = rows.get(i);
 			if (isChoice(r.first()) || isChoice(r.second())) {
 				int y = i * ROW, view = legendBottom(p) - p.legendTop();
-				if (y < legendScroll) legendScroll = y;
-				else if (y + ROW > legendScroll + view) legendScroll = y + ROW - view;
+				if (y - FADE_TOP < legendScroll) legendScroll = y - FADE_TOP;
+				else if (y + ROW + FADE > legendScroll + view) legendScroll = y + ROW + FADE - view;
 				break;
 			}
 		}
@@ -286,7 +288,7 @@ public class MarkerEditScreen extends Screen {
 
 		// To-do, at the end of the Note line: a hand-drawn box that gets an ink X.
 		Component todoText = Component.translatable("gui.parchment_atlas.marker.todo");
-		int todoW = 12 + letteredWidth(todoText.getString().toLowerCase(Locale.ROOT));
+		int todoW = 12 + letteredWidth(word(todoText));
 		addRenderableWidget(new TodoToggle(p.leftRight() - todoW, p.noteY() - 2, todoW, 11, todoText));
 
 		// X, Y and Z, each on its own dotted line. Pasting "x y z", "x z" or a shared "Name (x, z)" fills all three.
@@ -313,7 +315,7 @@ public class MarkerEditScreen extends Screen {
 			Component deleteText = Component.translatable("gui.parchment_atlas.marker.delete");
 			addRenderableWidget(new InkButton(p.left(), p.buttonY(), font.width(deleteText) + 8, BUTTON_H, deleteText, b -> delete(), false).danger());
 		}
-		int doneW = letteredWidth(CommonComponents.GUI_DONE.getString().toLowerCase(Locale.ROOT)) + 12;
+		int doneW = letteredWidth(word(CommonComponents.GUI_DONE)) + 12;
 		addRenderableWidget(new DoneBox(p.leftRight() - doneW, p.buttonY(), doneW, BUTTON_H - 1));
 
 		// The Legend: the search line, then the Default / Colored switch drawn on the title's flourish.
@@ -327,8 +329,8 @@ public class MarkerEditScreen extends Screen {
 		searchBox.setResponder(text -> legendScroll = 0);
 		addRenderableWidget(searchBox);
 		int mid = (p.right() + p.rightRight()) / 2;
-		String defaultWord = Component.translatable("gui.parchment_atlas.marker.style.default").getString().toLowerCase(Locale.ROOT);
-		String coloredWord = Component.translatable("gui.parchment_atlas.marker.style.colored").getString().toLowerCase(Locale.ROOT);
+		String defaultWord = word(Component.translatable("gui.parchment_atlas.marker.style.default"));
+		String coloredWord = word(Component.translatable("gui.parchment_atlas.marker.style.colored"));
 		int dw = letteredWidth(defaultWord), cw = letteredWidth(coloredWord);
 		addRenderableWidget(new LookWord(mid - 8 - dw, p.flourishY() - 4, dw, false));
 		addRenderableWidget(new LookWord(mid + 8, p.flourishY() - 4, cw, true));
@@ -414,15 +416,21 @@ public class MarkerEditScreen extends Screen {
 
 	// ---- lettering ---------------------------------------------------------------------------------------------
 
+	/** A word as the page writes it: all small capitals where it's lettered, as it's written in the game's font. */
+	private static String word(Component text) {
+		String written = text.getString(), small = written.toLowerCase(Locale.ROOT);
+		return MapLabels.letters(small) ? small : written;
+	}
+
 	/** Width of text in the atlas's lettering, or in the game's font where it can't be lettered. */
 	private int letteredWidth(String text) {
 		return MapLabels.letters(text) ? MapLettering.width(text) : font.width(text);
 	}
 
-	/** Text in the atlas's lettering, or in the game's font where it can't be lettered. Returns its width. */
+	/** Text in the atlas's lettering, or in the game's font (on the same baseline) where it can't be lettered. Returns its width. */
 	private int letter(GuiGraphicsExtractor g, String text, int lx, int ly, int ink) {
 		if (MapLabels.drawAt(g, text, lx, ly, ink)) return MapLettering.width(text);
-		g.text(font, text, lx, ly - 1, ink, false);
+		g.text(font, text, lx, ly, ink, false);
 		return font.width(text);
 	}
 
@@ -472,11 +480,14 @@ public class MarkerEditScreen extends Screen {
 					g.fill(bx + 9 - k, by - 1 + k, bx + 10 - k, by + k, Theme.ink());
 				}
 			}
-			letter(g, getMessage().getString().toLowerCase(Locale.ROOT), bx + 12, by, ink);
+			letter(g, word(getMessage()), bx + 12, by, ink);
 		}
 	}
 
-	/** Done: the word lettered in a hand-drawn ink box with open corners, like the To-do box. */
+	/**
+	 * Done: the word lettered in a hand-drawn ink box with open corners, like the To-do box. Hovered or focused, the
+	 * box is inked over a second time and gets thicker: a fill would show the lettering's paper halo as a pale patch.
+	 */
 	private final class DoneBox extends Button {
 		DoneBox(int bx, int by, int w, int h) {
 			super(bx, by, w, h, CommonComponents.GUI_DONE, b -> save(), DEFAULT_NARRATION);
@@ -486,12 +497,14 @@ public class MarkerEditScreen extends Screen {
 		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 			int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();
 			int ink = Theme.ink();
-			if (isHovered() || isFocused()) g.fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, Theme.hover());
-			g.fill(x0 + 1, y0, x1 - 1, y0 + 1, ink);
-			g.fill(x0 + 1, y1 - 1, x1 - 1, y1, ink);
-			g.fill(x0, y0 + 1, x0 + 1, y1 - 1, ink);
-			g.fill(x1 - 1, y0 + 1, x1, y1 - 1, ink);
-			letter(g, getMessage().getString().toLowerCase(Locale.ROOT), x0 + 6, y0 + (getHeight() - 7) / 2, ink);
+			int thick = isHovered() || isFocused() ? 2 : 1;
+			g.fill(x0 + 1, y0, x1 - 1, y0 + thick, ink);
+			g.fill(x0 + 1, y1 - thick, x1 - 1, y1, ink);
+			g.fill(x0, y0 + 1, x0 + thick, y1 - 1, ink);
+			g.fill(x1 - thick, y0 + 1, x1, y1 - 1, ink);
+			String done = word(getMessage());
+			// Small capitals stand on the bottom five of a line's seven pixels, so they go a pixel up to look centered.
+			letter(g, done, x0 + 6, y0 + (getHeight() - 7) / 2 - (MapLabels.letters(done) ? 1 : 0), ink);
 		}
 	}
 
@@ -510,7 +523,7 @@ public class MarkerEditScreen extends Screen {
 			boolean inUse = colored == isColored;
 			boolean lit = isHovered() || isFocused();
 			int ink = inUse || lit ? Theme.ink() : faint(0x99);
-			int w = letter(g, getMessage().getString().toLowerCase(Locale.ROOT), getX(), getY() + 2, ink);
+			int w = letter(g, word(getMessage()), getX(), getY() + 2, ink);
 			if (inUse) g.fill(getX(), getY() + 10, getX() + w, getY() + 11, Theme.ink());
 			else if (lit) g.fill(getX(), getY() + 10, getX() + w, getY() + 11, Theme.hover());
 		}
@@ -667,7 +680,7 @@ public class MarkerEditScreen extends Screen {
 			g.fill(p.left(), p.footerY(), p.leftRight(), p.footerY() + 1, faint(0x40));
 			String count = Component.translatable("gui.parchment_atlas.marker.flip_count", flipIndex + 1, flip.size()).getString().toLowerCase(Locale.ROOT);
 			int cw = letteredWidth(count);
-			letter(g, count, (p.left() + p.leftRight() - cw) / 2, p.footerY() + 5, Theme.inkSoft());
+			letter(g, count, (p.left() + p.leftRight() - cw) / 2, p.footerY() + 4, Theme.inkSoft());
 		}
 
 		// ---- right page: the Legend ----
@@ -751,7 +764,7 @@ public class MarkerEditScreen extends Screen {
 	}
 
 	/**
-	 * The note, clipped to its three ruled lines. The game's box also draws part of the lines above and below, and a
+	 * The note, clipped to its ruled lines. The game's box also draws part of the lines above and below, and a
 	 * gray scrollbar beside it; both fall outside the clip. Small ink carets beside the first and last line show that
 	 * the note goes on above or below.
 	 */
@@ -887,8 +900,8 @@ public class MarkerEditScreen extends Screen {
 		}
 		int max = maxScroll(p, rows);
 		// Rows ease into the paper where the list goes on past the page, instead of being cut off.
-		if (legendScroll < max) fadeEdge(g, p, bottom - FADE, FADE, false);
-		if (legendScroll > 0) fadeEdge(g, p, top, FADE / 2, true);
+		if (legendScroll < max) parent.fadeIntoPage(g, p.right() - 2, bottom - FADE, p.rightRight() + 1, bottom, false);
+		if (legendScroll > 0) parent.fadeIntoPage(g, p.right() - 2, top, p.rightRight() + 1, top + FADE_TOP, true);
 		g.disableScissor();
 		if (max > 0) {
 			int track = bottom - top, knob = Math.max(12, track * track / (track + max));
@@ -898,15 +911,6 @@ public class MarkerEditScreen extends Screen {
 			g.fill(bx, ky, bx + 3, ky + knob, Theme.ink());
 		}
 		return tooltip;
-	}
-
-	/** Paper laid over a band of the Legend, see-through at one end and solid at the other, one pixel row at a time. */
-	private static void fadeEdge(GuiGraphicsExtractor g, Pages p, int y, int h, boolean solidAtTop) {
-		int paper = BookRenderer.plainPaper() & 0xFFFFFF;
-		for (int k = 0; k < h; k++) {
-			int alpha = (solidAtTop ? h - k : k + 1) * 255 / (h + 1);
-			g.fill(p.right() - 2, y + k, p.rightRight() + 1, y + k + 1, alpha << 24 | paper);
-		}
 	}
 
 	private static boolean over(@Nullable Button b, double mx, double my) {
@@ -993,6 +997,11 @@ public class MarkerEditScreen extends Screen {
 
 		int top = p.legendTop(), bottom = legendBottom(p);
 		if (my >= top && my < bottom && mx >= p.right() - 2 && mx < p.rightRight()) {
+			// The second click of a double-click saves what the first one picked, wherever its row went since.
+			if (doubleClick && Math.abs(mx - pickedX) < 3 && Math.abs(my - pickedY) < 3) {
+				save();
+				return true;
+			}
 			int i = (int) ((my - top + legendScroll) / ROW);
 			List<Row> rows = rows();
 			if (i >= 0 && i < rows.size()) {
@@ -1003,7 +1012,8 @@ public class MarkerEditScreen extends Screen {
 					pickIcon(pick.texture().id());
 					if (pick.recent()) colored = pick.colored();
 					scrollToChoice(p);
-					if (doubleClick) save();
+					pickedX = mx;
+					pickedY = my;
 					return true;
 				}
 			}
