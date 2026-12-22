@@ -98,19 +98,15 @@ public class AtlasScreen extends Screen {
 	/** How the last export went; kept across reopening the atlas so the notice outlasts a quick look away. */
 	private static @Nullable Notice exportNotice;
 	private int statusY;
-	/** The notice strip at the bottom of the page, in book space ({x, y, w, h}; 0 width when hidden), and what it shows. */
-	private int[] noticeBox = new int[4];
-	private @Nullable Notice noticeShown;
-	/** A short notice after an add, edit, delete, undo or redo; some can be clicked to undo them. */
+	private final NoticeStrip noticeStrip = new NoticeStrip();
+	/** Short notices after an add, edit, delete, undo or redo; some can be clicked to undo them. */
+	private final NoticeBoard notices = new NoticeBoard();
 	private static final long DEATH_NOTICE_MILLIS = 15_000;
 	/**
 	 * How long notices stay up before Options > Accessibility > Notification Time stretches them: long enough to
 	 * read a line at a calm pace, and longer when there's an Undo to reach for.
 	 */
 	static final long NOTICE_MILLIS = 6000, UNDO_NOTICE_MILLIS = 10_000;
-	private @Nullable Notice notice;
-	/** A notice with something to click (an Undo) that a plain notice came in front of: it comes back afterwards. */
-	private @Nullable Notice heldNotice;
 	/** A marker pressed in normal mode: a click opens its editor on release, a drag moves it. */
 	private @Nullable Marker pressedMarker;
 	private double pressX, pressY;
@@ -270,15 +266,8 @@ public class AtlasScreen extends Screen {
 		show(Notice.timed(message, onClick, millis));
 	}
 
-	/**
-	 * Shows a notice. A plain one never wipes out a notice that can still be clicked (an Undo): that one waits
-	 * behind it, keeping the time it had left, and comes back when the new one is done.
-	 */
 	private void show(Notice next) {
-		long now = System.currentTimeMillis();
-		if (next.clickable()) heldNotice = null;
-		else if (notice != null && notice.live(now, nextUndo()) && notice.clickable()) heldNotice = notice.until(notice.until() + (next.until() - now));
-		notice = next;
+		notices.show(next, System.currentTimeMillis(), nextUndo());
 	}
 
 	// ---- "Use that atlas?" ---------------------------------------------------------------------------------------
@@ -1143,13 +1132,7 @@ public class AtlasScreen extends Screen {
 		// What you're typing now wins over notices about earlier actions.
 		int[] typed = typedCoordinates();
 		if (typed != null && searchBox != null && searchBox.isFocused()) return Notice.hint(typedHint(typed));
-		if ((notice == null || !notice.live(now, nextUndo())) && heldNotice != null) {
-			// A notice that came in while an undo was still on offer has had its turn: the undo comes back.
-			notice = heldNotice.live(now, nextUndo()) ? heldNotice : null;
-			heldNotice = null;
-		}
-		if (notice != null && notice.live(now, nextUndo())) return notice;
-		return null;
+		return notices.current(now, nextUndo());
 	}
 
 	/** What a mode wants from you, or the first hint for a new player. */
@@ -1185,53 +1168,23 @@ public class AtlasScreen extends Screen {
 	 * sees what the mode wants. A clickable notice is kept up while the mouse is on it.
 	 */
 	private void drawNotice(GuiGraphicsExtractor g, AtlasStorage storage, double bx, double by) {
+		// Reading it, or about to click it: it doesn't run out under the mouse, and lingers a moment after.
+		Notice hovered = noticeStrip.clickableAt(bx, by);
+		if (hovered != null) notices.keep(hovered, System.currentTimeMillis() + 1500);
 		Notice shown = currentNotice();
 		Component status = hintMessage(storage);
 		if (shown == null && status != null) {
 			shown = Notice.hint(status);
 			status = null;
 		}
-		noticeShown = shown;
-		noticeBox = new int[4];
-		if (shown == null || matchShown()) return; // the "Use that atlas?" panel stands where the strip goes
-		int left = visibleMapLeft() + 6, right = MAP_X + mapW - 6;
-		int[] box = stripBox(shown.message(), left, right, MAP_Y + mapH - 8);
+		if (shown == null || matchShown()) { // the "Use that atlas?" panel stands where the strip goes
+			noticeStrip.hide();
+			return;
+		}
+		int left = visibleMapLeft() + 6;
 		int gapLeft = AtlasConfig.get().showScaleBar ? MapFurniture.scaleBarRight(font, view(), scaleBarX()) + 4 : left;
-		if (box[0] < gapLeft || box[0] + box[2] > zoomLabelLeft() - 4) box = stripBox(shown.message(), left, right, zoomButtonY() - 6);
-		boolean hovered = shown.clickable() && bx >= box[0] && bx < box[0] + box[2] && by >= box[1] && by < box[1] + box[3];
-		if (hovered && shown == notice) {
-			// Reading it, or about to click it: it doesn't run out under the mouse, and lingers a moment after.
-			long keep = System.currentTimeMillis() + 1500;
-			if (notice.until() < keep) notice = notice.until(keep);
-		}
-		drawStrip(g, shown.message(), box, hovered);
-		noticeBox = box;
-		if (status != null) drawStrip(g, status, stripBox(status, left, right, box[1] - 4), false);
-	}
-
-	/** Where a strip with this message goes: centered between {@code left} and {@code right}, its bottom at {@code bottom}. */
-	private int[] stripBox(Component message, int left, int right, int bottom) {
-		List<FormattedCharSequence> lines = font.split(message, Math.max(40, right - left - 16));
-		int textW = 0;
-		for (FormattedCharSequence line : lines) textW = Math.max(textW, font.width(line));
-		int w = textW + 12, h = lines.size() * 10 + 4;
-		return new int[]{(left + right - w) / 2, bottom - h, w, h};
-	}
-
-	private void drawStrip(GuiGraphicsExtractor g, Component message, int[] box, boolean hovered) {
-		int x = box[0], y = box[1], w = box[2], h = box[3];
-		g.fill(x - 1, y - 1, x + w + 1, y + h + 1, Theme.panelBorder());
-		g.fill(x, y, x + w, y + h, Theme.panel());
-		if (hovered) g.fill(x, y, x + w, y + h, Theme.hover());
-		int ty = y + 3;
-		for (FormattedCharSequence line : font.split(message, Math.max(40, w - 12))) {
-			g.text(font, line, x + 6, ty, Theme.ink(), false);
-			ty += 10;
-		}
-	}
-
-	private boolean inNotice(double bx, double by) {
-		return noticeBox[2] > 0 && bx >= noticeBox[0] && bx < noticeBox[0] + noticeBox[2] && by >= noticeBox[1] && by < noticeBox[1] + noticeBox[3];
+		NoticeStrip.Room room = new NoticeStrip.Room(left, MAP_X + mapW - 6, gapLeft, zoomLabelLeft() - 4, MAP_Y + mapH - 8, zoomButtonY() - 6);
+		noticeStrip.draw(g, font, shown, status, room, bx, by);
 	}
 
 	private Component bookmarkTitle(Bookmark b) {
@@ -1826,7 +1779,7 @@ public class AtlasScreen extends Screen {
 		record Nothing() implements Hit {}
 		record Zoom(int direction) implements Hit {}
 		/** A notice that does something when clicked (undo, open the export folder...). */
-		record NoticeStrip(Notice notice, Runnable onClick) implements Hit {}
+		record OnNotice(Notice notice, Runnable onClick) implements Hit {}
 		record OnBookmark(Bookmark bookmark) implements Hit {}
 		record OnTab(int index, Identifier dimension) implements Hit {}
 		/** Somewhere on the open marker list, which covers the map under it. */
@@ -1860,9 +1813,8 @@ public class AtlasScreen extends Screen {
 	private Hit chromeAt(double bx, double by) {
 		int zoomButton = zoomButtonAt(bx, by);
 		if (zoomButton != 0) return new Hit.Zoom(zoomButton);
-		Notice shown = noticeShown;
-		Runnable onClick = shown == null ? null : shown.onClick();
-		if (onClick != null && inNotice(bx, by)) return new Hit.NoticeStrip(shown, onClick);
+		Notice notice = noticeStrip.clickableAt(bx, by);
+		if (notice != null && notice.onClick() != null) return new Hit.OnNotice(notice, notice.onClick());
 		Bookmark bookmark = bookmarkAt(bx, by);
 		if (bookmark != null) return new Hit.OnBookmark(bookmark);
 		List<Identifier> tabs = tabs();
@@ -1963,9 +1915,9 @@ public class AtlasScreen extends Screen {
 				zoomStep(direction);
 				return true;
 			}
-			case Hit.NoticeStrip(Notice clicked, Runnable onClick) -> {
+			case Hit.OnNotice(Notice clicked, Runnable onClick) -> {
 				// An export notice opens the folder; an add/edit/delete notice undoes it (once).
-				if (clicked == notice) notice = null;
+				notices.remove(clicked);
 				onClick.run();
 				return true;
 			}
