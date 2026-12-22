@@ -13,6 +13,9 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The marker editor always opens ready to type the name. After `Tab` or an arrow key on the map, typing used to go into the note instead.
 - Undoing or redoing *Make a to-do* says so (`Undid making "Chest" a to-do`) instead of `Undid reopening "Chest"`, and so does unticking *To-do* in the editor.
 - `N` on the map no longer puts an "n" at the start of the new marker's name. The space bar on *Rename* in World Atlases, or on the editor's previous and next links, no longer adds a space either.
+- The marker editor stays open when X, Y or Z isn't a whole number, with the cursor in that box, instead of closing and dropping what you typed. A height it couldn't read no longer replaces the marker's own with the ground's.
+- Moving a marker by typing new coordinates where the ground's height isn't known (the Nether, another dimension, far away) no longer leaves it with its old spot's height, just as dragging it doesn't. A height you type yourself is kept.
+- Emptying Y in the marker editor always takes the ground's height there, or none where it isn't known.
 
 ## 1.5.0
 

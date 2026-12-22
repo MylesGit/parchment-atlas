@@ -502,7 +502,7 @@
   "gui.parchment_atlas.help.key.c": "C",
   "gui.parchment_atlas.updated": "Parchment Atlas was updated to %s. Click to see what's new.",
   "gui.parchment_atlas.marker.coords.tooltip": "Where the marker goes. Paste \"x y z\", \"x z\" or a shared \"Name (x, z)\" into any of the three to fill them all.",
-  "gui.parchment_atlas.marker.coords.invalid": "That isn't a whole number, so the marker stays where it was.",
+  "gui.parchment_atlas.marker.coords.invalid": "This has to be a whole number before the marker can be saved.",
   "gui.parchment_atlas.marker.recent": "Recent",
   "gui.parchment_atlas.marker.name": "Name",
   "gui.parchment_atlas.marker.where": "Where",

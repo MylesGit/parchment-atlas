@@ -45,6 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 /**
@@ -354,8 +355,7 @@ public class AtlasScreen extends Screen {
 		LocalPlayer player = minecraft.player;
 		if (own == null || player == null) return;
 		if (!viewingOwnDimension()) switchTo(own);
-		minecraft.gui.setScreen(new MarkerEditScreen(this, own, Mth.floor(player.getX()), Mth.floor(player.getZ()), null)
-			.standingAt(Mth.floor(player.getY())));
+		minecraft.gui.setScreen(MarkerEditScreen.create(this, own, Mth.floor(player.getX()), OptionalInt.of(Mth.floor(player.getY())), Mth.floor(player.getZ())));
 	}
 
 	/** Copies "x z" to the clipboard, for pasting into chat. */
@@ -434,7 +434,7 @@ public class AtlasScreen extends Screen {
 		if (storage == null) return;
 		Marker m = menu.marker();
 		switch (action) {
-			case ADD_HERE -> minecraft.gui.setScreen(new MarkerEditScreen(this, menu.dimension(), menu.wx(), menu.wz(), null));
+			case ADD_HERE -> minecraft.gui.setScreen(MarkerEditScreen.create(this, menu.dimension(), menu.wx(), OptionalInt.empty(), menu.wz()));
 			case MEASURE -> {
 				mode = Mode.RULER;
 				ruler.measureFrom(menu.wx() + 0.5, menu.wz() + 0.5);
@@ -445,7 +445,7 @@ public class AtlasScreen extends Screen {
 				if (m == null) return;
 				switch (action) {
 					case GO_TO -> goToMarker(m, menu.dimension());
-					case EDIT -> minecraft.gui.setScreen(new MarkerEditScreen(this, menu.dimension(), m.x(), m.z(), m));
+					case EDIT -> minecraft.gui.setScreen(MarkerEditScreen.edit(this, menu.dimension(), m));
 					case TODO -> {
 						if (m.isTodo()) toggleTask(storage, menu.dimension(), m);
 						else storage.markers().edit(menu.dimension(), m, m.withTask(Marker.Task.OPEN));
@@ -2047,7 +2047,7 @@ public class AtlasScreen extends Screen {
 		lastPressY = event.y();
 		if (doubleClick && samePlace && under == null && mode == Mode.NORMAL) {
 			dragging = false;
-			minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, Mth.floor(bookToWorldX(bx)), Mth.floor(bookToWorldZ(by)), null));
+			minecraft.gui.setScreen(MarkerEditScreen.create(this, dimension, Mth.floor(bookToWorldX(bx)), OptionalInt.empty(), Mth.floor(bookToWorldZ(by))));
 			return true;
 		}
 		switch (mode) {
@@ -2096,7 +2096,7 @@ public class AtlasScreen extends Screen {
 					if (storage != null) toggleTask(storage, dimension, row);
 				} else {
 					goToMarker(row, dimension);
-					if (doubleClick) minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, row.x(), row.z(), row));
+					if (doubleClick) minecraft.gui.setScreen(MarkerEditScreen.edit(this, dimension, row));
 				}
 			}
 			default -> {
@@ -2184,7 +2184,7 @@ public class AtlasScreen extends Screen {
 		if (picked == null) return;
 		Identifier dimension = menu.target().dimension();
 		if (menu.then() == ContextMenu.Then.MENU) openRowMenu(picked, dimension, bx, by);
-		else minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, picked.x(), picked.z(), picked));
+		else minecraft.gui.setScreen(MarkerEditScreen.edit(this, dimension, picked));
 	}
 
 	private @Nullable Marker markerAt(List<Marker> markers, double bx, double by) {
@@ -2212,7 +2212,7 @@ public class AtlasScreen extends Screen {
 		Identifier dimension = viewedDimension();
 		if (pressed != null && storage != null && dimension != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
 			if (!movingMarker) {
-				minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, pressed.x(), pressed.z(), pressed));
+				minecraft.gui.setScreen(MarkerEditScreen.edit(this, dimension, pressed));
 			} else if (moveX != pressed.x() || moveZ != pressed.z()) {
 				Marker moved = pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.colored(), pressed.task());
 				storage.markers().edit(dimension, pressed, moved.withY(MarkerHeight.ground(dimension, moveX, moveZ)));
