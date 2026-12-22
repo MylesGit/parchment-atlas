@@ -57,12 +57,13 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 |---|---|
 | `BiomeLookalikeTest` | how modded biomes pick the vanilla biome they're drawn like |
 | `SurfaceColorsTest` | measured biome colors: when they're trusted, repaints, saving |
-| `DimensionAtlasTest` | the map file format |
+| `DimensionAtlasTest` | the map file format, and following a map's changes |
 | `WorldIdentityTest` | per-world folder names |
 | `WorldMatcherTest`, `WorldAtlasesTest` | finding a world's atlas again under a new address, port, seed or save folder; World Atlases' list, Use and Merge bookkeeping |
 | `SheetMasksTest` | reading outlines from tile art (shores, ponds, beaches) |
 | `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
 | `RegionArtTest` | a whole region painted in each map style, in the order the atlas, minimap and export share |
+| `RegionImagesTest` | which map regions are painted again when chunks, colors or the map style change, also with two maps of one dimension |
 | `ThemeTest` | the binder shading laid over the colored map |
 | `MarkerLookTest`, `TrailsTest` | how a marker looks (to-do dimming and checkbox) and which trail lines a map shows and how strongly, shared by the atlas, minimap and export |
 | `DeathWatcherTest` | death markers from the death location the game reports: an old death on opening gets none, *Latest death only* keeps one |
@@ -94,7 +95,7 @@ from the code, such as staying client-side only; read the one that covers what y
 | `Platform` | what differs per loader (folders, bound keys); implemented in `fabric/` and `neoforge/` |
 | `data` | what gets saved: `AtlasStorage` (per world), `DimensionAtlas` (explored chunks), `Marker`, `SurfaceColors` (measured biome colors), `Trails` (where you've walked), `BiomeFinder` (explored biomes split into areas, for the list's Biomes tab), `Markers` (a world's markers and every change to them, with undo and redo), `ChunkScanner` (biome, height and lava of a chunk), `WorldIdentity` (who the world is: address, seed, save folder), `WorldMatcher` and `WorldAtlases` (which atlas folder a world uses, and the World Atlases list), `WorldInfo` (each atlas folder's `world.json`) |
 | `tiles` | the Antique Atlas tiling: tile sheets and their rules, the biome → tiles mapping, autotiling, and `BiomeLookalike` for modded biomes |
-| `render` | the map image: `RegionArt` paints a region in the current map style (tiles, biome colors or night ink, torn edge) for the atlas, minimap and export alike, `RegionPainter` paints 16×16-tile regions, `MapTileCache` paints them in the background and uploads them, `BiomeColors` and `SheetMasks` do the colored style, `BlockColorSampler` measures block colors, `MapExporter` writes PNGs |
+| `render` | the map image: `RegionArt` paints a region in the current map style (tiles, biome colors or night ink, torn edge) for the atlas, minimap and export alike, `RegionPainter` paints 16×16-tile regions, `MapTileCache` paints them in the background and uploads them, `RegionImages` knows which of them are out of date, `BiomeColors` and `SheetMasks` do the colored style, `BlockColorSampler` measures block colors, `MapExporter` writes PNGs |
 | `gui` | the atlas screen and the pieces it's split into: `MapView` (where the world sits on the page this frame), `MapArt` (map tiles, portal overlay, biome shading, trails), `MapFurniture` (compass, edge ticks, scale bar), `MarkerLayout` (where markers and groups go each frame), `MarkerDraft` (a marker while the editor is writing it, and what it's saved as), `MarkerListPanel`, `ContextMenu`, `HelpOverlay`, `MatchPrompt` ("Use that atlas?"), `Ruler`, `DimensionTabs`, `Bookmark` and `Notice`. Also the marker editor, settings screen, book drawing, `Theme` (night theme, binder shading), `CoordinateQuery` (reading "x z" typed in search), `MarkerGroups` (which markers overlap on screen), and `PortalOverlay` (the 8:1 scale math for the portal planning overlay; the overlay keeps its own `MapTileCache` so toggling it never repaints the main map) |
 | `marker` | marker icons |
 | `compat` (in `fabric/`) | Mod Menu integration |
