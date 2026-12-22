@@ -178,17 +178,38 @@ final class MarkerListPanel {
 		return open && bx >= x() && bx < x() + w() && by >= y() && by < y() + h();
 	}
 
+	/** A row that's drawn: its place in the list, and where it is, in book pixels. */
+	private record Slot(int index, int top, int height) {
+		int bottom() {
+			return top + height;
+		}
+	}
+
+	/** The rows that show, from the first one down: those that fit whole, and the first one even if it's too tall. */
+	private List<Slot> slots() {
+		List<Slot> slots = new ArrayList<>();
+		int top = y() + HEADER_H;
+		for (int i = scroll; i < size(); i++) {
+			Slot slot = new Slot(i, top, rowHeight(i));
+			if (i > scroll && slot.bottom() > rowsBottom()) break;
+			slots.add(slot);
+			top = slot.bottom();
+		}
+		return slots;
+	}
+
+	/** The lowest a row may reach. */
+	private int rowsBottom() {
+		return y() + h() - 4;
+	}
+
 	/** How many rows fit from the first one shown (fewer while some are open). */
 	private int visibleRows() {
-		int room = h() - HEADER_H - 4, rows = 0;
-		for (int i = scroll; i < size(); i++) {
-			room -= rowHeight(i);
-			if (room < 0) break;
-			rows++;
-		}
+		List<Slot> slots = slots();
+		if (scroll + slots.size() < size()) return slots.size();
 		// Past the end, count closed rows, so the list still knows how many would fit.
-		if (scroll + rows >= size()) rows += Math.max(0, room / ROW_H);
-		return Math.max(1, rows);
+		int free = rowsBottom() - (slots.isEmpty() ? y() + HEADER_H : slots.getLast().bottom());
+		return Math.max(1, slots.size() + Math.max(0, free / ROW_H));
 	}
 
 	int size() {
@@ -310,7 +331,7 @@ final class MarkerListPanel {
 	/** Scrolls just enough that a row, open or not, shows whole (or starts at the top, if it's taller than the list). */
 	private void scrollIntoView(int index) {
 		if (index < scroll) scroll = index;
-		while (scroll < index && rowTop(index) + rowHeight(index) > y() + h() - 4) scroll++;
+		while (scroll < index && rowTop(index) + rowHeight(index) > rowsBottom()) scroll++;
 	}
 
 	/** Right opens the keyboard-picked row, Left closes it. False when no marker row is picked. */
@@ -392,12 +413,7 @@ final class MarkerListPanel {
 	/** Index of the list row under a point, or -1. */
 	private int rowIndex(double bx, double by) {
 		if (!contains(bx, by) || by < y() + HEADER_H) return -1;
-		int top = y() + HEADER_H, bottom = y() + h() - 4;
-		for (int i = scroll; i < size() && top < bottom; i++) {
-			int next = top + rowHeight(i);
-			if (by < next) return next <= bottom || i == scroll ? i : -1;
-			top = next;
-		}
+		for (Slot slot : slots()) if (by < slot.bottom()) return slot.index();
 		return -1;
 	}
 
@@ -514,56 +530,9 @@ final class MarkerListPanel {
 				ty += 10;
 			}
 		}
-		double[] origin = screen.distanceOrigin();
-		int ry = y + HEADER_H;
-		for (int r = 0; r < rows && scroll + r < size(); r++) {
-			int index = scroll + r;
-			if (shown == Tab.BIOMES) {
-				BiomeFinder.Result b = biomeEntries.get(index);
-				boolean hovered = b == hoveredBiome;
-				if (index == selected) drawRowSelection(g, x, ry, w, ROW_H);
-				else if (hovered) g.fill(x + 1, ry, x + w - 1, ry + ROW_H, Theme.hover());
-				int color = BiomeTileProviders.colorFor(b.biome());
-				g.fill(x + 6, ry + 5, x + 18, ry + 15, Theme.inkSoft());
-				g.fill(x + 7, ry + 6, x + 17, ry + 14, color == 0 ? BookRenderer.plainPaper() : ARGB.opaque(color));
-				String distance = distanceText(Math.round(b.distance()));
-				drawRowText(g, AtlasScreen.biomeName(b.biome()).getString(), distance, -1, x, ry, w, hovered || index == selected, false);
-				ry += ROW_H;
-				continue;
-			}
-			Row row = markerRows.get(index);
-			Marker m = row.marker();
-			int rowH = rowHeight(index);
-			boolean open = isExpanded(index);
-			boolean lit = m == hoveredRow || index == selected;
-			if (index == selected) drawRowSelection(g, x, ry, w, rowH);
-			else if (m == hoveredRow) g.fill(x + 1, ry, x + w - 1, ry + rowH, Theme.hover());
-			int soft = lit ? Theme.ink() : Theme.inkSoft();
-			Ink.shape(g, open ? CARET_OPEN : CARET_CLOSED, x + 3, ry + (open ? 9 : 8), soft);
-			int left = x + CARET_W;
-			MarkerTexture t = MarkerTextures.get(m.icon());
-			// Icons are drawn small within their 32px canvas, so show the canvas at 24px to keep the drawing legible.
-			float s = 24.0F / Math.max(t.width(), t.height());
-			t.draw(g, left + 12 - (t.offsetX() + t.width() / 2.0F) * s + 0.0F, ry + ROW_H / 2.0F - (t.offsetY() + t.height() / 2.0F) * s, s,
-				m.colored(), m.task() == Marker.Task.DONE ? 0.55F : 1.0F);
-			if (m.isTodo()) AtlasScreen.drawTaskBadge(g, left + 15, ry + 2, m.task());
-			Identifier rowDim = row.dimension();
-			boolean here = rowDim == null || rowDim.equals(screen.viewedDimension());
-			// An arrow after the distance when the marker is well above or below you.
-			String distance = here
-				? distanceText(Math.round(Math.hypot(m.x() - origin[0], m.z() - origin[1]))) + MarkerHeight.arrow(m, screen.viewedDimension())
-				: DimensionTabs.name(rowDim).getString();
-			// An arrow shows which way it lies on the map (north is up), from you or from the map's middle.
-			int direction = here ? MapText.direction(m.x() - origin[0], m.z() - origin[1]) : -1;
-			drawMarkerRowText(g, AtlasScreen.displayName(m), m.hasNote() && !open, distance, direction, left, ry, w - CARET_W, lit, m.task() == Marker.Task.DONE);
-			if (open) {
-				int dy = ry + ROW_H - 1;
-				for (FormattedCharSequence line : details(index)) {
-					g.text(font, line, left + 24, dy, soft, false);
-					dy += DETAIL_LINE;
-				}
-			}
-			ry += rowH;
+		for (Slot slot : slots()) {
+			if (shown == Tab.BIOMES) drawBiomeRow(g, slot, biomeEntries.get(slot.index()) == hoveredBiome);
+			else drawMarkerRow(g, slot, markerRows.get(slot.index()).marker() == hoveredRow);
 		}
 		// Scrollbar: drag the thumb, or click the track to jump there.
 		if (size() > rows) {
@@ -572,6 +541,52 @@ final class MarkerListPanel {
 			int thumbY = trackY + (trackH - thumbH) * scroll / Math.max(1, size() - rows);
 			g.fill(x + w - 4, thumbY, x + w - 1, thumbY + thumbH, scrollDragging ? Theme.ink() : Theme.panelBorder());
 		}
+	}
+
+	private void drawBiomeRow(GuiGraphicsExtractor g, Slot slot, boolean hovered) {
+		BiomeFinder.Result b = biomeEntries.get(slot.index());
+		drawRowBack(g, slot, hovered);
+		int x = x(), ry = slot.top(), color = BiomeTileProviders.colorFor(b.biome());
+		g.fill(x + 6, ry + 5, x + 18, ry + 15, Theme.inkSoft());
+		g.fill(x + 7, ry + 6, x + 17, ry + 14, color == 0 ? BookRenderer.plainPaper() : ARGB.opaque(color));
+		drawRowText(g, AtlasScreen.biomeName(b.biome()).getString(), false, distanceText(Math.round(b.distance())), -1, x, ry, w(),
+			hovered || slot.index() == selected, false);
+	}
+
+	private void drawMarkerRow(GuiGraphicsExtractor g, Slot slot, boolean hovered) {
+		Row row = markerRows.get(slot.index());
+		Marker m = row.marker();
+		drawRowBack(g, slot, hovered);
+		boolean open = isExpanded(slot.index()), lit = hovered || slot.index() == selected;
+		int left = x() + CARET_W, ry = slot.top(), soft = lit ? Theme.ink() : Theme.inkSoft();
+		Ink.shape(g, open ? CARET_OPEN : CARET_CLOSED, x() + 3, ry + (open ? 9 : 8), soft);
+		MarkerTexture t = MarkerTextures.get(m.icon());
+		// Icons are drawn small within their 32px canvas, so show the canvas at 24px to keep the drawing legible.
+		float s = 24.0F / Math.max(t.width(), t.height());
+		t.draw(g, left + 12 - (t.offsetX() + t.width() / 2.0F) * s, ry + ROW_H / 2.0F - (t.offsetY() + t.height() / 2.0F) * s, s,
+			m.colored(), m.task() == Marker.Task.DONE ? 0.55F : 1.0F);
+		if (m.isTodo()) AtlasScreen.drawTaskBadge(g, left + 15, ry + 2, m.task());
+		double[] origin = screen.distanceOrigin();
+		boolean here = row.dimension() == null || row.dimension().equals(screen.viewedDimension());
+		// An arrow after the distance when the marker is well above or below you.
+		String distance = here
+			? distanceText(Math.round(Math.hypot(m.x() - origin[0], m.z() - origin[1]))) + MarkerHeight.arrow(m, screen.viewedDimension())
+			: DimensionTabs.name(row.dimension()).getString();
+		// An arrow shows which way it lies on the map (north is up), from you or from the map's middle.
+		int direction = here ? MapText.direction(m.x() - origin[0], m.z() - origin[1]) : -1;
+		drawRowText(g, AtlasScreen.displayName(m), m.hasNote() && !open, distance, direction, left, ry, w() - CARET_W, lit, m.task() == Marker.Task.DONE);
+		if (!open) return;
+		int dy = ry + ROW_H - 1;
+		for (FormattedCharSequence line : details(slot.index())) {
+			g.text(font, line, left + 24, dy, soft, false);
+			dy += DETAIL_LINE;
+		}
+	}
+
+	private void drawRowBack(GuiGraphicsExtractor g, Slot slot, boolean hovered) {
+		int x = x(), w = w();
+		if (slot.index() == selected) drawRowSelection(g, x, slot.top(), w, slot.height());
+		else if (hovered) g.fill(x + 1, slot.top(), x + w - 1, slot.bottom(), Theme.hover());
 	}
 
 	/** The scrollbar's track: as tall as the closed rows that fit, whichever rows are open. */
@@ -613,10 +628,10 @@ final class MarkerListPanel {
 	}
 
 	/**
-	 * A marker row's one line: its name (shortened with "…" to fit, struck through when done), a little page mark
+	 * A row's one line: its name (shortened with "…" to fit, struck through when done), a little page mark
 	 * when it has a note (open the row to read it), then its distance and direction on the right.
 	 */
-	private void drawMarkerRowText(GuiGraphicsExtractor g, String name, boolean noteMark, String distance, int direction, int x, int ry, int w,
+	private void drawRowText(GuiGraphicsExtractor g, String name, boolean noteMark, String distance, int direction, int x, int ry, int w,
 			boolean lit, boolean done) {
 		int arrowW = direction >= 0 ? ARROW + 3 : 0;
 		int distanceW = font.width(distance) + arrowW;
@@ -631,11 +646,6 @@ final class MarkerListPanel {
 		if (noteMark) Ink.shape(g, NOTE_MARK, x + 24 + nameW + 3, nameY + 1, soft);
 		g.text(font, Component.literal(distance), x + w - 6 - distanceW, nameY, soft, false);
 		if (direction >= 0) drawArrow(g, x + w - 6 - ARROW, nameY, direction, soft);
-	}
-
-	/** A biome row's name (shortened with "…" to fit) and its distance on the right. */
-	private void drawRowText(GuiGraphicsExtractor g, String name, String distance, int direction, int x, int ry, int w, boolean hovered, boolean done) {
-		drawMarkerRowText(g, name, false, distance, direction, x, ry, w, hovered, done);
 	}
 
 	/** Whether a marker matches the list's search: its name or its note contains it. */
