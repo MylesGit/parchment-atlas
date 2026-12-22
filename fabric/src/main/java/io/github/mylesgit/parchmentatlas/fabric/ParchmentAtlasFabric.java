@@ -2,7 +2,7 @@ package io.github.mylesgit.parchmentatlas.fabric;
 
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.gui.ChatLinks;
-import io.github.mylesgit.parchmentatlas.gui.Minimap;
+import io.github.mylesgit.parchmentatlas.version.MinimapLayer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
@@ -29,7 +29,7 @@ public class ParchmentAtlasFabric implements ClientModInitializer {
 		KeyMappingHelper.registerKeyMapping(ParchmentAtlas.minimapZoomInKey);
 		KeyMappingHelper.registerKeyMapping(ParchmentAtlas.minimapZoomOutKey);
 		KeyMappingHelper.registerKeyMapping(ParchmentAtlas.minimapEnlargeKey);
-		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, ParchmentAtlas.id("minimap"), Minimap::extract);
+		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, ParchmentAtlas.id("minimap"), MinimapLayer::extract);
 		ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(ParchmentAtlas.id("atlas_textures"), ParchmentAtlas.reloadListener());
 
 		ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> ParchmentAtlas.onJoin(client));

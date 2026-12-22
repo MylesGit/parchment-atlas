@@ -21,17 +21,18 @@ import io.github.mylesgit.parchmentatlas.data.TileKey;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.render.MapExporter;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
+import io.github.mylesgit.parchmentatlas.version.PageScreen;
+import io.github.mylesgit.parchmentatlas.version.Widgets;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -58,7 +59,7 @@ import java.util.OptionalInt;
  * </ul>
  * Everything is laid out in "book space" (book pixels) and scaled down only on very small windows.
  */
-public class AtlasScreen extends Screen {
+public class AtlasScreen extends PageScreen {
 
 	/** Page border around the map, in book pixels. */
 	static final int MAP_X = 17, MAP_Y = 11;
@@ -183,7 +184,7 @@ public class AtlasScreen extends Screen {
 		searchBox.setMaxLength(40);
 		searchBox.setValue(previousSearch);
 		searchBox.setResponder(text -> list.scrollToTop());
-		searchBox.visible = list.isOpen();
+		Widgets.setVisible(searchBox, list.isOpen());
 		addRenderableWidget(searchBox);
 		addMatchButtons();
 
@@ -527,7 +528,7 @@ public class AtlasScreen extends Screen {
 		setup = new SetupGuide(font, this::closeSetup);
 		helpOpen = false;
 		list.setOpen(false);
-		if (searchBox != null) searchBox.visible = false;
+		if (searchBox != null) Widgets.setVisible(searchBox, false);
 	}
 
 	private void closeSetup() {
@@ -723,9 +724,9 @@ public class AtlasScreen extends Screen {
 	 * Draws the atlas behind the marker editor with its pages blank: the book, the bookmarks and dimension tabs, the
 	 * caption under it. The editor writes on the pages. The mouse is on the editor, so nothing here shows as hovered.
 	 */
-	void extractBlankPages(GuiGraphicsExtractor g, int screenW, int screenH, float delta) {
+	void extractBlankPages(GuiGraphicsExtractor g, int screenW, int screenH) {
 		fitTo(screenW, screenH);
-		extractBackground(g, -10000, -10000, delta);
+		drawBackdrop(g);
 		pushBook(g);
 		BookRenderer.drawBook(BookRenderer.of(g), 0, 0, bookW, bookH);
 		g.pose().popMatrix();
@@ -770,7 +771,7 @@ public class AtlasScreen extends Screen {
 		pushBook(g);
 		BookRenderer.drawPageOver(g, bookW, bookH, Mth.floor(toBookX(x0)), Mth.floor(toBookY(y0)), Mth.ceil(toBookX(x1)), Mth.ceil(toBookY(y1)),
 			AtlasConfig.get().bookCrease, row -> {
-				double t = Mth.clamp((bookY + (row + 0.5) * bookScale - y0) / (y1 - y0), 0, 1);
+				double t = Math.clamp((bookY + (row + 0.5) * bookScale - y0) / (y1 - y0), 0, 1);
 				return (int) Math.round(255 * (solidAtTop ? 1 - t : t));
 			});
 		g.pose().popMatrix();
@@ -923,13 +924,13 @@ public class AtlasScreen extends Screen {
 	// ---- rendering ------------------------------------------------------------------------------------------------
 
 	@Override
-	public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+	protected void drawBackdrop(GuiGraphicsExtractor g) {
 		// A plain dim instead of the blurred menu background, so the world stays visible around the book.
 		g.fill(0, 0, width, height, 0x90000000);
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+	protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY) {
 		ClientLevel level = minecraft.level;
 		AtlasStorage storage = ParchmentAtlas.storage();
 		Identifier dimension = viewedDimension();
@@ -1020,7 +1021,7 @@ public class AtlasScreen extends Screen {
 		if (helpOpen) HelpOverlay.draw(g, font, width, height);
 
 		drawMatch(g);
-		super.extractRenderState(g, mouseX, mouseY, delta);
+		drawWidgets(g);
 		drawSetup(g, mouseX, mouseY);
 		if (list.isOpen() && searchBox != null && searchBox.getValue().isEmpty() && !searchBox.isFocused()) {
 			g.text(font, list.searchPlaceholder(), searchBox.getX(), searchBox.getY(), Theme.inkSoft() & 0x99FFFFFF, false);
@@ -1447,7 +1448,7 @@ public class AtlasScreen extends Screen {
 	 * game's font. The Label Size setting makes it bigger, grown from the top middle so it stays under its icon.
 	 */
 	private void drawMarkerLabel(GuiGraphicsExtractor g, Marker marker, double cx, double top) {
-		float size = AtlasConfig.LABEL_SIZES[Mth.clamp(AtlasConfig.get().labelSize, 0, AtlasConfig.LABEL_SIZES.length - 1)] / 100F;
+		float size = AtlasConfig.LABEL_SIZES[Math.clamp(AtlasConfig.get().labelSize, 0, AtlasConfig.LABEL_SIZES.length - 1)] / 100F;
 		g.pose().pushMatrix();
 		g.pose().translate((float) cx, (float) top);
 		g.pose().scale(size, size);
@@ -1550,8 +1551,8 @@ public class AtlasScreen extends Screen {
 
 	/** A ring at the edge of the visible map, on the way to a point beyond it, with an arrow pointing on. */
 	private void drawEdgeRing(GuiGraphicsExtractor g, double mx, double my) {
-		double cx = Mth.clamp(mx, visibleMapLeft() + 9, MAP_X + mapW - 9);
-		double cy = Mth.clamp(my, MAP_Y + 9, MAP_Y + mapH - 9);
+		double cx = Math.clamp(mx, visibleMapLeft() + 9, MAP_X + mapW - 9);
+		double cy = Math.clamp(my, MAP_Y + 9, MAP_Y + mapH - 9);
 		drawRing(g, cx, cy, 7);
 		int direction = MapText.direction(mx - cx, my - cy);
 		if (direction < 0) return;
@@ -1570,7 +1571,7 @@ public class AtlasScreen extends Screen {
 		g.pose().pushMatrix();
 		g.pose().translate(at[0], at[1]);
 		g.pose().scale(0.5F, 0.5F);
-		g.blit(RenderPipelines.GUI_TEXTURED, Theme.texture(Bookmark.icon("lock_markers"), Theme.Kind.INK), 0, 0, 0.0F, 0.0F, 16, 16, 16, 16);
+		GuiTexture.blit(g, Theme.texture(Bookmark.icon("lock_markers"), Theme.Kind.INK), 0, 0, 0.0F, 0.0F, 16, 16, 16, 16);
 		g.pose().popMatrix();
 		g.pose().popMatrix();
 	}
@@ -1665,8 +1666,8 @@ public class AtlasScreen extends Screen {
 	private boolean onPlayer(double bx, double by) {
 		LocalPlayer player = minecraft.player;
 		if (player == null || !viewingOwnDimension() || !AtlasConfig.get().showPlayer) return false;
-		double px = Mth.clamp(worldToBookX(player.getX()), MAP_X + 3, MAP_X + mapW - 3);
-		double py = Mth.clamp(worldToBookY(player.getZ()), MAP_Y + 3, MAP_Y + mapH - 3);
+		double px = Math.clamp(worldToBookX(player.getX()), MAP_X + 3, MAP_X + mapW - 3);
+		double py = Math.clamp(worldToBookY(player.getZ()), MAP_Y + 3, MAP_Y + mapH - 3);
 		return Math.abs(bx - px) <= 6 && Math.abs(by - py) <= 6;
 	}
 
@@ -1689,8 +1690,8 @@ public class AtlasScreen extends Screen {
 	private void drawPlayer(GuiGraphicsExtractor g) {
 		LocalPlayer player = minecraft.player;
 		if (player == null || !AtlasConfig.get().showPlayer) return;
-		float px = (float) Mth.clamp(worldToBookX(player.getX()), MAP_X + 3, MAP_X + mapW - 3);
-		float py = (float) Mth.clamp(worldToBookY(player.getZ()), MAP_Y + 3, MAP_Y + mapH - 3);
+		float px = (float) Math.clamp(worldToBookX(player.getX()), MAP_X + 3, MAP_X + mapW - 3);
+		float py = (float) Math.clamp(worldToBookY(player.getZ()), MAP_Y + 3, MAP_Y + mapH - 3);
 		boolean offMap = playerOffMap();
 		// Snap the arrow to 16 directions, like a compass rose.
 		float yaw = Math.round(player.getYRot() / 22.5F) * 22.5F;
@@ -2039,7 +2040,7 @@ public class AtlasScreen extends Screen {
 			case LIST -> {
 				list.setOpen(!list.isOpen());
 				if (searchBox != null) {
-					searchBox.visible = list.isOpen();
+					Widgets.setVisible(searchBox, list.isOpen());
 					if (!list.isOpen()) setFocused(null);
 				}
 			}
@@ -2132,8 +2133,8 @@ public class AtlasScreen extends Screen {
 					movingMarker = true;
 				}
 				if (movingMarker) {
-					double bx = Mth.clamp(toBookX(event.x()), MAP_X, MAP_X + mapW - 1);
-					double by = Mth.clamp(toBookY(event.y()), MAP_Y, MAP_Y + mapH - 1);
+					double bx = Math.clamp(toBookX(event.x()), MAP_X, MAP_X + mapW - 1);
+					double by = Math.clamp(toBookY(event.y()), MAP_Y, MAP_Y + mapH - 1);
 					moveX = Mth.floor(bookToWorldX(bx));
 					moveZ = Mth.floor(bookToWorldZ(by));
 				}

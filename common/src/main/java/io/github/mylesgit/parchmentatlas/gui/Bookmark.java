@@ -1,8 +1,8 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import org.jspecify.annotations.Nullable;
@@ -86,7 +86,7 @@ enum Bookmark {
 	void draw(GuiGraphicsExtractor g, int bookW, boolean extended, boolean hovered, Identifier shownIcon) {
 		int nudge = hovered && !extended ? HOVER_NUDGE : 0;
 		int x = x(bookW) + (right ? nudge : -nudge), y = y();
-		g.blit(RenderPipelines.GUI_TEXTURED, right ? RIGHT_TEXTURE : LEFT_TEXTURE, x, y, 0.0F, extended ? 0.0F : H,
+		GuiTexture.blit(g, right ? RIGHT_TEXTURE : LEFT_TEXTURE, x, y, 0.0F, extended ? 0.0F : H,
 			W, H, W, H * 2, ARGB.opaque(tint));
 		int iconX = x + 10 - iconW / 2 + (right ? (extended ? 1 : 0) : (extended ? 3 : 4));
 		int iconY = y + 9 - iconH / 2;
@@ -94,6 +94,6 @@ enum Bookmark {
 		// On is full ink; off fades toward the leather, so the state reads from the icon alone (hovering an off one
 		// darkens it a little, never to full, so hovered and on still differ).
 		int fade = extended || !isSwitch() ? 0xFFFFFFFF : hovered ? OFF_HOVERED : OFF;
-		g.blit(RenderPipelines.GUI_TEXTURED, inked, iconX, iconY, 0.0F, 0.0F, iconW, iconH, iconW, iconH, fade);
+		GuiTexture.blit(g, inked, iconX, iconY, 0.0F, 0.0F, iconW, iconH, iconW, iconH, fade);
 	}
 }

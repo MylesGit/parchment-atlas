@@ -2,8 +2,8 @@ package io.github.mylesgit.parchmentatlas.marker;
 
 import io.github.mylesgit.parchmentatlas.gui.IconOutline;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
@@ -44,7 +44,7 @@ public record MarkerTexture(Identifier id, Identifier texture, @Nullable Identif
 		g.pose().pushMatrix();
 		g.pose().translate(x, y);
 		g.pose().scale(scale, scale);
-		g.blit(RenderPipelines.GUI_TEXTURED, halo, offsetX - grow, offsetY - grow, 0.0F, 0.0F, w, h, w, h, color);
+		GuiTexture.blit(g, halo, offsetX - grow, offsetY - grow, 0.0F, 0.0F, w, h, w, h, color);
 		g.pose().popMatrix();
 	}
 
@@ -56,7 +56,7 @@ public record MarkerTexture(Identifier id, Identifier texture, @Nullable Identif
 		int shade = (int) (brightness * 255);
 		int main = ARGB.color(255, shade, shade, shade);
 		Identifier image = useColored && colored != null ? colored : texture;
-		g.blit(RenderPipelines.GUI_TEXTURED, Theme.texture(image, Theme.Kind.INK), offsetX, offsetY, 0.0F, 0.0F, width, height, fullWidth, height, main);
+		GuiTexture.blit(g, Theme.texture(image, Theme.Kind.INK), offsetX, offsetY, 0.0F, 0.0F, width, height, fullWidth, height, main);
 		g.pose().popMatrix();
 	}
 }

@@ -7,11 +7,12 @@ import io.github.mylesgit.parchmentatlas.data.Marker;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.marker.RecentMarkers;
+import io.github.mylesgit.parchmentatlas.version.PageButton;
+import io.github.mylesgit.parchmentatlas.version.PageScreen;
+import io.github.mylesgit.parchmentatlas.version.Widgets;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -38,7 +39,7 @@ import java.util.OptionalInt;
  * Default / Colored switch on the title's flourish. The chosen icon shows once, lit in the Legend. Enter saves, Esc
  * cancels. A new marker starts on the icon and style used last.
  */
-public class MarkerEditScreen extends Screen {
+public class MarkerEditScreen extends PageScreen {
 	/** Room kept clear of the page's outer edge and of the fold between the pages. */
 	private static final int OUTER = 6, INNER = 14;
 	private static final int LINE = 9;
@@ -264,13 +265,13 @@ public class MarkerEditScreen extends Screen {
 	// ---- buttons drawn as ink on the page ----------------------------------------------------------------------
 
 	/** To-do: a hand-drawn box and the word, lettered; an ink X runs over the box while the marker is a to-do. */
-	private final class TodoToggle extends Button {
+	private final class TodoToggle extends PageButton {
 		TodoToggle(int bx, int by, int w, int h, Component message) {
-			super(bx, by, w, h, message, b -> draft.toggleTodo(), DEFAULT_NARRATION);
+			super(bx, by, w, h, message, b -> draft.toggleTodo());
 		}
 
 		@Override
-		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+		protected void draw(GuiGraphicsExtractor g) {
 			boolean on = draft.isTodo();
 			boolean lit = isHovered() || isFocused();
 			int ink = on || lit ? Theme.ink() : Theme.inkSoft();
@@ -295,9 +296,9 @@ public class MarkerEditScreen extends Screen {
 	 * Done: the word lettered in a hand-drawn ink box with open corners, like the To-do box. Hovered or focused, the
 	 * box is inked over a second time and gets thicker: a fill would show the lettering's paper halo as a pale patch.
 	 */
-	private final class DoneBox extends Button {
+	private final class DoneBox extends PageButton {
 		DoneBox(int bx, int by, int w, int h) {
-			super(bx, by, w, h, CommonComponents.GUI_DONE, b -> save(), DEFAULT_NARRATION);
+			super(bx, by, w, h, CommonComponents.GUI_DONE, b -> save());
 		}
 
 		/** A click gives a button the focus once it's done: not when it was refused, and the box to correct has it. */
@@ -307,7 +308,7 @@ public class MarkerEditScreen extends Screen {
 		}
 
 		@Override
-		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+		protected void draw(GuiGraphicsExtractor g) {
 			int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();
 			int ink = Theme.ink();
 			int thick = isHovered() || isFocused() ? 2 : 1;
@@ -322,13 +323,13 @@ public class MarkerEditScreen extends Screen {
 	}
 
 	/** "‹ Name" or "Name ›" under the map: saves this marker and opens the previous or next one. */
-	private final class FlipLink extends Button {
+	private final class FlipLink extends PageButton {
 		private final Marker target;
 		private final int step;
 
 		FlipLink(int bx, int by, int w, Marker target, int step) {
 			super(bx, by, w, 10, Component.translatable(step < 0 ? "gui.parchment_atlas.marker.previous" : "gui.parchment_atlas.marker.next",
-				AtlasScreen.displayName(target)), b -> flipTo(((FlipLink) b).target), DEFAULT_NARRATION);
+				AtlasScreen.displayName(target)), b -> flipTo(((FlipLink) b).target));
 			this.target = target;
 			this.step = step;
 		}
@@ -340,7 +341,7 @@ public class MarkerEditScreen extends Screen {
 		}
 
 		@Override
-		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+		protected void draw(GuiGraphicsExtractor g) {
 			boolean lit = isHovered() || isFocused();
 			String name = Ink.fit(font, AtlasScreen.displayName(target), getWidth() - font.width("‹ "));
 			String shown = step < 0 ? "‹ " + name : name + " ›";
@@ -426,13 +427,13 @@ public class MarkerEditScreen extends Screen {
 	// ---- drawing -----------------------------------------------------------------------------------------------
 
 	@Override
-	public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+	protected void drawBackdrop(GuiGraphicsExtractor g) {
 		// The atlas with its pages blank: the bookmarks and tabs stay where they were.
-		parent.extractBlankPages(g, width, height, delta);
+		parent.extractBlankPages(g, width, height);
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+	protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY) {
 		Pages p = pages;
 		if (p == null) return;
 		Component tooltip = null;
@@ -452,7 +453,7 @@ public class MarkerEditScreen extends Screen {
 		if (noteBox != null && noteBox.getValue().isEmpty() && !noteBox.isFocused()) {
 			g.text(font, Component.translatable("gui.parchment_atlas.marker.note_hint"), p.left(), p.noteY() + 10, Ink.faint(0x99), false);
 		}
-		drawNote(g, p, mouseX, mouseY, delta);
+		drawNote(g, p, mouseX, mouseY);
 
 		label(g, "gui.parchment_atlas.marker.where", p.left(), p.whereY());
 		if (p.insetW() > 0) drawInset(g, p, current, draft.x(), draft.z());
@@ -479,7 +480,7 @@ public class MarkerEditScreen extends Screen {
 		Component legendTooltip = legendPanel == null ? null : legendPanel.draw(g, mouseX, mouseY);
 		if (legendTooltip != null) tooltip = legendTooltip;
 
-		super.extractRenderState(g, mouseX, mouseY, delta);
+		drawWidgets(g);
 
 		if (tooltip == null && inside(mouseX, mouseY, p.left(), p.nameY(), p.leftWidth(), 26)) {
 			tooltip = Component.translatable("gui.parchment_atlas.marker.keys_hint");
@@ -531,7 +532,7 @@ public class MarkerEditScreen extends Screen {
 			box.setX(p.left());
 			box.setY(top + 5);
 			if (empty) g.text(font, shown, p.left(), top + 5, ink, false);
-			box.extractRenderState(g, -1, -1, 0);
+			Widgets.draw(g, box, false, 0, 0);
 		}
 		g.fill(p.left(), lineY, p.leftRight(), lineY + 1, typing ? Theme.ink() : Ink.faint(0xCC));
 		g.fill(p.left(), lineY + 2, p.leftRight(), lineY + 3, Ink.faint(0x40));
@@ -542,14 +543,14 @@ public class MarkerEditScreen extends Screen {
 	 * gray scrollbar beside it; both fall outside the clip. Small ink carets beside the first and last line show that
 	 * the note goes on above or below.
 	 */
-	private void drawNote(GuiGraphicsExtractor g, Pages p, int mouseX, int mouseY, float delta) {
+	private void drawNote(GuiGraphicsExtractor g, Pages p, int mouseX, int mouseY) {
 		MultiLineEditBox box = noteBox;
 		if (box == null) return;
 		int top = p.noteY() + 10, bottom = top + p.noteLines() * LINE;
 		boolean above = box.scrollAmount() > 0, below = box.scrollAmount() < box.maxScrollAmount();
 		// Accents on capitals reach over the first line, so there's room for them while nothing is scrolled up there.
 		g.enableScissor(p.left() - 1, above ? top : top - 3, p.leftRight() + 2, bottom);
-		box.extractRenderState(g, overNoteScrollbar(mouseX, mouseY) ? -1 : mouseX, mouseY, delta);
+		Widgets.draw(g, box, !overNoteScrollbar(mouseX, mouseY), mouseX, mouseY);
 		g.disableScissor();
 		int cx = p.leftRight() + 4;
 		for (int k = 0; k < 3; k++) {

@@ -4,11 +4,11 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.Settings;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
@@ -309,7 +309,7 @@ final class SetupGuide {
 		g.pose().pushMatrix();
 		g.pose().translate(x, y);
 		g.pose().scale(1.0F / THUMB_SCALE, 1.0F / THUMB_SCALE);
-		g.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, 0.0F, 0.0F, w * THUMB_SCALE, THUMB_TEX_H, THUMB_TEX_W, THUMB_TEX_H);
+		GuiTexture.blit(g, texture, 0, 0, 0.0F, 0.0F, w * THUMB_SCALE, THUMB_TEX_H, THUMB_TEX_W, THUMB_TEX_H);
 		g.pose().popMatrix();
 	}
 

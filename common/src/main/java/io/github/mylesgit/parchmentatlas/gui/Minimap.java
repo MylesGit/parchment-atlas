@@ -9,13 +9,12 @@ import io.github.mylesgit.parchmentatlas.data.Marker;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.render.MapTileCache;
 import io.github.mylesgit.parchmentatlas.render.RegionPainter;
-import net.minecraft.client.DeltaTracker;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
@@ -47,7 +46,8 @@ public final class Minimap {
 	private Minimap() {
 	}
 
-	public static void extract(GuiGraphicsExtractor g, DeltaTracker delta) {
+	/** Draws the minimap; {@code partial} is how far the game is between two ticks, 0 to 1. */
+	public static void draw(GuiGraphicsExtractor g, float partial) {
 		AtlasConfig config = AtlasConfig.get();
 		if (!config.minimap) return;
 		Minecraft minecraft = Minecraft.getInstance();
@@ -79,7 +79,6 @@ public final class Minimap {
 		int y0 = top ? EDGE + RIM + (debugLines > 0 ? debugLines * 9 + 4 : 0) : screenH - EDGE - RIM - size - labelH;
 		boolean round = config.minimapShape == AtlasConfig.MinimapShape.CIRCLE;
 
-		float partial = delta.getGameTimeDeltaPartialTick(false);
 		double px = Mth.lerp(partial, player.xo, player.getX());
 		double pz = Mth.lerp(partial, player.zo, player.getZ());
 		double blocksPerPixel = AtlasConfig.MINIMAP_ZOOMS[config.minimapZoom];
@@ -299,7 +298,7 @@ public final class Minimap {
 			g.pose().pushMatrix();
 			g.pose().translate(origins.get(i)[0], origins.get(i)[1]);
 			g.pose().scale(pixelsPerTexel, pixelsPerTexel);
-			g.blit(RenderPipelines.GUI_TEXTURED, textures.get(i), 0, 0, 0.0F, 0.0F, size, size, size, size);
+			GuiTexture.blit(g, textures.get(i), 0, 0, 0.0F, 0.0F, size, size, size, size);
 			g.pose().popMatrix();
 		}
 	}

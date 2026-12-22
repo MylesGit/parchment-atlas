@@ -17,7 +17,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -126,7 +125,7 @@ final class MarkerListPanel {
 
 	/** Scrolls by a number of rows (negative: up). */
 	void scrollBy(int rows) {
-		scroll = Mth.clamp(scroll + rows, 0, Math.max(0, size() - visibleRows()));
+		scroll = Math.clamp(scroll + rows, 0, Math.max(0, size() - visibleRows()));
 	}
 
 	/** Another dimension is shown: back to the top, and the next biome click starts at its nearest area. */
@@ -167,7 +166,7 @@ final class MarkerListPanel {
 
 	int w() {
 		// Two-fifths of the map, but on small windows no more than half, so the map stays usable.
-		return Mth.clamp(screen.mapWidth() * 2 / 5, Math.min(140, screen.mapWidth() / 2), 210);
+		return Math.clamp(screen.mapWidth() * 2 / 5, Math.min(140, screen.mapWidth() / 2), 210);
 	}
 
 	private int h() {
@@ -284,7 +283,7 @@ final class MarkerListPanel {
 			}
 			markerRows = rows;
 		}
-		scroll = Mth.clamp(scroll, 0, Math.max(0, size() - visibleRows()));
+		scroll = Math.clamp(scroll, 0, Math.max(0, size() - visibleRows()));
 		if (!query.equals(selectedQuery)) {
 			selected = -1;
 			selectedQuery = query;
@@ -324,7 +323,7 @@ final class MarkerListPanel {
 	/** Moves the keyboard-picked row, scrolling it into view. */
 	void moveSelection(int delta) {
 		if (size() == 0) return;
-		selected = selected < 0 ? (delta > 0 ? 0 : size() - 1) : Mth.clamp(selected + delta, 0, size() - 1);
+		selected = selected < 0 ? (delta > 0 ? 0 : size() - 1) : Math.clamp(selected + delta, 0, size() - 1);
 		scrollIntoView(selected);
 	}
 
@@ -454,7 +453,7 @@ final class MarkerListPanel {
 
 	@Nullable Tab tabAt(double bx, double by) {
 		if (!contains(bx, by) || by >= y() + TABS_H) return null;
-		int i = Mth.clamp((int) ((bx - x()) * 3 / w()), 0, 2);
+		int i = Math.clamp((int) ((bx - x()) * 3 / w()), 0, 2);
 		return Tab.values()[i];
 	}
 
@@ -610,7 +609,7 @@ final class MarkerListPanel {
 	private void scrollTo(double by) {
 		int rows = visibleRows(), trackY = y() + HEADER_H, trackH = trackH(), thumbH = scrollThumbH();
 		double t = (by - trackY - thumbH / 2.0) / Math.max(1, trackH - thumbH);
-		scroll = Mth.clamp((int) Math.round(t * (size() - rows)), 0, Math.max(0, size() - rows));
+		scroll = Math.clamp((int) Math.round(t * (size() - rows)), 0, Math.max(0, size() - rows));
 	}
 
 	/** The keyboard-picked row: tinted and outlined in ink, like the selected icon in the marker editor. */

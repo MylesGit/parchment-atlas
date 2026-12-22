@@ -6,8 +6,8 @@ import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.Trails;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.render.PngEncoder;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import org.jspecify.annotations.Nullable;
@@ -257,7 +257,7 @@ public final class Theme {
 					for (int i = 0; i < pixels.length; i++) pixels[i] = kind == Kind.PAPER ? paper(pixels[i]) : ink(pixels[i]);
 					Identifier id = ParchmentAtlas.id("themed/" + nextId++);
 					try (InputStream png = new ByteArrayInputStream(PngEncoder.encode(pixels, w, h))) {
-						Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, NativeImage.read(png)));
+						GuiTexture.register(id, NativeImage.read(png));
 					}
 					result = id;
 				}
@@ -286,7 +286,7 @@ public final class Theme {
 				int[] halo = IconOutline.grow(pixels, iw, iw, ih);
 				Identifier id = ParchmentAtlas.id("outline/" + nextId++);
 				try (InputStream png = new ByteArrayInputStream(PngEncoder.encode(halo, iw + 2 * IconOutline.GROW, ih + 2 * IconOutline.GROW))) {
-					Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, NativeImage.read(png)));
+					GuiTexture.register(id, NativeImage.read(png));
 				}
 				result = id;
 			}
@@ -334,16 +334,16 @@ public final class Theme {
 	/** Frees the converted textures (after switching theme or reloading resource packs). */
 	public static void clear() {
 		for (Map.Entry<Identifier, Identifier> e : darkTextures.entrySet()) {
-			if (!e.getKey().equals(e.getValue())) Minecraft.getInstance().getTextureManager().release(e.getValue());
+			if (!e.getKey().equals(e.getValue())) GuiTexture.release(e.getValue());
 		}
 		darkTextures.clear();
 		for (Identifier outline : outlines.values()) {
-			if (outline != null) Minecraft.getInstance().getTextureManager().release(outline);
+			if (outline != null) GuiTexture.release(outline);
 		}
 		outlines.clear();
 		artBounds.clear();
 		for (Shade shade : shades.values()) {
-			if (shade != null) Minecraft.getInstance().getTextureManager().release(shade.texture());
+			if (shade != null) GuiTexture.release(shade.texture());
 		}
 		shades.clear();
 		MapLabels.clear();
@@ -376,7 +376,7 @@ public final class Theme {
 					int paper = shadePixels(pixels);
 					Identifier id = ParchmentAtlas.id("shade/" + nextId++);
 					try (InputStream png = new ByteArrayInputStream(PngEncoder.encode(pixels, w, h))) {
-						Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, NativeImage.read(png)));
+						GuiTexture.register(id, NativeImage.read(png));
 					}
 					result = new Shade(id, 0xFF000000 | paper);
 				}

@@ -8,6 +8,7 @@ import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.Marker;
 import io.github.mylesgit.parchmentatlas.data.MarkerShare;
+import io.github.mylesgit.parchmentatlas.version.StyledText;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.ClickEvent;
@@ -20,7 +21,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -59,7 +59,7 @@ public final class ChatLinks {
 
 	/**
 	 * The message with each shared marker in it made a link, keeping the rest of its formatting, or null if it has
-	 * none (or the setting is off).
+	 * none, the setting is off, or the message is too long to read whole.
 	 */
 	public static @Nullable Component linkify(Component message) {
 		if (!AtlasConfig.get().chatLinks) return null;
@@ -67,7 +67,7 @@ public final class ChatLinks {
 		if (found.isEmpty()) return null;
 		MutableComponent out = Component.empty();
 		int[] at = {0};
-		message.visit((style, text) -> {
+		boolean whole = StyledText.forEach(message, (style, text) -> {
 			int start = at[0], end = start + text.length();
 			at[0] = end;
 			int pos = start;
@@ -86,9 +86,8 @@ public final class ChatLinks {
 				out.append(Component.literal(piece).setStyle(link == null ? style : linkStyle(style, link.text())));
 				pos = next;
 			}
-			return Optional.empty();
-		}, Style.EMPTY);
-		return out;
+		});
+		return whole ? out : null;
 	}
 
 	private static Style linkStyle(Style style, String shared) {

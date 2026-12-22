@@ -5,6 +5,9 @@ plugins {
 
 apply from: rootProject.file("gradle/shared.gradle")
 
+// Where NeoForge's own calls differ between Minecraft versions, as common/src/mc-* is for Minecraft's.
+sourceSets.main.java.srcDir "src/${mcVersions.source_set}/java"
+
 // Client-only mod on NeoForge: ModDevGradle compiles against Minecraft with NeoForge's patches. 26.x is unobfuscated
 // (Mojang names at runtime), so the plain jar is the finished mod. `./gradlew :neoforge:runClient` starts the game.
 neoForge {

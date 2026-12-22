@@ -1,9 +1,7 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.sounds.SoundEvent;
+import io.github.mylesgit.parchmentatlas.version.UiSounds;
 import net.minecraft.sounds.SoundEvents;
 
 /**
@@ -18,35 +16,34 @@ public final class AtlasSounds {
 	}
 
 	public static void open() {
-		play(SoundEvents.BOOK_PAGE_TURN, 1.0F, 0.8F);
+		if (on()) UiSounds.play(SoundEvents.BOOK_PAGE_TURN, 1.0F, 0.8F);
 	}
 
 	public static void close() {
-		play(SoundEvents.BOOK_PUT, 1.0F, 0.6F);
+		if (on()) UiSounds.play(SoundEvents.BOOK_PUT, 1.0F, 0.6F);
 	}
 
 	/** Switching to another dimension's map. */
 	public static void turnPage() {
-		play(SoundEvents.BOOK_PAGE_TURN, 1.15F, 0.7F);
+		if (on()) UiSounds.play(SoundEvents.BOOK_PAGE_TURN, 1.15F, 0.7F);
 	}
 
 	/** Undo and redo: a page turned back. */
 	public static void turnBack() {
-		play(SoundEvents.BOOK_PAGE_TURN, 0.85F, 0.6F);
+		if (on()) UiSounds.play(SoundEvents.BOOK_PAGE_TURN, 0.85F, 0.6F);
 	}
 
 	/** A marker added or saved. */
 	public static void mark() {
-		play(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 1.0F, 0.5F);
+		if (on()) UiSounds.play(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 1.0F, 0.5F);
 	}
 
 	/** A marker deleted. */
 	public static void erase() {
-		play(SoundEvents.INK_SAC_USE, 1.0F, 0.6F);
+		if (on()) UiSounds.play(SoundEvents.INK_SAC_USE, 1.0F, 0.6F);
 	}
 
-	private static void play(SoundEvent sound, float pitch, float volume) {
-		if (!AtlasConfig.get().atlasSounds) return;
-		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, volume));
+	private static boolean on() {
+		return AtlasConfig.get().atlasSounds;
 	}
 }

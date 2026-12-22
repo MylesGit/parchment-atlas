@@ -8,6 +8,9 @@ import io.github.mylesgit.parchmentatlas.Settings.Tab;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.MarkerShare;
 import io.github.mylesgit.parchmentatlas.data.Trails;
+import io.github.mylesgit.parchmentatlas.version.PageButton;
+import io.github.mylesgit.parchmentatlas.version.PageScreen;
+import io.github.mylesgit.parchmentatlas.version.Widgets;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -33,7 +36,7 @@ import java.util.function.IntFunction;
  * Everything is drawn in ink on parchment, like the atlas. Tabs keep the page short enough for any window. Saved
  * on Done/Esc. Opened from the atlas's settings bookmark, or from Mod Menu.
  */
-public class ConfigScreen extends Screen {
+public class ConfigScreen extends PageScreen {
 	private static final int ROW_H = 22, TITLE_H = 12, TAB_ROW_H = 20, TAB_H = 14, PAGE_W = 220, TAB_GAP = 4;
 	/** The ↺ at the end of a changed setting's row. */
 	private static final int RESET_W = 16;
@@ -417,7 +420,7 @@ public class ConfigScreen extends Screen {
 			}
 			tips.put(row.button(), tip);
 			boolean changed = s.value().isChanged(config);
-			row.reset().visible = changed;
+			Widgets.setVisible(row.reset(), changed);
 			row.reset().active = changed;
 			// A changed setting makes room for its reset button; otherwise it runs the page's full width, so every
 			// row's right edge lines up with the buttons under the list.
@@ -470,8 +473,8 @@ public class ConfigScreen extends Screen {
 		}
 
 		@Override
-		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-			super.extractContents(g, mouseX, mouseY, delta);
+		protected void draw(GuiGraphicsExtractor g) {
+			super.draw(g);
 			int[] values = setting.value().values();
 			if (values.length <= 2) return;
 			int ink = active ? Theme.inkSoft() : (Theme.inkSoft() & 0xFFFFFF) | 0x60000000;
@@ -508,16 +511,16 @@ public class ConfigScreen extends Screen {
 	}
 
 	/** A settings tab: its name in ink, underlined while open, like the tabs in the marker editor. */
-	private static final class TabButton extends Button {
+	private static final class TabButton extends PageButton {
 		private final boolean open;
 
 		TabButton(int x, int y, int width, int height, Component message, boolean open, OnPress onPress) {
-			super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
+			super(x, y, width, height, message, onPress);
 			this.open = open;
 		}
 
 		@Override
-		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+		protected void draw(GuiGraphicsExtractor g) {
 			Font font = Minecraft.getInstance().font;
 			Component text = getMessage();
 			int w = font.width(text), tx = getX() + (getWidth() - w) / 2, ty = getY() + (getHeight() - 8) / 2;
@@ -539,16 +542,16 @@ public class ConfigScreen extends Screen {
 	}
 
 	@Override
-	public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+	protected void drawBackdrop(GuiGraphicsExtractor g) {
 		g.fill(0, 0, width, height, 0xA0000000);
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+	protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY) {
 		BookRenderer.drawPage(BookRenderer.of(g), panelX, panelY, panelW, panelH);
 		// No drop shadow: centeredText always adds one, and a near-black shadow under dark ink smudges it on parchment.
 		if (titleShown) g.text(font, title, panelX + (panelW - font.width(title)) / 2, panelY + BookRenderer.PAGE_INSET_TOP, Theme.ink(), false);
-		super.extractRenderState(g, mouseX, mouseY, delta);
+		drawWidgets(g);
 		// A swatch of the trail color at the right end of its button, so you see the color without opening the map.
 		SettingButton colorButton = trailColorButton;
 		if (colorButton != null) {
@@ -563,8 +566,8 @@ public class ConfigScreen extends Screen {
 		// With the keyboard (Tab, arrows) or a controller, the focused button's tooltip shows below it instead.
 		for (java.util.Map.Entry<Button, Component> tip : tips.entrySet()) {
 			Button b = tip.getKey();
-			boolean over = b.visible && mouseX >= b.getX() && mouseX < b.getX() + b.getWidth() && mouseY >= b.getY() && mouseY < b.getY() + b.getHeight();
-			if (over || keyboardFocus && b.visible && b.isFocused()) {
+			boolean over = Widgets.isVisible(b) && mouseX >= b.getX() && mouseX < b.getX() + b.getWidth() && mouseY >= b.getY() && mouseY < b.getY() + b.getHeight();
+			if (over || keyboardFocus && Widgets.isVisible(b) && b.isFocused()) {
 				int tx = over ? mouseX : b.getX() + b.getWidth() / 2, ty = over ? mouseY : b.getY() + b.getHeight();
 				ParchmentTooltip.draw(g, font, font.split(tip.getValue(), 170), tx, ty, width, height);
 				break;

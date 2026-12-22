@@ -5,8 +5,8 @@ import io.github.mylesgit.parchmentatlas.BackgroundWork;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.tiles.BiomeTileProviders;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
@@ -164,7 +164,7 @@ public final class MapTileCache implements AutoCloseable {
 				Painted previous = regions.peekImage(key);
 				Identifier id = previous != null ? previous.texture() : ParchmentAtlas.id("map_region/" + nextTextureId++);
 				// Registering under an existing id replaces (and frees) the previous texture.
-				Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, image));
+				GuiTexture.register(id, image);
 				regions.put(key, new Painted(id, keptPixels.containsKey(key) ? result.pixels() : null));
 			} catch (Exception e) {
 				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't upload map region {}", key, e);
@@ -177,8 +177,8 @@ public final class MapTileCache implements AutoCloseable {
 		Identifier texture = image.texture();
 		Minecraft minecraft = Minecraft.getInstance();
 		// Textures can only be freed on the render thread; from anywhere else, hand the job over to it.
-		if (minecraft.isSameThread()) minecraft.getTextureManager().release(texture);
-		else minecraft.execute(() -> minecraft.getTextureManager().release(texture));
+		if (minecraft.isSameThread()) GuiTexture.release(texture);
+		else minecraft.execute(() -> GuiTexture.release(texture));
 	}
 
 	@Override

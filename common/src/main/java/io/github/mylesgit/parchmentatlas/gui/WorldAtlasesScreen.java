@@ -5,6 +5,8 @@ import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.MapShare;
 import io.github.mylesgit.parchmentatlas.data.WorldAtlases;
+import io.github.mylesgit.parchmentatlas.version.PageScreen;
+import io.github.mylesgit.parchmentatlas.version.Widgets;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -31,7 +33,7 @@ import java.util.Map;
  * renamed. Nothing here deletes an atlas. Opened from Settings > General, or from the atlas's "Use that atlas?"
  * question.
  */
-public class WorldAtlasesScreen extends Screen {
+public class WorldAtlasesScreen extends PageScreen {
 	private static final int PAGE_W = 260, ROW_H = 30, BUTTON_H = 20, GAP = 4;
 
 	private final @Nullable Screen parent;
@@ -203,12 +205,12 @@ public class WorldAtlasesScreen extends Screen {
 	}
 
 	@Override
-	public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+	protected void drawBackdrop(GuiGraphicsExtractor g) {
 		g.fill(0, 0, width, height, 0xA0000000);
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+	protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY) {
 		BookRenderer.drawPage(BookRenderer.of(g), panelX, panelY, panelW, panelH);
 		int top = panelY + BookRenderer.PAGE_INSET_TOP;
 		g.text(font, title, panelX + (panelW - font.width(title)) / 2, top, Theme.ink(), false);
@@ -256,12 +258,12 @@ public class WorldAtlasesScreen extends Screen {
 			g.fill(listX + PAGE_W + 3, thumbY, listX + PAGE_W + 5, thumbY + thumbH, Theme.inkSoft());
 		}
 
-		super.extractRenderState(g, mouseX, mouseY, delta);
+		drawWidgets(g);
 
 		// The tooltip of the button under the mouse, or of the one focused from the keyboard (Tab).
 		for (Map.Entry<Button, Component> tip : tips.entrySet()) {
 			Button b = tip.getKey();
-			boolean over = b.visible && mouseX >= b.getX() && mouseX < b.getX() + b.getWidth() && mouseY >= b.getY() && mouseY < b.getY() + b.getHeight();
+			boolean over = Widgets.isVisible(b) && mouseX >= b.getX() && mouseX < b.getX() + b.getWidth() && mouseY >= b.getY() && mouseY < b.getY() + b.getHeight();
 			if (over || keyboardFocus && b.isFocused()) {
 				int tx = over ? mouseX : b.getX() + b.getWidth() / 2, ty = over ? mouseY : b.getY() + b.getHeight();
 				ParchmentTooltip.draw(g, font, font.split(tip.getValue(), 200), tx, ty, width, height);
