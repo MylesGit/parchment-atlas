@@ -119,14 +119,6 @@ public class ParchmentAtlas {
 		visit.follow(client, client.level);
 	}
 
-	/**
-	 * Left a world or server. This can fire on the network thread (e.g. leaving a singleplayer world), but map
-	 * textures may only be freed on the render thread, and chunks are mapped there too; so the cleanup runs there.
-	 */
-	public static void onDisconnect(Minecraft client) {
-		client.execute(ParchmentAtlas::leave);
-	}
-
 	/** The game is closing. Saves are written in the background; make sure they finish before it exits. */
 	public static void onStopping() {
 		leave();
@@ -151,6 +143,9 @@ public class ParchmentAtlas {
 
 	/** The end of every client tick. */
 	public static void onEndTick(Minecraft client) {
+		// Leaving a world is noticed here rather than from the loaders' disconnect events: those can fire on the network
+		// thread, and work queued from them for this one can be thrown away while the game disconnects.
+		if (session() != null && client.level == null) leave();
 		if (session() != null && visit.isNew(client.level)) visit.follow(client, client.level);
 		while (openKey.consumeClick()) {
 			if (client.level != null && client.player != null && client.gui.screen() == null) {

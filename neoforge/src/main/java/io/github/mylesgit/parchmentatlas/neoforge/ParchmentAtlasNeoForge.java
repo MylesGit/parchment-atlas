@@ -48,7 +48,6 @@ public final class ParchmentAtlasNeoForge {
 
 		IEventBus game = NeoForge.EVENT_BUS;
 		game.addListener(ClientPlayerNetworkEvent.LoggingIn.class, event -> ParchmentAtlas.onJoin(Minecraft.getInstance()));
-		game.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> ParchmentAtlas.onDisconnect(Minecraft.getInstance()));
 		game.addListener(ClientStoppingEvent.class, event -> ParchmentAtlas.onStopping());
 		// Chunk loads fire for the built-in singleplayer server too: only the client's own chunks are mapped.
 		game.addListener(ChunkEvent.Load.class, event -> {
