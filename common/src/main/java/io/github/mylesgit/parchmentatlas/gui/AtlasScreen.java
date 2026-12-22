@@ -2414,7 +2414,10 @@ public class AtlasScreen extends Screen {
 		else if (key == Platform.get().boundKey(ParchmentAtlas.openKey).getValue()) onClose();
 		else if (key == InputConstants.KEY_P && portalPartner() != null) togglePortalOverlay();
 		// Letter shortcuts for the bookmarks (after the open key, so rebinding that to a letter still works).
-		else if (key == InputConstants.KEY_N) markHere();
+		else if (key == InputConstants.KEY_N) return OpeningKey.handle(key, () -> {
+			markHere();
+			return true;
+		});
 		else if (key == InputConstants.KEY_L) clickBookmark(Bookmark.LIST);
 		else if (key == InputConstants.KEY_R && event.hasShiftDown()) measureFromPointer();
 		else if (key == InputConstants.KEY_R) clickBookmark(Bookmark.RULER);

@@ -13,6 +13,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
@@ -88,6 +89,8 @@ public class MarkerEditScreen extends Screen {
 	private boolean splitting;
 	/** Wheel movement over the note that hasn't added up to a line yet (touchpads send small steps). */
 	private double noteWheel;
+	/** Keeps the N or space that opened the editor out of the name. */
+	private final OpeningKey openingKey = new OpeningKey();
 	/** The player's height for "mark where I'm standing" (empty otherwise): the marker keeps it. */
 	private OptionalInt standingY = OptionalInt.empty();
 
@@ -947,6 +950,7 @@ public class MarkerEditScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		openingKey.pressed(event.key());
 		boolean typingText = getFocused() instanceof EditBox || getFocused() instanceof MultiLineEditBox;
 		if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
 			// Enter on a focused button presses it; in a text box (the note too) or nowhere in particular it saves.
@@ -982,7 +986,19 @@ public class MarkerEditScreen extends Screen {
 			flipTo(MarkerFlip.step(flip, flipIndex, event.key() == InputConstants.KEY_PAGEUP ? -1 : 1));
 			return true;
 		}
-		return super.keyPressed(event);
+		// Space on a previous or next link opens another editor.
+		return OpeningKey.handle(event.key(), () -> super.keyPressed(event));
+	}
+
+	@Override
+	public boolean keyReleased(KeyEvent event) {
+		openingKey.released(event.key());
+		return super.keyReleased(event);
+	}
+
+	@Override
+	public boolean charTyped(CharacterEvent event) {
+		return openingKey.typesLetter() || super.charTyped(event);
 	}
 
 	@Override

@@ -9,6 +9,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
@@ -42,6 +43,8 @@ public class WorldAtlasesScreen extends Screen {
 	private boolean mergeArmed;
 	/** The name being typed after Rename, over the selected row; null when not renaming. */
 	private @Nullable EditBox nameBox;
+	/** Keeps the space that pressed Rename out of the name. */
+	private OpeningKey openingKey = new OpeningKey();
 	/** What the last action did, shown under the title. */
 	private @Nullable Component status;
 	/** The last thing done was a key press: show the focused button's tooltip. */
@@ -171,6 +174,7 @@ public class WorldAtlasesScreen extends Screen {
 		box.setMaxLength(40);
 		box.setValue(e.displayName());
 		nameBox = addRenderableWidget(box);
+		openingKey = new OpeningKey();
 		setFocused(box);
 	}
 
@@ -308,6 +312,7 @@ public class WorldAtlasesScreen extends Screen {
 	@Override
 	public boolean keyPressed(KeyEvent event) {
 		int key = event.key();
+		openingKey.pressed(key);
 		boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;
 		if (nameBox != null) {
 			if (enter) {
@@ -326,7 +331,19 @@ public class WorldAtlasesScreen extends Screen {
 			select(selected + (key == InputConstants.KEY_UP ? -1 : 1));
 			return true;
 		}
-		return super.keyPressed(event);
+		// Space on Rename opens the name's text box.
+		return OpeningKey.handle(key, () -> super.keyPressed(event));
+	}
+
+	@Override
+	public boolean keyReleased(KeyEvent event) {
+		openingKey.released(event.key());
+		return super.keyReleased(event);
+	}
+
+	@Override
+	public boolean charTyped(CharacterEvent event) {
+		return openingKey.typesLetter() || super.charTyped(event);
 	}
 
 	@Override
