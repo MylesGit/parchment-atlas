@@ -21,7 +21,7 @@ final class Cliffs {
 		for (int tz = 0; tz < tiles; tz++) {
 			for (int tx = 0; tx < tiles; tx++) {
 				int cx = (regionX * tiles + tx) * step, cz = (regionZ * tiles + tz) * step;
-				if (grid.cliffBand(cx, cz) < DROP) continue;
+				if (grid.at(cx, cz).cliffBand() < DROP) continue;
 				int worldX = (regionX * tiles + tx) * px, worldZ = (regionZ * tiles + tz) * px;
 				// East, west, south, north: (along x, along z) of the edge and which way is downhill.
 				for (int side = 0; side < 4; side++) {
@@ -38,7 +38,7 @@ final class Cliffs {
 
 	/** Whether the tile at this chunk drops a cliff's height to its neighbor at (dx, dz). */
 	private static boolean drop(TileGrid grid, int cx, int cz, int dx, int dz, int step) {
-		int band = grid.cliffBand(cx, cz), low = grid.cliffBand(cx + dx * step, cz + dz * step);
+		int band = grid.at(cx, cz).cliffBand(), low = grid.at(cx + dx * step, cz + dz * step).cliffBand();
 		return band >= 0 && low >= 0 && band - low >= DROP;
 	}
 

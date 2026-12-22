@@ -65,7 +65,7 @@ public final class RegionPainter {
 				int tileChunkZ = minChunkZ - marginBefore * step + sub.y / 2 * step;
 				if (s.shape != SubTile.Shape.FULL && source instanceof TileGrid grid
 					&& ((outlineMask != null && amongLandOnly(grid, tileChunkX, tileChunkZ, step, s.texture))
-						|| (tornEdge && nextToUnexplored(grid, tileChunkX, tileChunkZ, step) && grid.surface(tileChunkX, tileChunkZ) != Surface.LAVA))) {
+						|| (tornEdge && nextToUnexplored(grid, tileChunkX, tileChunkZ, step) && grid.at(tileChunkX, tileChunkZ).surface() != Surface.LAVA))) {
 					// A soft-edged tile among colored land: the colors show the border, so its edge line (a
 					// snowfield's box) would only read as a fence. At the map's edge with the torn edge on, the
 					// tear is the outline. Either way the tile is drawn whole. Lava keeps its rim even at the map's edge,
@@ -118,8 +118,8 @@ public final class RegionPainter {
 		if (!TileTextures.softEdge(texture)) return false;
 		for (int dz = -1; dz <= 1; dz++) {
 			for (int dx = -1; dx <= 1; dx++) {
-				int x = chunkX + dx * step, z = chunkZ + dz * step;
-				if (grid.getColor(x, z) == 0 || grid.surface(x, z) == Surface.WATER) return false;
+				Ground tile = grid.at(chunkX + dx * step, chunkZ + dz * step);
+				if (!tile.colored() || tile.surface() == Surface.WATER) return false;
 			}
 		}
 		return true;
