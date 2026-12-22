@@ -13,6 +13,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
@@ -68,6 +69,11 @@ public class MarkerEditScreen extends Screen {
 	private @Nullable MultiLineEditBox noteBox;
 	/** The Y shown when the editor opened, to tell a typed height from one left as it was. */
 	private String startYText = "";
+	/**
+	 * The marker as the editor would have saved it when it opened. It can differ from {@link #existing} with nothing
+	 * typed: a marker with no height shows the ground's.
+	 */
+	private @Nullable Marker opened;
 	/** The icons used most recently, newest first, as the Legend's first section. */
 	private List<RecentMarkers.Entry> recent = List.of();
 	/** The markers to turn through with the previous and next links, and where this one is among them. */
@@ -83,6 +89,8 @@ public class MarkerEditScreen extends Screen {
 	private boolean splitting;
 	/** Wheel movement over the note that hasn't added up to a line yet (touchpads send small steps). */
 	private double noteWheel;
+	/** Keeps the N or space that opened the editor out of the name. */
+	private final OpeningKey openingKey = new OpeningKey();
 	/** The player's height for "mark where I'm standing" (empty otherwise): the marker keeps it. */
 	private OptionalInt standingY = OptionalInt.empty();
 
@@ -269,7 +277,6 @@ public class MarkerEditScreen extends Screen {
 		nameBox.setMaxLength(48);
 		nameBox.setValue(oldName);
 		addWidget(nameBox);
-		setInitialFocus(nameBox);
 
 		// The note, on ruled lines. Enter saves (see keyPressed), so it wraps instead of taking new lines.
 		String oldNote = noteBox != null ? noteBox.getValue() : existing != null ? existing.note() : "";
@@ -296,11 +303,14 @@ public class MarkerEditScreen extends Screen {
 		String xText = xBox != null ? xBox.getValue() : Integer.toString(x);
 		String zText = zBox != null ? zBox.getValue() : Integer.toString(z);
 		String yText = yBox != null ? yBox.getValue() : startY().isPresent() ? Integer.toString(startY().getAsInt()) : "";
-		if (firstTime) startYText = yText;
 		int cx = p.coordX() + 10, cy = p.insetY() + 2;
 		xBox = coordBox(cx, cy, xText, "gui.parchment_atlas.marker.coord_x");
 		yBox = coordBox(cx, cy + 14, yText, "gui.parchment_atlas.marker.coord_y");
 		zBox = coordBox(cx, cy + 28, zText, "gui.parchment_atlas.marker.coord_z");
+		if (firstTime) {
+			startYText = yText;
+			opened = edited();
+		}
 
 		// Previous and next marker, nearest first like the list; editing a new marker has none.
 		if (flip.size() > 1 && flipIndex >= 0) {
@@ -339,6 +349,15 @@ public class MarkerEditScreen extends Screen {
 			scrollToChoice(p);
 			scrolledToChoice = true;
 		}
+	}
+
+	/**
+	 * The editor always opens ready to type the name. The game calls this after {@link #init}; its own version moves
+	 * the focus one Tab further when the last key was Tab or an arrow, which would leave the name for the note.
+	 */
+	@Override
+	protected void setInitialFocus() {
+		if (nameBox != null) setInitialFocus(nameBox);
 	}
 
 	private EditBox coordBox(int bx, int by, String value, String narration) {
@@ -579,27 +598,33 @@ public class MarkerEditScreen extends Screen {
 	/** Saves and goes back to the map, where a notice says so and can undo it. */
 	private void save() {
 		commit();
+		rememberIcon(); // Done means this icon, also on a marker left as it was
 		minecraft.gui.setScreen(parent);
 	}
 
-	/** Writes the marker down. An existing marker left exactly as it was isn't saved again. */
-	private void commit() {
+	/** Writes the marker down. An existing marker left exactly as it was isn't saved again: then this returns false. */
+	private boolean commit() {
 		Marker saved = edited();
 		AtlasStorage storage = ParchmentAtlas.storage();
-		if (saved != null && storage != null && !saved.equals(existing)) {
-			if (existing != null) storage.markers().edit(dimension, existing, saved);
-			else storage.markers().add(dimension, saved);
-			AtlasSounds.mark();
-			parent.markerNotice(existing != null ? "gui.parchment_atlas.marker.saved_notice" : "gui.parchment_atlas.marker.added_notice", saved);
-		}
+		if (saved == null || storage == null || saved.equals(existing)) return false;
+		if (existing != null) storage.markers().edit(dimension, existing, saved);
+		else storage.markers().add(dimension, saved);
+		AtlasSounds.mark();
+		parent.markerNotice(existing != null ? "gui.parchment_atlas.marker.saved_notice" : "gui.parchment_atlas.marker.added_notice", saved);
+		return true;
+	}
+
+	/** Puts the icon and its style first among the recent ones, where the next new marker starts. */
+	private void rememberIcon() {
 		AtlasConfig config = AtlasConfig.get();
 		config.recentMarkers = RecentMarkers.push(config.recentMarkers, new RecentMarkers.Entry(icon, colored && MarkerTextures.get(icon).hasColored()));
 		AtlasConfig.save();
 	}
 
-	/** Turns the page: keeps what was written here, then opens the other marker. */
+	/** Turns the page: keeps what was changed here, then opens the other marker. Only looking at a marker saves nothing. */
 	private void flipTo(Marker target) {
-		commit();
+		Marker now = edited();
+		if (now != null && !now.equals(opened) && commit()) rememberIcon();
 		AtlasStorage storage = ParchmentAtlas.storage();
 		Marker current = target;
 		if (storage != null) {
@@ -925,6 +950,7 @@ public class MarkerEditScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		openingKey.pressed(event.key());
 		boolean typingText = getFocused() instanceof EditBox || getFocused() instanceof MultiLineEditBox;
 		if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
 			// Enter on a focused button presses it; in a text box (the note too) or nowhere in particular it saves.
@@ -960,7 +986,19 @@ public class MarkerEditScreen extends Screen {
 			flipTo(MarkerFlip.step(flip, flipIndex, event.key() == InputConstants.KEY_PAGEUP ? -1 : 1));
 			return true;
 		}
-		return super.keyPressed(event);
+		// Space on a previous or next link opens another editor.
+		return OpeningKey.handle(event.key(), () -> super.keyPressed(event));
+	}
+
+	@Override
+	public boolean keyReleased(KeyEvent event) {
+		openingKey.released(event.key());
+		return super.keyReleased(event);
+	}
+
+	@Override
+	public boolean charTyped(CharacterEvent event) {
+		return openingKey.typesLetter() || super.charTyped(event);
 	}
 
 	@Override

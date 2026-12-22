@@ -126,11 +126,12 @@ final class MapCamera {
 	}
 
 	/** The world x under a book pixel column, before the view's whole-screen-pixel nudge. */
-	private double worldX(double bx) {
+	double worldX(double bx) {
 		return centerX + (bx - left - width / 2.0) / pixelsPerBlock();
 	}
 
-	private double worldZ(double by) {
+	/** The world z under a book pixel row, the same way. */
+	double worldZ(double by) {
 		return centerZ + (by - top - height / 2.0) / pixelsPerBlock();
 	}
 
