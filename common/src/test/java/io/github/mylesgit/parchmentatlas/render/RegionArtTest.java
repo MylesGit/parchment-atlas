@@ -159,6 +159,35 @@ class RegionArtTest {
 		}
 	}
 
+	/**
+	 * One biome's hills up to the edge of the explored area at tile 14, with another biome west of tile 4 or not;
+	 * both meet others at a crisp border.
+	 */
+	private static int[] hillsByTheEdge(boolean border) {
+		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
+		int[] colors = new int[SIZE * SIZE], biomes = new int[SIZE * SIZE];
+		BiomeStyle[] styles = new BiomeStyle[SIZE * SIZE];
+		java.util.Arrays.fill(styles, new BiomeStyle(false, true, false, false));
+		for (int i = 0; i < tiles.length; i++) {
+			int x = i % SIZE - BORDER, z = i / SIZE - BORDER;
+			if (x >= 14) continue;
+			tiles[i] = TestSheets.texture("biome/nether/wastes/nether_wastes_low");
+			colors[i] = z % 2 == 0 ? 0xFFA0583E : 0xFFB86547;
+			biomes[i] = border && x < 4 ? 0x21 : 0x11;
+		}
+		TileGrid grid = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, null, biomes, styles, null);
+		return RegionArt.paint(grid, 0, 0, 1, TestSheets::pixels, new RegionArt.Style(true, 0, false, false));
+	}
+
+	@Test
+	void aCrispBorderOnlyChangesColorsBesideIt() {
+		int[] border = hillsByTheEdge(true), without = hillsByTheEdge(false);
+		int n = RegionPainter.REGION_PX, px = RegionPainter.TILE_PX;
+		for (int y = 0; y < n; y++) {
+			for (int x = 6 * px; x < n; x++) assertEquals(without[y * n + x], border[y * n + x], "far from the border at " + x + "," + y);
+		}
+	}
+
 	/** Paper pixels along one row across the border that are neither biome's own paper. */
 	private static int mixedPixels(int[] painted) {
 		int n = RegionPainter.REGION_PX, px = RegionPainter.TILE_PX, edge = 8 * px, y = 5 * px + 3;

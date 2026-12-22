@@ -22,6 +22,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Emptying Y in the marker editor always takes the ground's height there, or none where it isn't known.
 - The portal planning overlay on the Nether map shows the parts of the Overworld you explored since you last looked, instead of sometimes leaving them blank or out of date.
 - Leaving a world always saves its atlas right away. Before, that save was often late, so a crash could lose what you'd explored, and rejoining quickly could lose a marker you'd just added.
+- With Biome Blend off, a border between Nether biomes no longer leaves faint streaks in the colors farther along its row.
 
 ## 1.5.0
 

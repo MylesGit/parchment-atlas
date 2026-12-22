@@ -129,7 +129,6 @@ public final class BiomeColors {
 		for (int y = 0; y < TILES * PX; y++) {
 			int ownZ = y / PX + 1;
 			int z0 = near[y];
-			float wz = weight[y];
 			for (int x = 0; x < TILES * PX; x++) {
 				int i = y * TILES * PX + x;
 				int pixel = pixels[i];
@@ -149,7 +148,7 @@ public final class BiomeColors {
 				if (owners[i] > 0) ownIndex = owners[i] - 1; // past a shore line: the neighbor's ground or water
 				// Blend weights of the four surrounding tiles; tiles of another surface (water, land, lava) don't count.
 				int x0 = near[x];
-				float wx = weight[x];
+				float wx = weight[x], wz = weight[y];
 				corner[0] = z0 * side + x0;
 				corner[1] = corner[0] + 1;
 				corner[2] = corner[0] + side;
