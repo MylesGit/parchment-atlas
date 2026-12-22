@@ -5,6 +5,8 @@ import io.github.mylesgit.parchmentatlas.tiles.BiomeStyle;
 import io.github.mylesgit.parchmentatlas.tiles.TileTexture;
 import org.junit.jupiter.api.Test;
 
+import java.util.function.BiFunction;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -16,21 +18,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RegionArtTest {
 	private static final int BORDER = 4, SIZE = RegionPainter.REGION_TILES + 2 * BORDER;
 	private static final int OCEAN = 0xFF3665C4, FOREST = 0xFF4C7A2E;
+	private static final TileTexture WASTES = TestSheets.texture("biome/nether/wastes/nether_wastes_low");
 
 	/** Region (0, 0) at full zoom: forest by the sea on the left, unexplored from tile 10 on. */
 	private static TileGrid coast(boolean colored) {
-		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
-		int[] colors = colored ? new int[SIZE * SIZE] : null;
-		Surface[] surfaces = new Surface[SIZE * SIZE];
-		for (int i = 0; i < tiles.length; i++) {
-			int x = i % SIZE - BORDER;
+		return grid(colored, (x, z) -> {
 			boolean sea = x < 4;
-			surfaces[i] = sea ? Surface.WATER : Surface.LAND;
-			if (x >= 10) continue;
-			tiles[i] = TestSheets.texture(sea ? "feature/water/water_1" : "biome/woodland/forest/oak_mixed");
-			if (colors != null) colors[i] = sea ? OCEAN : FOREST;
-		}
-		return new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, surfaces);
+			TileTexture art = TestSheets.texture(sea ? "feature/water/water_1" : "biome/woodland/forest/oak_mixed");
+			return x >= 10 ? Ground.NONE : new Ground(art, sea ? Surface.WATER : Surface.LAND, !colored ? 0 : sea ? OCEAN : FOREST, 0, BiomeStyle.PLAIN, -1);
+		});
+	}
+
+	/** Region (0, 0) and its border at full zoom, from each tile's ground. */
+	private static TileGrid grid(boolean colored, BiFunction<Integer, Integer, Ground> groundAt) {
+		Ground[] tiles = new Ground[SIZE * SIZE];
+		for (int i = 0; i < tiles.length; i++) tiles[i] = groundAt.apply(i % SIZE - BORDER, i / SIZE - BORDER);
+		return new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colored);
 	}
 
 	private static int[] paint(boolean colors, int blend, boolean dark, boolean torn) {
@@ -71,7 +74,7 @@ class RegionArtTest {
 
 	@Test
 	void nothingExploredPaintsNothing() {
-		TileGrid empty = new TileGrid(-BORDER, -BORDER, 1, SIZE, new TileTexture[SIZE * SIZE], null, null);
+		TileGrid empty = grid(false, (x, z) -> Ground.NONE);
 		assertNull(RegionArt.paint(empty, 0, 0, 1, TestSheets::pixels, new RegionArt.Style(false, 0, false, true)));
 	}
 
@@ -87,35 +90,32 @@ class RegionArtTest {
 		return r > 150 && g > 60 && g < 160 && b < 90 && r - b > 110;
 	}
 
+	/** A 4x4-tile lake and a one-tile pond. */
+	private static boolean lavaLake(int x, int z) {
+		return (x >= 5 && x <= 8 && z >= 5 && z <= 8) || (x == 2 && z == 2);
+	}
+
 	@Test
 	void lavaColorStaysInsideItsRim() {
 		// Nether wastes with a 4x4-tile lava lake and a one-tile pond. Like water, lava's color must stop at the rim
 		// its art draws: past it (the rim's spikes, faint marks round the pond) is the wastes' ground.
 		int wastes = 0xFF6F3534;
-		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
-		int[] colors = new int[SIZE * SIZE];
-		Surface[] surfaces = new Surface[SIZE * SIZE];
-		boolean[] lava = new boolean[SIZE * SIZE];
-		for (int i = 0; i < tiles.length; i++) {
-			int x = i % SIZE - BORDER, z = i / SIZE - BORDER;
-			lava[i] = (x >= 5 && x <= 8 && z >= 5 && z <= 8) || (x == 2 && z == 2);
-			tiles[i] = TestSheets.texture(lava[i] ? "feature/lava/crater_lava_1" : "biome/nether/wastes/nether_wastes_low");
-			colors[i] = lava[i] ? BiomeColors.LAVA : wastes;
-			surfaces[i] = lava[i] ? Surface.LAVA : Surface.LAND;
-		}
-		TileGrid grid = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, surfaces);
+		TileTexture lavaArt = TestSheets.texture("feature/lava/crater_lava_1");
+		TileGrid grid = grid(true, (x, z) -> lavaLake(x, z)
+			? new Ground(lavaArt, Surface.LAVA, Ground.LAVA, 0, BiomeStyle.PLAIN, -1)
+			: new Ground(WASTES, Surface.LAND, wastes, 0, BiomeStyle.PLAIN, -1));
 		int[] pixels = RegionArt.paint(grid, 0, 0, 1, TestSheets::pixels, new RegionArt.Style(true, 2, false, false));
 		assertNotNull(pixels);
 		int n = RegionPainter.REGION_PX, px = RegionPainter.TILE_PX, inside = 0;
 		for (int y = 0; y < n; y++) {
 			for (int x = 0; x < n; x++) {
-				boolean lavaTile = lava[(y / px + BORDER) * SIZE + x / px + BORDER];
+				boolean lavaTile = lavaLake(x / px, y / px);
 				boolean orange = lavaOrange(pixels[y * n + x]);
 				if (!lavaTile) assertFalse(orange, "lava color on the wastes at " + x + "," + y);
 				else if (orange) inside++;
 				// The lake's outer ring of pixels lies past its rim.
 				boolean ring = lavaTile && (x % px == 0 || y % px == 0 || x % px == px - 1 || y % px == px - 1)
-					&& !lava[(Math.floorDiv(y + (y % px == 0 ? -1 : y % px == px - 1 ? 1 : 0), px) + BORDER) * SIZE + Math.floorDiv(x + (x % px == 0 ? -1 : x % px == px - 1 ? 1 : 0), px) + BORDER];
+					&& !lavaLake(Math.floorDiv(x + (x % px == 0 ? -1 : x % px == px - 1 ? 1 : 0), px), Math.floorDiv(y + (y % px == 0 ? -1 : y % px == px - 1 ? 1 : 0), px));
 				if (ring) assertFalse(orange, "lava color past the rim at " + x + "," + y);
 			}
 		}
@@ -128,18 +128,9 @@ class RegionArtTest {
 	}
 
 	private static int[] twoBiomes(boolean crisp, int blend) {
-		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
-		int[] colors = new int[SIZE * SIZE], biomes = new int[SIZE * SIZE];
-		BiomeStyle[] styles = new BiomeStyle[SIZE * SIZE];
-		BiomeStyle crispStyle = new BiomeStyle(false, true, false, false);
-		for (int i = 0; i < tiles.length; i++) {
-			boolean west = i % SIZE - BORDER < 8;
-			tiles[i] = TestSheets.texture("biome/nether/wastes/nether_wastes_low");
-			colors[i] = west ? 0xFFA0583E : 0xFF2B7A70;
-			biomes[i] = west ? 0x11 : 0x21;
-			styles[i] = crisp && west ? crispStyle : BiomeStyle.PLAIN;
-		}
-		TileGrid grid = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, colors, null, biomes, styles, null);
+		BiomeStyle style = new BiomeStyle(false, crisp, false, false);
+		TileGrid grid = grid(true, (x, z) -> x < 8 ? new Ground(WASTES, Surface.LAND, 0xFFA0583E, 0x11, style, -1)
+			: new Ground(WASTES, Surface.LAND, 0xFF2B7A70, 0x21, BiomeStyle.PLAIN, -1));
 		return RegionArt.paint(grid, 0, 0, 1, TestSheets::pixels, new RegionArt.Style(true, blend, false, false));
 	}
 
@@ -159,10 +150,30 @@ class RegionArtTest {
 		}
 	}
 
+	/**
+	 * One biome's hills up to the edge of the explored area at tile 14, with another biome west of tile 4 or not;
+	 * both meet others at a crisp border.
+	 */
+	private static int[] hillsByTheEdge(boolean border) {
+		BiomeStyle crisp = new BiomeStyle(false, true, false, false);
+		TileGrid grid = grid(true, (x, z) -> x >= 14 ? Ground.NONE
+			: new Ground(WASTES, Surface.LAND, z % 2 == 0 ? 0xFFA0583E : 0xFFB86547, border && x < 4 ? 0x21 : 0x11, crisp, -1));
+		return RegionArt.paint(grid, 0, 0, 1, TestSheets::pixels, new RegionArt.Style(true, 0, false, false));
+	}
+
+	@Test
+	void aCrispBorderOnlyChangesColorsBesideIt() {
+		int[] border = hillsByTheEdge(true), without = hillsByTheEdge(false);
+		int n = RegionPainter.REGION_PX, px = RegionPainter.TILE_PX;
+		for (int y = 0; y < n; y++) {
+			for (int x = 6 * px; x < n; x++) assertEquals(without[y * n + x], border[y * n + x], "far from the border at " + x + "," + y);
+		}
+	}
+
 	/** Paper pixels along one row across the border that are neither biome's own paper. */
 	private static int mixedPixels(int[] painted) {
 		int n = RegionPainter.REGION_PX, px = RegionPainter.TILE_PX, edge = 8 * px, y = 5 * px + 3;
-		int[] plain = RegionPainter.paint(new TileGrid(-BORDER, -BORDER, 1, SIZE, filled(), null, null), 0, 0, 1, TestSheets::pixels, null, false);
+		int[] plain = RegionPainter.paint(grid(false, (tx, tz) -> Ground.plain(WASTES)), 0, 0, 1, TestSheets::pixels, null, false);
 		int west = 0, east = 0, mixed = 0;
 		for (int x = 0; x < n; x++) {
 			if (plain[y * n + x] >>> 24 != 0) continue; // paper only
@@ -177,25 +188,12 @@ class RegionArtTest {
 		return mixed;
 	}
 
-	private static TileTexture[] filled() {
-		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
-		java.util.Arrays.fill(tiles, TestSheets.texture("biome/nether/wastes/nether_wastes_low"));
-		return tiles;
-	}
-
 	@Test
 	void netherCliffsAreInkedOnTheHighSideOfBigDrops() {
 		// Wastes at peak height west of tile 8, in a valley east of it, and only two bands lower (mid) south of row 10.
-		TileTexture[] tiles = new TileTexture[SIZE * SIZE];
-		byte[] bands = new byte[SIZE * SIZE];
-		for (int i = 0; i < tiles.length; i++) {
-			int x = i % SIZE - BORDER, z = i / SIZE - BORDER;
-			tiles[i] = TestSheets.texture("biome/nether/wastes/nether_wastes_low");
-			bands[i] = (byte) (z >= 10 ? (x < 8 ? 4 : 2) : x < 8 ? 4 : 0);
-		}
-		TileGrid flat = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, null, null);
+		TileGrid flat = grid(false, (x, z) -> Ground.plain(WASTES));
 		int[] before = RegionPainter.paint(flat, 0, 0, 1, TestSheets::pixels, null, false);
-		TileGrid cliffs = new TileGrid(-BORDER, -BORDER, 1, SIZE, tiles, null, null, null, null, bands);
+		TileGrid cliffs = grid(false, (x, z) -> new Ground(WASTES, Surface.LAND, 0, 0, BiomeStyle.PLAIN, x < 8 ? 4 : z >= 10 ? 2 : 0));
 		int[] after = RegionArt.paint(cliffs, 0, 0, 1, TestSheets::pixels, new RegionArt.Style(false, 0, false, false));
 		int n = RegionPainter.REGION_PX, px = RegionPainter.TILE_PX, cliff = 0;
 		for (int y = 0; y < n; y++) {

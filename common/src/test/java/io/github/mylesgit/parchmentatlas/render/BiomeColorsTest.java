@@ -2,6 +2,7 @@ package io.github.mylesgit.parchmentatlas.render;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.mylesgit.parchmentatlas.tiles.BiomeStyle;
 import io.github.mylesgit.parchmentatlas.tiles.TileTexture;
 import org.junit.jupiter.api.Test;
 
@@ -28,22 +29,18 @@ class BiomeColorsTest {
 	/** Region (0, 0) at full zoom, painted and colored; {@code biomeAt} gives each tile's color (0 = unexplored). */
 	private static int[] paint(IntBinaryOperator biomeAt, int blend) {
 		int border = 4, size = RegionPainter.REGION_TILES + 2 * border;
-		TileTexture[] tiles = new TileTexture[size * size];
-		int[] colors = new int[size * size];
-		Surface[] surfaces = new Surface[size * size];
-		java.util.Arrays.fill(surfaces, Surface.LAND);
+		Ground[] tiles = new Ground[size * size];
 		for (int i = 0; i < tiles.length; i++) {
 			int color = biomeAt.applyAsInt(i % size - border, i / size - border);
-			if (color == 0) continue;
-			colors[i] = color;
-			surfaces[i] = color == OCEAN ? Surface.WATER : color == BiomeColors.LAVA ? Surface.LAVA : Surface.LAND;
-			tiles[i] = TestSheets.texture(color == OCEAN ? "feature/water/water_1" : color == BEACH ? "biome/wetland/beach/sand_shore_water_1"
+			Surface surface = color == OCEAN ? Surface.WATER : color == Ground.LAVA ? Surface.LAVA : Surface.LAND;
+			TileTexture art = TestSheets.texture(color == OCEAN ? "feature/water/water_1" : color == BEACH ? "biome/wetland/beach/sand_shore_water_1"
 				: color == FOREST ? "biome/woodland/forest/oak_mixed" : "base/grass");
+			tiles[i] = color == 0 ? Ground.NONE : new Ground(art, surface, color, 0, BiomeStyle.PLAIN, -1);
 		}
-		TileGrid grid = new TileGrid(-border, -border, 1, size, tiles, colors, surfaces);
+		TileGrid grid = new TileGrid(-border, -border, 1, size, tiles, true);
 		byte[] outline = new byte[W * W];
 		int[] pixels = RegionPainter.paint(grid, 0, 0, 1, TestSheets::pixels, outline);
-		BiomeColors.apply(pixels, outline, grid, 0, 0, 1, false, blend);
+		BiomeColors.apply(pixels, outline, grid, 0, 0, 1, false, blend, false);
 		return pixels;
 	}
 
@@ -72,31 +69,31 @@ class BiomeColorsTest {
 	@Test
 	void lavaGlowsAtNight() {
 		// At night the ground dims, but lava keeps a bright paper under dark ink, so it still reads as molten.
-		int paper = BiomeColors.paper(BiomeColors.LAVA, Surface.LAVA, false, true);
-		int ink = BiomeColors.ink(BiomeColors.LAVA, paper, Surface.LAVA, true);
-		int wastes = BiomeColors.paper(0xFF612727, true);
-		assertTrue(BiomeColors.luminance(paper) > 2 * BiomeColors.luminance(wastes), "lava brighter than the wastes at night");
-		assertTrue(BiomeColors.luminance(ink) < BiomeColors.luminance(paper) / 3, "dark crust on the lava, not pale ink");
+		int paper = PaperInk.paper(Ground.LAVA, Surface.LAVA, false, true);
+		int ink = PaperInk.ink(Ground.LAVA, paper, Surface.LAVA, true);
+		int wastes = PaperInk.paper(0xFF612727, true);
+		assertTrue(PaperInk.luminance(paper) > 2 * PaperInk.luminance(wastes), "lava brighter than the wastes at night");
+		assertTrue(PaperInk.luminance(ink) < PaperInk.luminance(paper) / 3, "dark crust on the lava, not pale ink");
 	}
 
 	@Test
 	void netherBiomesStandOutAtNight() {
 		// At night the Nether's papers keep their colors, dimmed, instead of all sinking to a near-black maroon;
 		// lava still glows brighter than the ground round it.
-		int wastes = 0xFFA0583E, crimson = 0xFFC01E3C, lava = BiomeColors.paper(BiomeColors.LAVA, Surface.LAVA, false, true);
+		int wastes = 0xFFA0583E, crimson = 0xFFC01E3C, lava = PaperInk.paper(Ground.LAVA, Surface.LAVA, false, true);
 		for (int wash : new int[]{wastes, crimson}) {
-			int nether = BiomeColors.paper(wash, Surface.LAND, true, true), usual = BiomeColors.paper(wash, Surface.LAND, false, true);
-			assertTrue(BiomeColors.luminance(nether) > BiomeColors.luminance(usual), "brighter than the usual night paper");
-			assertTrue(BiomeColors.luminance(lava) > 1.5 * BiomeColors.luminance(nether), "lava still glows brighter");
+			int nether = PaperInk.paper(wash, Surface.LAND, true, true), usual = PaperInk.paper(wash, Surface.LAND, false, true);
+			assertTrue(PaperInk.luminance(nether) > PaperInk.luminance(usual), "brighter than the usual night paper");
+			assertTrue(PaperInk.luminance(lava) > 1.5 * PaperInk.luminance(nether), "lava still glows brighter");
 		}
-		assertNotEquals(BiomeColors.vividNightPaper(wastes), BiomeColors.vividNightPaper(crimson));
+		assertNotEquals(PaperInk.vividNightPaper(wastes), PaperInk.vividNightPaper(crimson));
 	}
 
 	@Test
 	void lavaKeepsItsColorAmongLand() {
 		// One lava chunk in Nether wastes: blending must not fade it into the ground round it.
 		int wastes = 0xFF6F3534;
-		IntBinaryOperator pool = (x, z) -> x == 8 && z == 8 ? BiomeColors.LAVA : wastes;
+		IntBinaryOperator pool = (x, z) -> x == 8 && z == 8 ? Ground.LAVA : wastes;
 		int[] off = paint(pool, 0), high = paint(pool, 3);
 		int center = (8 * 16 + 8) * W + 8 * 16 + 8;
 		assertEquals(off[center], high[center], "the lava's middle is the same with or without blending");
@@ -170,7 +167,7 @@ class BiomeColorsTest {
 	}
 
 	private static float contrast(int a, int b) {
-		float la = BiomeColors.luminance(a), lb = BiomeColors.luminance(b);
+		float la = PaperInk.luminance(a), lb = PaperInk.luminance(b);
 		return (Math.max(la, lb) + 0.05F) / (Math.min(la, lb) + 0.05F);
 	}
 
@@ -191,8 +188,8 @@ class BiomeColorsTest {
 		for (int color : vanillaColors()) {
 			for (int shaded : new int[]{color, valley(color)}) {
 				for (boolean dark : new boolean[]{false, true}) {
-					int paper = BiomeColors.paper(shaded, dark), ink = BiomeColors.ink(shaded, paper, dark);
-					assertTrue(contrast(paper, ink) >= BiomeColors.MIN_INK_CONTRAST - 0.01,
+					int paper = PaperInk.paper(shaded, dark), ink = PaperInk.ink(shaded, paper, dark);
+					assertTrue(contrast(paper, ink) >= PaperInk.MIN_INK_CONTRAST - 0.01,
 						String.format("#%06X %s: %.2f", shaded & 0xFFFFFF, dark ? "night" : "day", contrast(paper, ink)));
 				}
 			}
@@ -204,8 +201,8 @@ class BiomeColorsTest {
 		// Lifting dark paper for readability keeps the order, so a dark forest still looks darker than a forest.
 		String[][] darkerThan = {{"dark_forest", "forest"}, {"deep_ocean", "ocean"}, {"dark_forest", "plains"}};
 		for (String[] pair : darkerThan) {
-			float a = BiomeColors.luminance(BiomeColors.paper(colorOf(pair[0]), false));
-			float b = BiomeColors.luminance(BiomeColors.paper(colorOf(pair[1]), false));
+			float a = PaperInk.luminance(PaperInk.paper(colorOf(pair[0]), false));
+			float b = PaperInk.luminance(PaperInk.paper(colorOf(pair[1]), false));
 			assertTrue(a < b, pair[0] + " (" + a + ") should be darker than " + pair[1] + " (" + b + ")");
 		}
 	}
@@ -213,9 +210,9 @@ class BiomeColorsTest {
 	@Test
 	void iceSpikesReadAsSnowNotWater() throws Exception {
 		// Its ground is snow; colored like frozen water it was mistaken for a lake.
-		float spikes = BiomeColors.luminance(BiomeColors.paper(colorOf("ice_spikes"), false));
-		float frozenOcean = BiomeColors.luminance(BiomeColors.paper(colorOf("frozen_ocean"), false));
-		float snow = BiomeColors.luminance(BiomeColors.paper(colorOf("snowy_plains"), false));
+		float spikes = PaperInk.luminance(PaperInk.paper(colorOf("ice_spikes"), false));
+		float frozenOcean = PaperInk.luminance(PaperInk.paper(colorOf("frozen_ocean"), false));
+		float snow = PaperInk.luminance(PaperInk.paper(colorOf("snowy_plains"), false));
 		assertTrue(spikes > frozenOcean * 1.5F, "ice spikes " + spikes + " vs frozen ocean " + frozenOcean);
 		assertTrue(spikes > snow * 0.8F, "ice spikes " + spikes + " should be close to snow " + snow);
 	}
