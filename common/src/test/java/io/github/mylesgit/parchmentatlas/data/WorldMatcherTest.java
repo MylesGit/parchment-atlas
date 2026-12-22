@@ -260,4 +260,24 @@ class WorldMatcherTest {
 		folders.put("server_play.example.com_wabc", new WorldMatcher.Candidate(info("play.example.com", "abc", true), false, 0));
 		assertNull(WorldMatcher.resolve(id, folders).suggestion());
 	}
+
+	@Test
+	void theGamesStandInIsNotTheServersSpawnPoint() {
+		// A new level says 8, 64, 8 in its own dimension until the server's spawn point arrives.
+		assertNull(new WorldMatcher.Spawn("minecraft:overworld", 8, 64, 8).ifSent("minecraft:overworld"));
+		assertNull(new WorldMatcher.Spawn("minecraft:the_nether", 8, 64, 8).ifSent("minecraft:the_nether"));
+		// In the Nether, the server sends the Overworld's.
+		WorldMatcher.Spawn sent = new WorldMatcher.Spawn("minecraft:overworld", 8, 64, 8);
+		assertEquals(sent, sent.ifSent("minecraft:the_nether"));
+		assertEquals(spawn(0, 0), spawn(0, 0).ifSent("minecraft:overworld"));
+	}
+
+	@Test
+	void aWorldKnownOnlyByTheStandInWaitsForItsSpawnPoint() {
+		assertTrue(seedless("a.net", null).awaitsSpawn("minecraft:overworld"));
+		assertTrue(seedless("a.net", new WorldMatcher.Spawn("minecraft:overworld", 8, 64, 8)).awaitsSpawn("minecraft:overworld"));
+		assertFalse(seedless("a.net", spawn(0, 0)).awaitsSpawn("minecraft:overworld"));
+		// With a seed too: the spawn point still has to be saved for when there's no seed any more.
+		assertTrue(server("a.net", 0x1L).awaitsSpawn("minecraft:overworld"));
+	}
 }

@@ -60,19 +60,21 @@ final class WorldVisit {
 	 */
 	void follow(Minecraft client, @Nullable ClientLevel level) {
 		if (level == null || !isNew(level) && !spawnArrived(level)) return;
-		WorldMatcher.Identity id = WorldIdentity.identify(client, level);
+		WorldMatcher.Identity id = WorldIdentity.identify(client, level, WorldIdentity.sentSpawn(level));
 		if (!id.needsSpawn()) enter(level, id);
 	}
 
-	/** Like {@link #follow}, for when there's a chunk to map: a server that hasn't sent a spawn point by now may never. */
+	/**
+	 * Like {@link #follow}, for when there's a chunk to map: the spawn point comes before the chunks, so whatever the
+	 * level has by now is taken as it is.
+	 */
 	void followForChunk(Minecraft client, ClientLevel level) {
-		if (isNew(level) || spawnArrived(level)) enter(level, WorldIdentity.identify(client, level));
+		if (isNew(level) || spawnArrived(level)) enter(level, WorldIdentity.identify(client, level, WorldIdentity.spawn(level)));
 	}
 
 	/** Whether the server sent the spawn point after this world was identified without it. */
 	private boolean spawnArrived(ClientLevel level) {
-		return identity != null && identity.kind() != WorldMatcher.Kind.SINGLEPLAYER && identity.spawn() == null
-			&& WorldIdentity.spawn(level) != null;
+		return identity != null && identity.awaitsSpawn(WorldIdentity.dimension(level)) && WorldIdentity.sentSpawn(level) != null;
 	}
 
 	private void enter(ClientLevel level, WorldMatcher.Identity id) {

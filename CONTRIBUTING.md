@@ -150,7 +150,8 @@ those sources, so look at them first if `compileJava` complains:
   The save-folder name (`MinecraftServer.storageSource.getLevelId()`) and seed hash (`BiomeManager.biomeZoomSeed`)
   are read by reflection, so they can't break the build; if they stop working, the log says so and the mod falls
   back to one map per world name or server address. 26.4 has no seed hash on the client, and the spawn point
-  (`Level.getRespawnData()`) is used instead.
+  (`Level.getRespawnData()`) is used instead. It is never null: a new level says 8, 64, 8 until the server sends the
+  real one (`WorldMatcher.Spawn.unsent`).
 - `ChunkScanner`: `level.dimensionType().hasCeiling()`
 - `BlockColorSampler`: `getModelManager().getBlockStateModelSet().get(state)`, `collectParts`,
   `particleMaterial().sprite()`, `BakedQuad.materialInfo().sprite()`, `getBlockColors().getTintSources(state)`,

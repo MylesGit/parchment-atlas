@@ -58,6 +58,14 @@ public final class WorldMatcher {
 			return kind != Kind.SINGLEPLAYER && seed == null && spawn == null;
 		}
 
+		/**
+		 * Whether this was worked out before the server sent the spawn point of the level you're in, so it has to be
+		 * looked at again once it comes.
+		 */
+		public boolean awaitsSpawn(String levelDimension) {
+			return kind != Kind.SINGLEPLAYER && (spawn == null || spawn.equals(Spawn.unsent(levelDimension)));
+		}
+
 		/** Whether this is the same world. A different spawn point only counts when there's no seed to go by. */
 		public boolean sameWorld(Identity other) {
 			return kind == other.kind && address.equals(other.address) && Objects.equals(seed, other.seed)
@@ -67,6 +75,16 @@ public final class WorldMatcher {
 
 	/** A world's spawn point, where compasses point. */
 	public record Spawn(String dimension, int x, int y, int z) {
+		/** What the game fills in for a new level until the server sends its spawn point: the level's own dimension at 8, 64, 8. */
+		static Spawn unsent(String levelDimension) {
+			return new Spawn(levelDimension, 8, 64, 8);
+		}
+
+		/** This spawn point, read from a level in {@code levelDimension}, or null if it's only the game's stand-in. */
+		public @Nullable Spawn ifSent(String levelDimension) {
+			return equals(unsent(levelDimension)) ? null : this;
+		}
+
 		/** As kept in world.json: "minecraft:overworld 12 64 -30". */
 		public String key() {
 			return dimension + " " + x + " " + y + " " + z;
