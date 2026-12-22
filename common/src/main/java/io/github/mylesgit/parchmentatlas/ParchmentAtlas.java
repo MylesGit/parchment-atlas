@@ -85,7 +85,7 @@ public class ParchmentAtlas {
 		minimapKey = new KeyMapping("key.parchment_atlas.minimap", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
 		minimapZoomInKey = new KeyMapping("key.parchment_atlas.minimap_zoom_in", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
 		minimapZoomOutKey = new KeyMapping("key.parchment_atlas.minimap_zoom_out", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
-		minimapEnlargeKey = new KeyMapping("key.parchment_atlas.minimap_enlarge", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
+		minimapEnlargeKey = new KeyMapping("key.parchment_atlas.minimap_enlarge", InputConstants.KEY_N, KeyMapping.Category.MISC);
 	}
 
 	private static void zoomMinimap(int direction) {
