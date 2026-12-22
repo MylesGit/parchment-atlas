@@ -63,10 +63,22 @@ final class Ruler {
 		following = false;
 	}
 
+	private long across() {
+		return Math.round(bx - ax);
+	}
+
+	private long down() {
+		return Math.round(bz - az);
+	}
+
+	/** How long the line is in blocks: what both the label on the line and the notice strip show. */
+	long distance() {
+		return Math.round(Math.hypot(across(), down()));
+	}
+
 	/** The distance in blocks and chunks, and how far across and down, for the notice strip. */
 	Component reading() {
-		long dx = Math.round(bx - ax), dz = Math.round(bz - az);
-		long distance = Math.round(Math.hypot(dx, dz));
+		long dx = across(), dz = down(), distance = distance();
 		return Component.translatable("gui.parchment_atlas.ruler_reading", MapText.formatBlocks(distance), MapText.formatBlocks(distance / 16),
 			MapText.formatBlocks(Math.abs(dx)), MapText.formatBlocks(Math.abs(dz)));
 	}
@@ -98,7 +110,7 @@ final class Ruler {
 			g.fill(x - 1, y - 1, x + 3, y + 3, Theme.accent());
 		}
 		if (length > 30) {
-			Component label = Component.translatable("gui.parchment_atlas.blocks", MapText.formatBlocks(Math.round(Math.hypot(bx - ax, bz - az))));
+			Component label = Component.translatable("gui.parchment_atlas.blocks", MapText.formatBlocks(distance()));
 			int lx = (int) Math.round((x0 + x1) / 2) - font.width(label) / 2, ly = (int) Math.round((y0 + y1) / 2) - 12;
 			g.fill(lx - 2, ly - 2, lx + font.width(label) + 2, ly + 9, Theme.labelBacking());
 			g.text(font, label, lx, ly, Theme.ink(), false);
