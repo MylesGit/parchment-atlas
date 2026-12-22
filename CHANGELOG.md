@@ -6,6 +6,10 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- `Enter` at the crosshair does what a click does for grouped markers: on a group it zooms in, and on markers stacked on one spot it lets you pick one. Before, it opened the menu for an empty spot.
+- `Tab` to a marker inside a group shows that marker on its own under the crosshair, and `Enter` opens its menu. The same goes for one of several markers on the same block. `C` copies its coordinates.
+- A marker you drag, pick in the list or reach with the keyboard is drawn over a group's count instead of under it.
+- Zooming in on a group with the marker list open centers it in the part of the map you can see, not behind the list.
 - `Tab` and `Shift+Tab` on the map go through every marker again while the marker list is open, instead of staying on one, and no longer skip a marker that shares its block with another.
 - `Ctrl+Z` always takes back the latest thing you did. After adding a shared map or using an earlier atlas, making a marker a to-do or dropping in a marker file no longer makes it undo the map or the atlas switch first.
 - A notice that offers an undo goes away once that's been undone or you've done something else, instead of coming back and undoing a different change when clicked.
@@ -13,6 +17,11 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The marker editor always opens ready to type the name. After `Tab` or an arrow key on the map, typing used to go into the note instead.
 - Undoing or redoing *Make a to-do* says so (`Undid making "Chest" a to-do`) instead of `Undid reopening "Chest"`, and so does unticking *To-do* in the editor.
 - `N` on the map no longer puts an "n" at the start of the new marker's name. The space bar on *Rename* in World Atlases, or on the editor's previous and next links, no longer adds a space either.
+- The marker editor stays open when X, Y or Z isn't a whole number, with the cursor in that box, instead of closing and dropping what you typed. A height it couldn't read no longer replaces the marker's own with the ground's.
+- Moving a marker by typing new coordinates where the ground's height isn't known (the Nether, another dimension, far away) no longer leaves it with its old spot's height, just as dragging it doesn't. A height you type yourself is kept.
+- Emptying Y in the marker editor always takes the ground's height there, or none where it isn't known.
+- The portal planning overlay on the Nether map shows the parts of the Overworld you explored since you last looked, instead of sometimes leaving them blank or out of date.
+- Leaving a world always saves its atlas right away. Before, that save was often late, so a crash could lose what you'd explored, and rejoining quickly could lose a marker you'd just added.
 
 ## 1.5.0
 

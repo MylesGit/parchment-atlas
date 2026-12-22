@@ -17,7 +17,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.LongConsumer;
 
 /**
  * The explored chunks of one dimension, stored as chunk -> palette index -> {@link TileKey}.
@@ -35,8 +34,8 @@ public final class DimensionAtlas {
 	private int version;
 	/** Set from the save thread if writing a snapshot failed, so the next save retries. */
 	private final AtomicBoolean saveFailed = new AtomicBoolean();
-	/** 4x4-chunk cells changed since the map cache last looked; it drains this instead of rescanning. */
-	private final LongOpenHashSet changedAreas = new LongOpenHashSet();
+	/** Everyone following the changes, each with the cells it hasn't taken yet. */
+	private final List<Changes> followers = new ArrayList<>();
 	/** Bounding box of explored chunks (inclusive); min > max while empty. */
 	private int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
 
@@ -65,7 +64,7 @@ public final class DimensionAtlas {
 		if (previous != index) {
 			dirty = true;
 			version++;
-			changedAreas.add(pack(chunkX >> CHANGE_CELL_SHIFT, chunkZ >> CHANGE_CELL_SHIFT));
+			areaChanged(chunkX, chunkZ);
 		}
 	}
 
@@ -133,17 +132,50 @@ public final class DimensionAtlas {
 		return provider.getTexture(chunkX, chunkZ, key.elevation());
 	}
 
-	/** Hands every 4x4-chunk cell changed since the last call to {@code consumer} (packed with {@link #pack}). */
-	public void drainChangedAreas(LongConsumer consumer) {
-		if (changedAreas.isEmpty()) return;
-		LongIterator it = changedAreas.iterator();
-		while (it.hasNext()) consumer.accept(it.nextLong());
-		changedAreas.clear();
+	private void areaChanged(int chunkX, int chunkZ) {
+		long cell = pack(chunkX >> CHANGE_CELL_SHIFT, chunkZ >> CHANGE_CELL_SHIFT);
+		for (Changes follower : followers) follower.cells.add(cell);
 	}
 
-	/** Forget pending change notifications (a fresh map cache paints everything from current data anyway). */
-	public void clearChangedAreas() {
-		changedAreas.clear();
+	/**
+	 * Follows the changes to this map from now on. Each follower hears every change, whoever else is following: the
+	 * atlas and the portal overlay can show the same dimension from caches of their own. Close it when done.
+	 */
+	public Changes followChanges() {
+		Changes changes = new Changes();
+		followers.add(changes);
+		return changes;
+	}
+
+	/** One follower's changes: the 4x4-chunk cells changed since it last took them. Main thread only. */
+	public final class Changes implements AutoCloseable {
+		private final LongOpenHashSet cells = new LongOpenHashSet();
+
+		private Changes() {
+		}
+
+		/** Hands over every cell changed since the last call: chunk positions shifted down by {@link #CHANGE_CELL_SHIFT}. */
+		public void take(CellVisitor visitor) {
+			if (cells.isEmpty()) return;
+			LongIterator it = cells.iterator();
+			while (it.hasNext()) {
+				long cell = it.nextLong();
+				visitor.visit((int) (cell >> 32), (int) cell);
+			}
+			cells.clear();
+		}
+
+		/** Stops following. */
+		@Override
+		public void close() {
+			followers.remove(this);
+			cells.clear();
+		}
+	}
+
+	@FunctionalInterface
+	public interface CellVisitor {
+		void visit(int cellX, int cellZ);
 	}
 
 	/**
@@ -223,7 +255,7 @@ public final class DimensionAtlas {
 		for (long pos : positions) {
 			if (chunks.remove(pos) < 0) continue;
 			removed = true;
-			changedAreas.add(pack((int) (pos >> 32) >> CHANGE_CELL_SHIFT, (int) pos >> CHANGE_CELL_SHIFT));
+			areaChanged((int) (pos >> 32), (int) pos);
 		}
 		if (!removed) return;
 		dirty = true;

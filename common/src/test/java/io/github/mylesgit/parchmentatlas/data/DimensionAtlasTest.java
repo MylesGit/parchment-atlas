@@ -9,6 +9,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -58,6 +60,30 @@ class DimensionAtlasTest {
 		assertEquals(1, mine.size());
 		assertNull(mine.get(40, -3));
 		assertEquals(0, mine.bounds()[2]);
+	}
+
+	@Test
+	void everyFollowerHearsEveryChangeSinceItLastLooked() {
+		TileKey forest = new TileKey(Identifier.withDefaultNamespace("forest"), TileElevation.MID);
+		DimensionAtlas atlas = new DimensionAtlas();
+		DimensionAtlas.Changes one = atlas.followChanges(), two = atlas.followChanges();
+		atlas.put(5, -1, forest);
+		assertEquals(List.of("1,-1"), cells(one));
+		assertEquals(List.of(), cells(one));
+		assertEquals(List.of("1,-1"), cells(two), "taken by the other one, still new to this one");
+
+		atlas.put(5, -1, forest);
+		assertEquals(List.of(), cells(one), "the same tile again is no change");
+		one.close();
+		atlas.remove(new long[]{DimensionAtlas.pack(5, -1)});
+		assertEquals(List.of(), cells(one));
+		assertEquals(List.of("1,-1"), cells(two));
+	}
+
+	private static List<String> cells(DimensionAtlas.Changes changes) {
+		List<String> cells = new ArrayList<>();
+		changes.take((x, z) -> cells.add(x + "," + z));
+		return cells;
 	}
 
 	@Test

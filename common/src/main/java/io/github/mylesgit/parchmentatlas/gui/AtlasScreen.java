@@ -45,7 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
+import java.util.OptionalInt;
 
 /**
  * The atlas: a hand-drawn map of explored biomes inside a book.
@@ -120,22 +120,8 @@ public class AtlasScreen extends Screen {
 	/** Where the last left press on the map was, so a double-click only counts on the same spot. */
 	private double lastPressX = Double.NaN, lastPressY = Double.NaN;
 	private int moveX, moveZ;
-	/**
-	 * Moving the map with keys (or a controller mapped to them) shows a crosshair in the middle of the visible map;
-	 * Enter opens the menu for what's under it.
-	 */
-	private boolean keyboardAim;
-	/**
-	 * When the keyboard crosshair last moved, so the narrator reads what's under it once it rests (about half a
-	 * second, so it isn't read at every step); 0 once read.
-	 */
-	private long aimMovedAt;
-	/** The marker the crosshair last eased onto, so the next step can leave it instead of being pulled back. */
-	private @Nullable UUID snappedTo;
-	/** The marker Tab last went to. Unlike {@link #snappedTo} it's kept when the mouse moves, so Tab still goes on from it. */
-	private @Nullable UUID tabbedTo;
-	/** How long the crosshair rests before the narrator reads what's under it, in milliseconds. */
-	private static final long AIM_NARRATION_DELAY = 500;
+	/** The crosshair shown when moving the map with keys; Enter acts on what's under it. */
+	private final KeyboardAim aim = new KeyboardAim(camera, this::visibleMapLeft);
 	/** The "?" overlay listing every shortcut. */
 	private static boolean helpOpen;
 	/** The first-open setup: picks how the map looks, then a page of tips. Shown once (config {@code seenGuide}). */
@@ -354,8 +340,7 @@ public class AtlasScreen extends Screen {
 		LocalPlayer player = minecraft.player;
 		if (own == null || player == null) return;
 		if (!viewingOwnDimension()) switchTo(own);
-		minecraft.gui.setScreen(new MarkerEditScreen(this, own, Mth.floor(player.getX()), Mth.floor(player.getZ()), null)
-			.standingAt(Mth.floor(player.getY())));
+		minecraft.gui.setScreen(MarkerEditScreen.create(this, own, Mth.floor(player.getX()), OptionalInt.of(Mth.floor(player.getY())), Mth.floor(player.getZ())));
 	}
 
 	/** Copies "x z" to the clipboard, for pasting into chat. */
@@ -434,7 +419,7 @@ public class AtlasScreen extends Screen {
 		if (storage == null) return;
 		Marker m = menu.marker();
 		switch (action) {
-			case ADD_HERE -> minecraft.gui.setScreen(new MarkerEditScreen(this, menu.dimension(), menu.wx(), menu.wz(), null));
+			case ADD_HERE -> minecraft.gui.setScreen(MarkerEditScreen.create(this, menu.dimension(), menu.wx(), OptionalInt.empty(), menu.wz()));
 			case MEASURE -> {
 				mode = Mode.RULER;
 				ruler.measureFrom(menu.wx() + 0.5, menu.wz() + 0.5);
@@ -445,7 +430,7 @@ public class AtlasScreen extends Screen {
 				if (m == null) return;
 				switch (action) {
 					case GO_TO -> goToMarker(m, menu.dimension());
-					case EDIT -> minecraft.gui.setScreen(new MarkerEditScreen(this, menu.dimension(), m.x(), m.z(), m));
+					case EDIT -> minecraft.gui.setScreen(MarkerEditScreen.edit(this, menu.dimension(), m));
 					case TODO -> {
 						if (m.isTodo()) toggleTask(storage, menu.dimension(), m);
 						else storage.markers().edit(menu.dimension(), m, m.withTask(Marker.Task.OPEN));
@@ -966,7 +951,7 @@ public class AtlasScreen extends Screen {
 		highlighted = listHit instanceof Hit.ListRow(Marker row, Identifier rowDimension) && dimension.equals(rowDimension)
 			? row : list.selectedIn(dimension);
 		// Laid out before asking what's under the cursor: grouping depends on the highlighted marker.
-		markerLayout = markersHidden ? MarkerLayout.EMPTY : layoutMarkers(markers);
+		markerLayout = layoutMarkers(markers);
 		Hit hover = hitAt(bx, by);
 		BiomeFinder.Result hoveredBiome = hover instanceof Hit.ListBiome(BiomeFinder.Result biome) ? biome : null;
 
@@ -1001,11 +986,11 @@ public class AtlasScreen extends Screen {
 					drawPartnerMarkers(g, storage, dimension, hover instanceof Hit.OnPartnerMarker(Marker m) ? m : null);
 				}
 				if (!markersHidden) {
-					drawMarkers(g, hover instanceof Hit.OnMarker(Marker m) ? m : null, hover instanceof Hit.OnGroup(MarkerLayout.Group group) ? group : null);
+					drawMarkers(g, hover instanceof Hit.OnMarker(Marker m, var stack) ? m : null, hover instanceof Hit.OnGroup(MarkerLayout.Group group) ? group : null);
 				}
 				if (viewingOwnDimension()) drawPlayer(g);
 				ruler.draw(g, font, view);
-				if (keyboardAim && contextMenu == null) drawCrosshair(g, (int) Math.round(aimX()), (int) Math.round(aimY()));
+				if (aim.active() && contextMenu == null) drawCrosshair(g, (int) Math.round(aim.x()), (int) Math.round(aim.y()));
 			}
 		} catch (Exception e) {
 			ParchmentAtlas.LOGGER.error("[Parchment Atlas] Error drawing the map", e);
@@ -1036,7 +1021,7 @@ public class AtlasScreen extends Screen {
 		if (list.isOpen()) {
 			int[] typed = typedCoordinates();
 			// The row of the marker under the mouse on the map lights up too, as the marker does for a hovered row.
-			Marker litRow = hover instanceof Hit.ListRow row ? row.marker() : hover instanceof Hit.OnMarker(Marker m) ? m : null;
+			Marker litRow = hover instanceof Hit.ListRow row ? row.marker() : hover instanceof Hit.OnMarker(Marker m, var stack) ? m : null;
 			list.draw(g, litRow, hoveredBiome,
 				hover instanceof Hit.ListTab tab ? tab.tab() : null, markers, searchBox != null && searchBox.isFocused(),
 				searchBox != null && !searchBox.getValue().isBlank(), typed != null ? typedHint(typed) : null);
@@ -1089,7 +1074,7 @@ public class AtlasScreen extends Screen {
 			case Hit.ListRow(Marker row, Identifier rowDimension) -> rowTooltip(row, rowDimension);
 			case Hit.ListBiome(BiomeFinder.Result biome) -> list.biomeTooltip(biome);
 			case Hit.OnGroup(MarkerLayout.Group group) when !ruling -> groupTooltip(group);
-			case Hit.OnMarker(Marker marker) when !ruling -> markerTooltip(marker);
+			case Hit.OnMarker(Marker marker, var stack) when !ruling -> markerTooltip(marker);
 			case Hit.OnPlayer player when !ruling && contextMenu == null -> playerTooltip();
 			case Hit.OnPartnerMarker(Marker marker) -> partnerMarkerTooltip(marker, dimension);
 			default -> null;
@@ -1424,10 +1409,6 @@ public class AtlasScreen extends Screen {
 		return setting == 2 || setting == 1 && camera.zoom() > MapCamera.DEFAULT_ZOOM;
 	}
 
-	private MarkerLayout.@Nullable Group groupAt(double bx, double by) {
-		return markerLayout.groupAt(bx, by, this::countBadgeBox);
-	}
-
 	/** Whether an icon at this spot on the page could show on the map: icons reach a little past their spot. */
 	private boolean nearMap(double bx, double by) {
 		return bx >= MAP_X - 40 && bx <= MAP_X + mapW + 40 && by >= MAP_Y - 40 && by <= MAP_Y + mapH + 40;
@@ -1437,8 +1418,17 @@ public class AtlasScreen extends Screen {
 		return movingMarker && pressedMarker != null && marker.id().equals(pressedMarker.id());
 	}
 
+	/**
+	 * Whether a marker is kept out of groups and drawn over their count badges: the one being dragged, the one
+	 * highlighted from the list and the one under the crosshair.
+	 */
+	private boolean isLoose(Marker marker) {
+		return marker == highlighted || isMoving(marker) || aim.isOn(marker);
+	}
+
 	/** Lays out the markers in view. The one being dragged follows the cursor. */
 	private MarkerLayout layoutMarkers(List<Marker> markers) {
+		if (markersHidden) return MarkerLayout.EMPTY;
 		float scale = markerScale();
 		List<MarkerLayout.Placed> placed = new ArrayList<>();
 		for (Marker marker : markers) {
@@ -1448,30 +1438,31 @@ public class AtlasScreen extends Screen {
 			if (nearMap(mx, my)) placed.add(new MarkerLayout.Placed(marker, mx, my));
 		}
 		// Overlapping markers become one icon with a count, except at the closest zoom (where they can't be spread
-		// out any further) and for the marker being dragged or highlighted from the list.
-		boolean grouping = !camera.closest();
+		// out any further) and for loose markers.
 		// Icons reach about 9 texture pixels from their middle, plus their 2-pixel paper halo. A group keeps half an
 		// icon clear round it, so a marker left out of it never looks like it was meant to be in it.
-		return MarkerLayout.of(placed, m -> !grouping || m == highlighted || isMoving(m), 11 * scale, 8 * scale, this::countBadgeBox);
+		return MarkerLayout.of(placed, !camera.closest(), this::isLoose, 12 * scale, 11 * scale, 8 * scale,
+			this::countBadgeBox);
 	}
 
-	/** Draws the laid-out markers, the one under the cursor and the group under it a little softer. */
+	/** The markers laid out for where the map is now: keys can move it more than once between frames. */
+	private MarkerLayout layoutNow() {
+		AtlasStorage storage = ParchmentAtlas.storage();
+		Identifier dimension = viewedDimension();
+		return storage == null || dimension == null ? MarkerLayout.EMPTY : layoutMarkers(storage.markers().in(dimension));
+	}
+
+	/**
+	 * Draws the laid-out markers, the one under the cursor and the group under it a little softer. Loose markers go
+	 * over the count badges, so the group a marker was taken out of doesn't cover it.
+	 */
 	private void drawMarkers(GuiGraphicsExtractor g, @Nullable Marker hovered, MarkerLayout.@Nullable Group hoveredGroup) {
 		float scale = markerScale();
 		List<MarkerLayout.Placed> singles = markerLayout.singles();
-		// Paper halos first, all of them, so one icon's halo never covers its neighbour.
-		int halo = Theme.halo() & 0xFFFFFF | MarkerLook.HALO_ALPHA << 24;
-		for (MarkerLayout.Placed p : singles) {
-			MarkerTextures.get(p.marker().icon()).drawHalo(g, (float) p.x(), (float) p.y(), scale, p.marker().colored(), halo);
-		}
-		for (MarkerLayout.Placed p : singles) {
-			Marker marker = p.marker();
-			double mx = p.x(), my = p.y();
-			MarkerLook look = MarkerLook.of(marker, marker == hovered);
-			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), look.brightness());
-			if (look.badge() != null) drawTaskBadge(g, mx + 5 * scale, my - 13 * scale, look.badge());
-			if (marker == highlighted) drawRing(g, mx, my, 14 * scale + 3);
-		}
+		drawIcons(g, singles.stream().filter(p -> !isLoose(p.marker())).toList(), hovered);
+		// A group is just its count, so no one member's icon looks like a marker left beside it.
+		for (MarkerLayout.Group group : markerLayout.groups()) drawCountBadge(g, group.x(), group.y(), group.members().size(), group == hoveredGroup);
+		drawIcons(g, singles.stream().filter(p -> isLoose(p.marker())).toList(), hovered);
 		// The marker a list row points at, when it's off the visible map: a ring at the map's edge, toward it.
 		if (highlighted != null && singles.stream().noneMatch(p -> p.marker() == highlighted && inMap(p.x(), p.y()))) {
 			drawEdgeRing(g, worldToBookX(highlighted.x() + 0.5), worldToBookY(highlighted.z() + 0.5));
@@ -1482,14 +1473,30 @@ public class AtlasScreen extends Screen {
 				if (p.marker() == hovered) drawLockMark(g, p.x() + 7 * scale, p.y() - 14 * scale);
 			}
 		}
-		// A group is just its count, so no one member's icon looks like a marker left beside it.
-		for (MarkerLayout.Group group : markerLayout.groups()) drawCountBadge(g, group.x(), group.y(), group.members().size(), group == hoveredGroup);
 		// Names last, so no icon covers them.
 		if (labelsShown()) {
 			for (MarkerLayout.Placed p : singles) {
 				if (p.marker().label().isBlank()) continue;
 				drawMarkerLabel(g, p.marker(), p.x(), p.y() + 10 * scale + 1);
 			}
+		}
+	}
+
+	/** Draws markers' icons with their to-do badges, and the ring round the highlighted one. */
+	private void drawIcons(GuiGraphicsExtractor g, List<MarkerLayout.Placed> markers, @Nullable Marker hovered) {
+		float scale = markerScale();
+		// Paper halos first, all of them, so one icon's halo never covers its neighbour.
+		int halo = Theme.halo() & 0xFFFFFF | MarkerLook.HALO_ALPHA << 24;
+		for (MarkerLayout.Placed p : markers) {
+			MarkerTextures.get(p.marker().icon()).drawHalo(g, (float) p.x(), (float) p.y(), scale, p.marker().colored(), halo);
+		}
+		for (MarkerLayout.Placed p : markers) {
+			Marker marker = p.marker();
+			double mx = p.x(), my = p.y();
+			MarkerLook look = MarkerLook.of(marker, marker == hovered);
+			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), look.brightness());
+			if (look.badge() != null) drawTaskBadge(g, mx + 5 * scale, my - 13 * scale, look.badge());
+			if (marker == highlighted) drawRing(g, mx, my, 14 * scale + 3);
 		}
 	}
 
@@ -1576,10 +1583,11 @@ public class AtlasScreen extends Screen {
 		return lines;
 	}
 
-	/** Zooms in two steps on a group, so its markers spread apart. */
+	/** Zooms in two steps on a group, so its markers spread apart, in the middle of the part of the map you can see. */
 	private void openGroup(MarkerLayout.Group group) {
-		camera.setCenter(bookToWorldX(group.x()), bookToWorldZ(group.y()));
+		double x = bookToWorldX(group.x()), z = bookToWorldZ(group.y());
 		camera.zoomBy(2);
+		centerOn(x, z);
 	}
 
 	/** A square outline around a point, used to show which marker a list row refers to. */
@@ -1626,42 +1634,30 @@ public class AtlasScreen extends Screen {
 		g.pose().popMatrix();
 	}
 
-	/** The middle of the visible map, in book pixels: where the keyboard crosshair is. */
-	private double aimX() {
-		return (visibleMapLeft() + MAP_X + mapW) / 2.0;
-	}
-
-	private double aimY() {
-		return MAP_Y + mapH / 2.0;
-	}
-
-	/** Enter with the keyboard crosshair: the menu for the marker under it, or for the spot. */
+	/** Enter with the keyboard crosshair: what a click does for a group or a stack, else the marker's or the spot's menu. */
 	private void openAimMenu() {
-		AtlasStorage storage = ParchmentAtlas.storage();
 		Identifier dimension = viewedDimension();
-		if (storage == null || dimension == null) return;
-		double bx = aimX(), by = aimY();
-		Marker on = markersHidden ? null : markerAt(storage.markers().in(dimension), bx, by);
-		(on != null ? openRowMenu(on, dimension, bx, by) : openSpotMenu(dimension, bx, by)).selectFirst();
-	}
-
-	/**
-	 * Eases the keyboard crosshair onto a marker it has come close to (the Crosshair Snapping setting), so a
-	 * controller or the arrow keys can land on a marker without fine steps. The marker it just left doesn't pull it
-	 * back, so the next step moves on.
-	 */
-	private void snapAim() {
-		AtlasStorage storage = ParchmentAtlas.storage();
-		Identifier dimension = viewedDimension();
-		if (!AtlasConfig.get().crosshairSnap || markersHidden || storage == null || dimension == null) {
-			snappedTo = null;
+		if (ParchmentAtlas.storage() == null || dimension == null) return;
+		double bx = aim.x(), by = aim.y();
+		boolean normal = mode == Mode.NORMAL;
+		MarkerLayout.Under under = aim.under(layoutNow());
+		if (normal && under instanceof MarkerLayout.Under.Many(MarkerLayout.Group group)) {
+			openGroup(group);
+			aimMoved();
 			return;
 		}
-		List<Marker> markers = new ArrayList<>(storage.markers().in(dimension));
-		if (snappedTo != null) markers.removeIf(m -> m.id().equals(snappedTo));
-		Marker near = markerAt(markers, aimX(), aimY());
-		snappedTo = near == null ? null : near.id();
-		if (near != null) centerOn(near.x() + 0.5, near.z() + 0.5);
+		if (under instanceof MarkerLayout.Under.One(Marker on, List<Marker> stack)) {
+			if (normal && stack.size() > 1) contextMenu = ContextMenu.forStack(stack, dimension, ContextMenu.Then.MENU, bx, by);
+			else openRowMenu(on, dimension, bx, by);
+		} else {
+			openSpotMenu(dimension, bx, by);
+		}
+		contextMenu.selectFirst();
+	}
+
+	/** Keys moved the map: the crosshair settles on a marker close by, if the Crosshair Snapping setting is on. */
+	private void aimMoved() {
+		aim.moved(AtlasConfig.get().crosshairSnap ? layoutNow() : null, System.currentTimeMillis());
 	}
 
 	/**
@@ -1674,22 +1670,9 @@ public class AtlasScreen extends Screen {
 		if (markersHidden || storage == null || dimension == null) return false;
 		List<Marker> markers = MarkerFlip.readingOrder(storage.markers().in(dimension));
 		if (markers.isEmpty()) return false;
-		UUID last = snappedTo != null ? snappedTo : tabbedTo;
-		int at = last == null ? -1 : MarkerFlip.indexOf(markers, last);
-		// On from the marker the crosshair is on; if it's on none (or was moved off since), on from the spot it's at.
-		Marker to = at >= 0 && underAim(markers.get(at)) ? MarkerFlip.step(markers, at, direction)
-			: MarkerFlip.stepFrom(markers, camera.worldX(aimX()), camera.worldZ(aimY()), direction);
-		centerOn(to.x() + 0.5, to.z() + 0.5);
-		keyboardAim = true;
-		snappedTo = tabbedTo = to.id();
-		aimMovedAt = 0;
+		Marker to = aim.step(markers, direction);
 		narrate(Component.translatable("gui.parchment_atlas.narrate.marker", displayName(to), markers.indexOf(to) + 1, markers.size()));
 		return true;
-	}
-
-	/** Whether the crosshair is still on a marker it was centered on (within a pixel or so: the map snaps to whole pixels). */
-	private boolean underAim(Marker marker) {
-		return Math.hypot(worldToBookX(marker.x() + 0.5) - aimX(), worldToBookY(marker.z() + 0.5) - aimY()) <= 1.5;
 	}
 
 	/** Says something right away when the game's narrator is on (Ctrl+B); nothing otherwise. */
@@ -1697,18 +1680,15 @@ public class AtlasScreen extends Screen {
 		if (minecraft.getNarrator().isActive()) minecraft.getNarrator().saySystemNow(message);
 	}
 
-	/** Once the keyboard crosshair has rested, the narrator reads what's under it: a marker's name, or the spot. */
+	/** Once the keyboard crosshair has rested, the narrator reads what's under it: a marker, a group, or the spot. */
 	private void narrateAimWhenRested() {
-		if (!keyboardAim || aimMovedAt == 0 || System.currentTimeMillis() - aimMovedAt < AIM_NARRATION_DELAY) return;
-		aimMovedAt = 0;
-		AtlasStorage storage = ParchmentAtlas.storage();
-		Identifier dimension = viewedDimension();
-		if (storage == null || dimension == null) return;
-		double bx = aimX(), by = aimY();
-		Marker on = markersHidden ? null : markerAt(storage.markers().in(dimension), bx, by);
-		int x = Mth.floor(bookToWorldX(bx)), z = Mth.floor(bookToWorldZ(by));
-		narrate(on != null ? Component.translatable("gui.parchment_atlas.narrate.aim_marker", displayName(on), on.x(), on.z())
-			: Component.translatable("gui.parchment_atlas.narrate.aim", x, z));
+		if (!aim.rested(System.currentTimeMillis()) || ParchmentAtlas.storage() == null || viewedDimension() == null) return;
+		narrate(switch (aim.under(layoutNow())) {
+			case MarkerLayout.Under.One(Marker on, var stack) ->
+				Component.translatable("gui.parchment_atlas.narrate.aim_marker", displayName(on), on.x(), on.z());
+			case MarkerLayout.Under.Many(MarkerLayout.Group group) -> Component.translatable("gui.parchment_atlas.group.title", group.members().size());
+			case null -> Component.translatable("gui.parchment_atlas.narrate.aim", Mth.floor(bookToWorldX(aim.x())), Mth.floor(bookToWorldZ(aim.y())));
+		});
 	}
 
 	/**
@@ -1858,7 +1838,8 @@ public class AtlasScreen extends Screen {
 		record ListRow(Marker marker, @Nullable Identifier dimension) implements OnList {}
 		/** The list's header or an empty row. */
 		record ListBlank() implements OnList {}
-		record OnMarker(Marker marker) implements Hit {}
+		/** A marker, and the ones stacked on its spot with it (see {@link MarkerLayout.Under.One}). */
+		record OnMarker(Marker marker, List<Marker> stack) implements Hit {}
 		record OnGroup(MarkerLayout.Group group) implements Hit {}
 		record OnPlayer() implements Hit {}
 		/** One of the other dimension's markers under the portal overlay. */
@@ -1913,11 +1894,17 @@ public class AtlasScreen extends Screen {
 		Hit listHit = listAt(bx, by);
 		if (listHit != null) return listHit;
 		if (!inMap(bx, by)) return NOTHING;
-		if (!markersHidden) {
-			Marker marker = markerAt(storage.markers().in(dimension), bx, by);
-			if (marker != null) return new Hit.OnMarker(marker);
-			MarkerLayout.Group group = groupAt(bx, by);
-			if (group != null) return new Hit.OnGroup(group);
+		// While a marker is being dragged it's what's under the cursor, so nothing else is.
+		if (movingMarker) return new Hit.MapSpot();
+		switch (markerLayout.at(bx, by)) {
+			case MarkerLayout.Under.One(Marker marker, List<Marker> stack) -> {
+				return new Hit.OnMarker(marker, stack);
+			}
+			case MarkerLayout.Under.Many(MarkerLayout.Group group) -> {
+				return new Hit.OnGroup(group);
+			}
+			case null -> {
+			}
 		}
 		if (onPlayer(bx, by)) return new Hit.OnPlayer();
 		if (!markersHidden && mode == Mode.NORMAL && portalOverlayShown()) {
@@ -2005,7 +1992,7 @@ public class AtlasScreen extends Screen {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		Identifier dimension = viewedDimension();
 		if (storage == null || dimension == null) return super.mouseClicked(event, doubleClick);
-		Marker under = hit instanceof Hit.OnMarker(Marker m) ? m : null;
+		Marker under = hit instanceof Hit.OnMarker(Marker m, var stack) ? m : null;
 		if (event.button() == InputConstants.MOUSE_BUTTON_MIDDLE) {
 			// Middle-click copies coordinates: a marker's if you're on one, else the spot under the cursor.
 			if (under != null) copyCoordinates(under.x(), under.z());
@@ -2013,8 +2000,8 @@ public class AtlasScreen extends Screen {
 			return true;
 		}
 		// Markers on the same spot at the closest zoom, where nothing can spread them out: pick one from a list.
-		List<Marker> stack = under != null && mode == Mode.NORMAL && !event.hasShiftDown() ? stackAt(storage.markers().in(dimension), under) : List.of();
-		if (stack.size() > 1 && (left || event.button() == InputConstants.MOUSE_BUTTON_RIGHT)) {
+		if (hit instanceof Hit.OnMarker(Marker top, List<Marker> stack) && stack.size() > 1
+			&& mode == Mode.NORMAL && !event.hasShiftDown() && (left || event.button() == InputConstants.MOUSE_BUTTON_RIGHT)) {
 			contextMenu = ContextMenu.forStack(stack, dimension, left ? ContextMenu.Then.EDIT : ContextMenu.Then.MENU, bx, by);
 			return true;
 		}
@@ -2047,7 +2034,7 @@ public class AtlasScreen extends Screen {
 		lastPressY = event.y();
 		if (doubleClick && samePlace && under == null && mode == Mode.NORMAL) {
 			dragging = false;
-			minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, Mth.floor(bookToWorldX(bx)), Mth.floor(bookToWorldZ(by)), null));
+			minecraft.gui.setScreen(MarkerEditScreen.create(this, dimension, Mth.floor(bookToWorldX(bx)), OptionalInt.empty(), Mth.floor(bookToWorldZ(by))));
 			return true;
 		}
 		switch (mode) {
@@ -2096,7 +2083,7 @@ public class AtlasScreen extends Screen {
 					if (storage != null) toggleTask(storage, dimension, row);
 				} else {
 					goToMarker(row, dimension);
-					if (doubleClick) minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, row.x(), row.z(), row));
+					if (doubleClick) minecraft.gui.setScreen(MarkerEditScreen.edit(this, dimension, row));
 				}
 			}
 			default -> {
@@ -2160,45 +2147,12 @@ public class AtlasScreen extends Screen {
 		if (!started) exportNotice = Notice.timed(Component.translatable("gui.parchment_atlas.export.nothing"), null, EXPORT_MESSAGE_MILLIS);
 	}
 
-	/**
-	 * The markers drawn on top of each other at {@code top}'s spot (within a few book pixels), {@code top} first, at the
-	 * closest zoom only: further out, overlapping markers are grouped under a count instead.
-	 */
-	private List<Marker> stackAt(List<Marker> markers, Marker top) {
-		if (!camera.closest()) return List.of();
-		double tx = worldToBookX(top.x() + 0.5), ty = worldToBookY(top.z() + 0.5);
-		List<Marker> stack = new ArrayList<>();
-		stack.add(top);
-		for (Marker m : markers) {
-			if (m == top || isMoving(m)) continue;
-			if (Math.hypot(worldToBookX(m.x() + 0.5) - tx, worldToBookY(m.z() + 0.5) - ty) <= STACK_REACH) stack.add(m);
-		}
-		return stack;
-	}
-
-	/** How close (in book pixels, at the closest zoom) markers must be to count as one stack. */
-	private static final double STACK_REACH = 4;
-
 	/** A marker picked from a stack's list: its editor, or its own menu, as the list was opened for. */
 	private void pick(ContextMenu menu, @Nullable Marker picked, double bx, double by) {
 		if (picked == null) return;
 		Identifier dimension = menu.target().dimension();
 		if (menu.then() == ContextMenu.Then.MENU) openRowMenu(picked, dimension, bx, by);
-		else minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, picked.x(), picked.z(), picked));
-	}
-
-	private @Nullable Marker markerAt(List<Marker> markers, double bx, double by) {
-		Marker best = null;
-		double bestDistance = 12 * markerScale();
-		for (Marker m : markers) {
-			if (markerLayout.groupedIds().contains(m.id())) continue; // inside a group: clicking it zooms in instead
-			double d = Math.hypot(worldToBookX(m.x() + 0.5) - bx, worldToBookY(m.z() + 0.5) - by);
-			if (d < bestDistance) {
-				best = m;
-				bestDistance = d;
-			}
-		}
-		return best;
+		else minecraft.gui.setScreen(MarkerEditScreen.edit(this, dimension, picked));
 	}
 
 	@Override
@@ -2212,7 +2166,7 @@ public class AtlasScreen extends Screen {
 		Identifier dimension = viewedDimension();
 		if (pressed != null && storage != null && dimension != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
 			if (!movingMarker) {
-				minecraft.gui.setScreen(new MarkerEditScreen(this, dimension, pressed.x(), pressed.z(), pressed));
+				minecraft.gui.setScreen(MarkerEditScreen.edit(this, dimension, pressed));
 			} else if (moveX != pressed.x() || moveZ != pressed.z()) {
 				Marker moved = pressed.edited(moveX, moveZ, pressed.icon(), pressed.label(), pressed.colored(), pressed.task());
 				storage.markers().edit(dimension, pressed, moved.withY(MarkerHeight.ground(dimension, moveX, moveZ)));
@@ -2299,7 +2253,7 @@ public class AtlasScreen extends Screen {
 			ContextMenu.Action picked = menu.keyPressed(key, enter);
 			if (picked == ContextMenu.Action.PICK) {
 				contextMenu = null;
-				pick(menu, menu.selectedPick(), aimX(), aimY());
+				pick(menu, menu.selectedPick(), aim.x(), aim.y());
 				if (contextMenu != null) contextMenu.selectFirst();
 			} else if (picked != null) {
 				contextMenu = null;
@@ -2399,14 +2353,13 @@ public class AtlasScreen extends Screen {
 		boolean pan = key == InputConstants.KEY_LEFT || key == InputConstants.KEY_A || key == InputConstants.KEY_RIGHT
 			|| key == InputConstants.KEY_D || key == InputConstants.KEY_UP || key == InputConstants.KEY_W
 			|| key == InputConstants.KEY_DOWN || key == InputConstants.KEY_S;
-		if (pan || enter) keyboardAim = true;
+		if (pan || enter) aim.start();
 		if (pan) {
 			if (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_A) camera.pan(PAN_STEP, 0);
 			else if (key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_D) camera.pan(-PAN_STEP, 0);
 			else if (key == InputConstants.KEY_UP || key == InputConstants.KEY_W) camera.pan(0, PAN_STEP);
 			else camera.pan(0, -PAN_STEP);
-			snapAim();
-			aimMovedAt = System.currentTimeMillis();
+			aimMoved();
 		}
 		else if (enter) openAimMenu();
 		else if (key == InputConstants.KEY_TAB && jumpToMarker(event.hasShiftDown() ? -1 : 1)) return true;
@@ -2507,27 +2460,29 @@ public class AtlasScreen extends Screen {
 	/** Where the mouse last was, in screen pixels, for keys that act on the spot under it. */
 	private double lastMouseX = Double.NaN, lastMouseY = Double.NaN;
 
-	/**
-	 * The spot keys act on, in book pixels: the crosshair when moving with keys, else the mouse if it's on the map,
-	 * else the middle of the visible map.
-	 */
+	/** The mouse's spot in book pixels when keys act there: it was the last thing moved and it's on the map. */
+	private double @Nullable [] mousePointer() {
+		if (aim.active() || Double.isNaN(lastMouseX)) return null;
+		double bx = toBookX(lastMouseX), by = toBookY(lastMouseY);
+		return inMap(bx, by) ? new double[]{bx, by} : null;
+	}
+
+	/** The spot keys act on, in book pixels: the mouse's (see {@link #mousePointer}), else the crosshair's. */
 	private double[] pointer() {
-		if (!keyboardAim && !Double.isNaN(lastMouseX)) {
-			double bx = toBookX(lastMouseX), by = toBookY(lastMouseY);
-			if (inMap(bx, by)) return new double[]{bx, by};
-		}
-		return new double[]{aimX(), aimY()};
+		double[] mouse = mousePointer();
+		return mouse != null ? mouse : new double[]{aim.x(), aim.y()};
 	}
 
 	/** C: copies the coordinates of the marker under the pointer, or of the spot. */
 	private void copyAtPointer() {
-		AtlasStorage storage = ParchmentAtlas.storage();
-		Identifier dimension = viewedDimension();
-		if (storage == null || dimension == null) return;
-		double[] at = pointer();
-		Marker on = markersHidden ? null : markerAt(storage.markers().in(dimension), at[0], at[1]);
-		if (on != null) copyCoordinates(on.x(), on.z());
-		else copyCoordinates(Mth.floor(bookToWorldX(at[0])), Mth.floor(bookToWorldZ(at[1])));
+		if (ParchmentAtlas.storage() == null || viewedDimension() == null) return;
+		double[] mouse = mousePointer(), at = pointer();
+		MarkerLayout layout = layoutNow();
+		if ((mouse != null ? layout.at(at[0], at[1]) : aim.under(layout)) instanceof MarkerLayout.Under.One(Marker on, var stack)) {
+			copyCoordinates(on.x(), on.z());
+		} else {
+			copyCoordinates(Mth.floor(bookToWorldX(at[0])), Mth.floor(bookToWorldZ(at[1])));
+		}
 	}
 
 	/** Shift+R: the ruler, measuring from the pointer, its far end following the mouse until a click. */
@@ -2542,8 +2497,7 @@ public class AtlasScreen extends Screen {
 	public void mouseMoved(double mouseX, double mouseY) {
 		lastMouseX = mouseX;
 		lastMouseY = mouseY;
-		keyboardAim = false;
-		snappedTo = null;
+		aim.stop();
 		keyboardFocus = false;
 		super.mouseMoved(mouseX, mouseY);
 	}

@@ -4,7 +4,6 @@ import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.Marker;
-import io.github.mylesgit.parchmentatlas.data.MarkerShare;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.marker.RecentMarkers;
@@ -24,8 +23,10 @@ import org.jspecify.annotations.Nullable;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.OptionalInt;
 
 /**
@@ -58,22 +59,14 @@ public class MarkerEditScreen extends Screen {
 
 	private final AtlasScreen parent;
 	private final Identifier dimension;
-	/** Where the marker was when the editor opened. */
-	private final int x, z;
-	private final @Nullable Marker existing;
+	/** The marker as it's being written: everything typed and picked here goes into it, and it decides what's saved. */
+	private final MarkerDraft draft;
 
-	private Identifier icon;
-	private boolean colored;
-	private Marker.Task task;
-	private @Nullable EditBox nameBox, xBox, yBox, zBox, searchBox;
+	private @Nullable EditBox nameBox, searchBox;
+	private final Map<MarkerDraft.Axis, EditBox> spotBoxes = new EnumMap<>(MarkerDraft.Axis.class);
 	private @Nullable MultiLineEditBox noteBox;
-	/** The Y shown when the editor opened, to tell a typed height from one left as it was. */
-	private String startYText = "";
-	/**
-	 * The marker as the editor would have saved it when it opened. It can differ from {@link #existing} with nothing
-	 * typed: a marker with no height shows the ground's.
-	 */
-	private @Nullable Marker opened;
+	/** The box that kept the marker from being saved, until it's typed in: its tooltip says why. */
+	private MarkerDraft.@Nullable Axis refused;
 	/** The icons used most recently, newest first, as the Legend's first section. */
 	private List<RecentMarkers.Entry> recent = List.of();
 	/** The markers to turn through with the previous and next links, and where this one is among them. */
@@ -85,40 +78,40 @@ public class MarkerEditScreen extends Screen {
 	private boolean scrolledToChoice;
 	/** Where the last click in the Legend picked an icon: picking can move the rows before a double-click's second click. */
 	private double pickedX = -1, pickedY = -1;
-	/** Set while a pasted "x y z" is being split over the three boxes, so their responders don't run again. */
-	private boolean splitting;
 	/** Wheel movement over the note that hasn't added up to a line yet (touchpads send small steps). */
 	private double noteWheel;
-	/** Keeps the N or space that opened the editor out of the name. */
-	private final OpeningKey openingKey = new OpeningKey();
-	/** The player's height for "mark where I'm standing" (empty otherwise): the marker keeps it. */
-	private OptionalInt standingY = OptionalInt.empty();
+	/** Keeps the N or space that opened the editor out of the name, and the space that pressed Done out of a refused box. */
+	private OpeningKey openingKey = new OpeningKey();
 
-	/** For "mark where I'm standing": the new marker gets the height you're at, not the ground above a cave. */
-	public MarkerEditScreen standingAt(int y) {
-		this.standingY = OptionalInt.of(y);
-		return this;
-	}
-
-	public MarkerEditScreen(AtlasScreen parent, Identifier dimension, int x, int z, @Nullable Marker existing) {
-		super(Component.translatable(existing == null ? "gui.parchment_atlas.marker.title" : "gui.parchment_atlas.marker.edit_title"));
+	private MarkerEditScreen(AtlasScreen parent, Identifier dimension, MarkerDraft draft) {
+		super(Component.translatable(draft.existing() == null ? "gui.parchment_atlas.marker.title" : "gui.parchment_atlas.marker.edit_title"));
 		this.parent = parent;
 		this.dimension = dimension;
-		this.x = x;
-		this.z = z;
-		this.existing = existing;
-		this.icon = existing != null ? existing.icon() : MarkerTextures.DEFAULT;
-		this.colored = existing != null && existing.colored();
-		this.task = existing != null ? existing.task() : Marker.Task.NONE;
-		// A new marker starts on the icon and style used last, so placing several of the same is quick.
-		if (existing == null) {
-			for (RecentMarkers.Entry e : RecentMarkers.decodeAll(AtlasConfig.get().recentMarkers)) {
-				if (!MarkerTextures.has(e.icon())) continue;
-				this.icon = e.icon();
-				this.colored = e.colored();
-				break;
-			}
-		}
+		this.draft = draft;
+	}
+
+	/** Edits a marker. */
+	static MarkerEditScreen edit(AtlasScreen parent, Identifier dimension, Marker marker) {
+		return new MarkerEditScreen(parent, dimension, MarkerDraft.of(marker, ground(dimension), MarkerEditScreen::hasColored));
+	}
+
+	/**
+	 * Writes a new marker. It starts on the icon and style used last, so placing several of the same is quick.
+	 *
+	 * @param y the height you're at, for "mark where I'm standing" (so not the ground above a cave); empty for the ground's
+	 */
+	static MarkerEditScreen create(AtlasScreen parent, Identifier dimension, int x, OptionalInt y, int z) {
+		RecentMarkers.Entry look = RecentMarkers.decodeAll(AtlasConfig.get().recentMarkers).stream()
+			.filter(e -> MarkerTextures.has(e.icon())).findFirst().orElse(new RecentMarkers.Entry(MarkerTextures.DEFAULT, false));
+		return new MarkerEditScreen(parent, dimension, MarkerDraft.at(x, y, z, look, ground(dimension), MarkerEditScreen::hasColored));
+	}
+
+	private static MarkerDraft.Ground ground(Identifier dimension) {
+		return (x, z) -> MarkerHeight.ground(dimension, x, z);
+	}
+
+	private static boolean hasColored(Identifier icon) {
+		return MarkerTextures.get(icon).hasColored();
 	}
 
 	/**
@@ -193,7 +186,7 @@ public class MarkerEditScreen extends Screen {
 		if (query.isEmpty()) {
 			List<Pick> picks = new ArrayList<>();
 			for (RecentMarkers.Entry e : recent) {
-				if (e.icon().equals(icon)) continue;
+				if (e.icon().equals(draft.icon())) continue;
 				picks.add(new Pick(MarkerTextures.get(e.icon()), e.colored(), true));
 			}
 			section(rows, "gui.parchment_atlas.marker.recent", picks);
@@ -203,7 +196,7 @@ public class MarkerEditScreen extends Screen {
 			for (MarkerTexture t : MarkerTextures.all()) {
 				if (t.isStructure() != structures) continue;
 				if (!query.isEmpty() && !t.displayName().getString().toLowerCase(Locale.ROOT).contains(query)) continue;
-				picks.add(new Pick(t, colored, false));
+				picks.add(new Pick(t, draft.colored(), false));
 			}
 			section(rows, structures ? "gui.parchment_atlas.marker.structures" : "gui.parchment_atlas.marker.symbols", picks);
 		}
@@ -253,7 +246,7 @@ public class MarkerEditScreen extends Screen {
 	}
 
 	private boolean isChoice(@Nullable Pick pick) {
-		return pick != null && !pick.recent() && pick.texture().id().equals(icon);
+		return pick != null && !pick.recent() && pick.texture().id().equals(draft.icon());
 	}
 
 	// ---- set up ------------------------------------------------------------------------------------------------
@@ -263,23 +256,22 @@ public class MarkerEditScreen extends Screen {
 		super.init();
 		recent = RecentMarkers.decodeAll(AtlasConfig.get().recentMarkers).stream().filter(e -> MarkerTextures.has(e.icon())).toList();
 		Pages p = pages = Pages.compute(parent.pageArea(width, height));
-		if (existing != null) {
+		if (draft.existing() != null) {
 			flip = parent.flipOrder(dimension);
-			flipIndex = MarkerFlip.indexOf(flip, existing.id());
+			flipIndex = MarkerFlip.indexOf(flip, draft.existing().id());
 		}
 
 		// The name: typed into a box that isn't drawn, then lettered as the page's heading (see drawName).
-		String oldName = nameBox != null ? nameBox.getValue() : existing != null ? existing.label() : "";
 		nameBox = new EditBox(font, p.left(), p.nameY() + 9, p.leftWidth(), 16, Component.translatable("gui.parchment_atlas.marker.label"));
 		nameBox.setBordered(false);
 		nameBox.setTextColor(Theme.ink());
 		nameBox.setTextShadow(false);
 		nameBox.setMaxLength(48);
-		nameBox.setValue(oldName);
+		nameBox.setValue(draft.name());
+		nameBox.setResponder(draft::name);
 		addWidget(nameBox);
 
 		// The note, on ruled lines. Enter saves (see keyPressed), so it wraps instead of taking new lines.
-		String oldNote = noteBox != null ? noteBox.getValue() : existing != null ? existing.note() : "";
 		noteBox = MultiLineEditBox.builder()
 			.setX(p.left() - 4).setY(p.noteY() + 10 - 4)
 			.setPlaceholder(Component.empty())
@@ -288,8 +280,9 @@ public class MarkerEditScreen extends Screen {
 			.build(font, p.leftWidth() + 8, p.noteLines() * LINE + 8, Component.translatable("gui.parchment_atlas.marker.note"));
 		// A note longer than the ruled lines (written on a wider book, or shared) keeps all its lines and scrolls: the
 		// box turns down text over its limit, which would leave the note empty and save it that way.
-		noteBox.setLineLimit(Math.max(p.noteLines(), font.getSplitter().splitLines(oldNote, p.leftWidth(), Style.EMPTY).size()));
-		noteBox.setValue(oldNote, true);
+		noteBox.setLineLimit(Math.max(p.noteLines(), font.getSplitter().splitLines(draft.note(), p.leftWidth(), Style.EMPTY).size()));
+		noteBox.setValue(draft.note(), true);
+		noteBox.setValueListener(draft::note);
 		noteBox.setScrollAmount(0);
 		addWidget(noteBox); // drawn by drawNote, clipped to its lines
 
@@ -299,18 +292,8 @@ public class MarkerEditScreen extends Screen {
 		addRenderableWidget(new TodoToggle(p.leftRight() - todoW, p.noteY() - 2, todoW, 11, todoText));
 
 		// X, Y and Z, each on its own dotted line. Pasting "x y z", "x z" or a shared "Name (x, z)" fills all three.
-		boolean firstTime = xBox == null;
-		String xText = xBox != null ? xBox.getValue() : Integer.toString(x);
-		String zText = zBox != null ? zBox.getValue() : Integer.toString(z);
-		String yText = yBox != null ? yBox.getValue() : startY().isPresent() ? Integer.toString(startY().getAsInt()) : "";
 		int cx = p.coordX() + 10, cy = p.insetY() + 2;
-		xBox = coordBox(cx, cy, xText, "gui.parchment_atlas.marker.coord_x");
-		yBox = coordBox(cx, cy + 14, yText, "gui.parchment_atlas.marker.coord_y");
-		zBox = coordBox(cx, cy + 28, zText, "gui.parchment_atlas.marker.coord_z");
-		if (firstTime) {
-			startYText = yText;
-			opened = edited();
-		}
+		for (MarkerDraft.Axis axis : MarkerDraft.Axis.values()) spotBoxes.put(axis, spotBox(axis, cx, cy + 14 * axis.ordinal()));
 
 		// Previous and next marker, nearest first like the list; editing a new marker has none.
 		if (flip.size() > 1 && flipIndex >= 0) {
@@ -320,7 +303,7 @@ public class MarkerEditScreen extends Screen {
 			addRenderableWidget(new FlipLink(p.leftRight() - half, p.footerY() + 3, half, next, 1));
 		}
 
-		if (existing != null) {
+		if (draft.existing() != null) {
 			// Delete is plain red ink, like Delete in the map's right-click menu, so it doesn't weigh as much as Done.
 			Component deleteText = Component.translatable("gui.parchment_atlas.marker.delete");
 			addRenderableWidget(new InkButton(p.left(), p.buttonY(), font.width(deleteText) + 8, BUTTON_H, deleteText, b -> delete(), false).danger());
@@ -360,71 +343,32 @@ public class MarkerEditScreen extends Screen {
 		if (nameBox != null) setInitialFocus(nameBox);
 	}
 
-	private EditBox coordBox(int bx, int by, String value, String narration) {
-		EditBox box = new EditBox(font, bx, by, COORD_W, 10, Component.translatable(narration));
+	private EditBox spotBox(MarkerDraft.Axis axis, int bx, int by) {
+		EditBox box = new EditBox(font, bx, by, COORD_W, 10, Component.translatable(switch (axis) {
+			case X -> "gui.parchment_atlas.marker.coord_x";
+			case Y -> "gui.parchment_atlas.marker.coord_y";
+			case Z -> "gui.parchment_atlas.marker.coord_z";
+		}));
 		box.setBordered(false);
 		box.setTextColor(Theme.ink());
 		box.setTextShadow(false);
 		box.setMaxLength(48);
-		box.setValue(value);
-		box.setResponder(this::splitPasted);
+		box.setValue(draft.text(axis));
+		box.setResponder(text -> {
+			refused = null;
+			if (draft.type(axis, text)) showPasted();
+		});
 		return addRenderableWidget(box);
 	}
 
-	/** Coordinates pasted or typed into one box together ("x y z", "x z", "Name (x, z)") go into all three. */
-	private void splitPasted(String text) {
-		if (splitting || xBox == null || yBox == null || zBox == null || !text.strip().matches(".*[\\s,(].*")) return;
-		int[] typed = parsePasted(text);
-		if (typed == null) return;
-		splitting = true;
-		try {
-			xBox.setValue(Integer.toString(typed[0]));
-			zBox.setValue(Integer.toString(typed[1]));
-			yBox.setValue(typed.length > 2 ? Integer.toString(typed[2]) : "");
-		} finally {
-			splitting = false;
-		}
-		MarkerShare.Shared shared = MarkerShare.parseShared(text);
-		if (shared != null && nameBox != null && nameBox.getValue().isBlank()) nameBox.setValue(shared.name());
-	}
-
-	private static int @Nullable [] parsePasted(String text) {
-		MarkerShare.Shared shared = MarkerShare.parseShared(text);
-		if (shared != null) return new int[]{shared.x(), shared.z()};
-		return CoordinateQuery.parseWithHeight(text);
-	}
-
-	/** A whole number typed in a coordinate box, or empty. */
-	static OptionalInt parseCoord(@Nullable String text) {
-		if (text == null) return OptionalInt.empty();
-		String t = text.strip().replace("~", "");
-		if (t.isEmpty()) return OptionalInt.empty();
-		try {
-			return OptionalInt.of(Integer.parseInt(t));
-		} catch (NumberFormatException e) {
-			return OptionalInt.empty();
-		}
-	}
-
-	/** X and Z as typed, or null when either isn't a whole number (then the marker stays where it was). */
-	private int @Nullable [] typedXZ() {
-		OptionalInt tx = parseCoord(xBox == null ? null : xBox.getValue()), tz = parseCoord(zBox == null ? null : zBox.getValue());
-		return tx.isPresent() && tz.isPresent() ? new int[]{tx.getAsInt(), tz.getAsInt()} : null;
-	}
-
-	private boolean yValid() {
-		return yBox == null || yBox.getValue().isBlank() || parseCoord(yBox.getValue()).isPresent();
-	}
-
-	/** The height shown when the editor opens: the marker's, where you stand, or the ground's (empty if unknown). */
-	private OptionalInt startY() {
-		if (existing != null && existing.y().isPresent()) return existing.y();
-		if (standingY.isPresent()) return standingY;
-		return MarkerHeight.ground(dimension, x, z);
+	/** Fills the boxes in from the draft, once it has split pasted coordinates over them. */
+	private void showPasted() {
+		spotBoxes.forEach((axis, box) -> box.setValue(draft.text(axis)));
+		if (nameBox != null) nameBox.setValue(draft.name());
 	}
 
 	private void pickIcon(Identifier id) {
-		icon = id;
+		draft.icon(id);
 	}
 
 	/** Picks an icon from the keyboard and, with the narrator on, reads its name (it can't be seen to change). */
@@ -478,12 +422,12 @@ public class MarkerEditScreen extends Screen {
 	/** To-do: a hand-drawn box and the word, lettered; an ink X runs over the box while the marker is a to-do. */
 	private final class TodoToggle extends Button {
 		TodoToggle(int bx, int by, int w, int h, Component message) {
-			super(bx, by, w, h, message, b -> task = task == Marker.Task.NONE ? Marker.Task.OPEN : Marker.Task.NONE, DEFAULT_NARRATION);
+			super(bx, by, w, h, message, b -> draft.toggleTodo(), DEFAULT_NARRATION);
 		}
 
 		@Override
 		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-			boolean on = task != Marker.Task.NONE;
+			boolean on = draft.isTodo();
 			boolean lit = isHovered() || isFocused();
 			int ink = on || lit ? Theme.ink() : Theme.inkSoft();
 			int bx = getX(), by = getY() + 2;
@@ -512,6 +456,12 @@ public class MarkerEditScreen extends Screen {
 			super(bx, by, w, h, CommonComponents.GUI_DONE, b -> save(), DEFAULT_NARRATION);
 		}
 
+		/** A click gives a button the focus once it's done: not when it was refused, and the box to correct has it. */
+		@Override
+		public boolean shouldTakeFocusAfterInteraction() {
+			return refused == null;
+		}
+
 		@Override
 		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 			int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();
@@ -533,13 +483,13 @@ public class MarkerEditScreen extends Screen {
 
 		LookWord(int bx, int by, int w, boolean coloredWord) {
 			super(bx, by, w, 11, Component.translatable(coloredWord ? "gui.parchment_atlas.marker.style.colored" : "gui.parchment_atlas.marker.style.default"),
-				b -> colored = coloredWord, DEFAULT_NARRATION);
+				b -> draft.colored(coloredWord), DEFAULT_NARRATION);
 			this.isColored = coloredWord;
 		}
 
 		@Override
 		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-			boolean inUse = colored == isColored;
+			boolean inUse = draft.colored() == isColored;
 			boolean lit = isHovered() || isFocused();
 			int ink = inUse || lit ? Theme.ink() : faint(0x99);
 			int w = letter(g, word(getMessage()), getX(), getY() + 2, ink);
@@ -560,6 +510,12 @@ public class MarkerEditScreen extends Screen {
 			this.step = step;
 		}
 
+		/** As for {@link DoneBox}: turning the page can be refused too. */
+		@Override
+		public boolean shouldTakeFocusAfterInteraction() {
+			return refused == null;
+		}
+
 		@Override
 		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 			boolean lit = isHovered() || isFocused();
@@ -573,58 +529,51 @@ public class MarkerEditScreen extends Screen {
 
 	// ---- saving ------------------------------------------------------------------------------------------------
 
-	/** The marker as it stands in the editor, or null when nothing would be saved (no world). */
-	private @Nullable Marker edited() {
-		boolean style = colored && MarkerTextures.get(icon).hasColored();
-		String label = nameBox == null ? "" : nameBox.getValue().strip();
-		String note = noteBox == null ? "" : noteBox.getValue().replace('\n', ' ').strip();
-		// X and Z that aren't whole numbers leave the marker where it was. A height typed in is kept; moved with the
-		// height left as it was, it takes the ground's height at the new spot; no height takes the ground's.
-		int[] typed = typedXZ();
-		int nx = typed != null ? typed[0] : x, nz = typed != null ? typed[1] : z;
-		boolean moved = nx != x || nz != z;
-		String yText = yBox == null ? "" : yBox.getValue().strip();
-		OptionalInt typedY = parseCoord(yText);
-		OptionalInt y;
-		if (typedY.isPresent() && !(moved && yText.equals(startYText))) y = typedY;
-		else if (standingY.isPresent() && !moved) y = standingY;
-		else y = MarkerHeight.ground(dimension, nx, nz);
-		if (existing != null) {
-			return existing.edited(nx, nz, icon, label, style, task).withNote(note).withY(y.isPresent() ? y : existing.y());
-		}
-		return new Marker(nx, nz, icon, label, style).withTask(task).withNote(note).withY(y);
-	}
-
 	/** Saves and goes back to the map, where a notice says so and can undo it. */
 	private void save() {
-		commit();
+		if (refuse()) return;
+		write();
 		rememberIcon(); // Done means this icon, also on a marker left as it was
 		minecraft.gui.setScreen(parent);
 	}
 
-	/** Writes the marker down. An existing marker left exactly as it was isn't saved again: then this returns false. */
-	private boolean commit() {
-		Marker saved = edited();
+	/** Whether a coordinate can't be read, so the marker can't be saved: then its box is picked and says why. */
+	private boolean refuse() {
+		refused = draft.unreadable();
+		if (refused == null) return false;
+		EditBox box = spotBoxes.get(refused);
+		openingKey = new OpeningKey();
+		setFocused(box);
+		box.moveCursorToEnd(false);
+		if (minecraft.getNarrator().isActive()) minecraft.getNarrator().saySystemNow(Component.translatable("gui.parchment_atlas.marker.coords.invalid"));
+		return true;
+	}
+
+	/** Writes the marker down, unless that would leave the one being edited exactly as it is. */
+	private void write() {
+		Marker existing = draft.existing(), saved = draft.finished();
 		AtlasStorage storage = ParchmentAtlas.storage();
-		if (saved == null || storage == null || saved.equals(existing)) return false;
+		if (storage == null || saved.equals(existing)) return;
 		if (existing != null) storage.markers().edit(dimension, existing, saved);
 		else storage.markers().add(dimension, saved);
 		AtlasSounds.mark();
 		parent.markerNotice(existing != null ? "gui.parchment_atlas.marker.saved_notice" : "gui.parchment_atlas.marker.added_notice", saved);
-		return true;
 	}
 
 	/** Puts the icon and its style first among the recent ones, where the next new marker starts. */
 	private void rememberIcon() {
 		AtlasConfig config = AtlasConfig.get();
-		config.recentMarkers = RecentMarkers.push(config.recentMarkers, new RecentMarkers.Entry(icon, colored && MarkerTextures.get(icon).hasColored()));
+		config.recentMarkers = RecentMarkers.push(config.recentMarkers, draft.look());
 		AtlasConfig.save();
 	}
 
 	/** Turns the page: keeps what was changed here, then opens the other marker. Only looking at a marker saves nothing. */
 	private void flipTo(Marker target) {
-		Marker now = edited();
-		if (now != null && !now.equals(opened) && commit()) rememberIcon();
+		if (draft.changed()) {
+			if (refuse()) return;
+			write();
+			rememberIcon();
+		}
 		AtlasStorage storage = ParchmentAtlas.storage();
 		Marker current = target;
 		if (storage != null) {
@@ -632,11 +581,12 @@ public class MarkerEditScreen extends Screen {
 			for (Marker m : storage.markers().in(dimension)) if (m.id().equals(target.id())) current = m;
 		}
 		AtlasSounds.turnBack();
-		minecraft.gui.setScreen(new MarkerEditScreen(parent, dimension, current.x(), current.z(), current));
+		minecraft.gui.setScreen(edit(parent, dimension, current));
 	}
 
 	private void delete() {
 		AtlasStorage storage = ParchmentAtlas.storage();
+		Marker existing = draft.existing();
 		if (storage != null && existing != null) {
 			storage.markers().delete(dimension, existing);
 			AtlasSounds.erase();
@@ -664,7 +614,7 @@ public class MarkerEditScreen extends Screen {
 		if (p == null) return;
 		Component tooltip = null;
 		int ink = Theme.ink();
-		MarkerTexture current = MarkerTextures.get(icon);
+		MarkerTexture current = MarkerTextures.get(draft.icon());
 
 		// ---- left page: the entry ----
 		label(g, "gui.parchment_atlas.marker.name", p.left(), p.nameY());
@@ -682,22 +632,16 @@ public class MarkerEditScreen extends Screen {
 		drawNote(g, p, mouseX, mouseY, delta);
 
 		label(g, "gui.parchment_atlas.marker.where", p.left(), p.whereY());
-		int[] typed = typedXZ();
-		int wx = typed != null ? typed[0] : x, wz = typed != null ? typed[1] : z;
-		if (p.insetW() > 0) drawInset(g, p, current, wx, wz);
-		boolean xzValid = typed != null;
-		EditBox[] boxes = {xBox, yBox, zBox};
-		String[] letters = {"X", "Y", "Z"};
-		for (int i = 0; i < 3; i++) {
-			EditBox box = boxes[i];
-			if (box == null) continue;
-			letter(g, letters[i], p.coordX(), box.getY(), Theme.inkSoft());
-			boolean valid = i == 1 ? yValid() : xzValid || parseCoord(box.getValue()).isPresent();
+		if (p.insetW() > 0) drawInset(g, p, current, draft.x(), draft.z());
+		for (MarkerDraft.Axis axis : MarkerDraft.Axis.values()) {
+			EditBox box = spotBoxes.get(axis);
+			letter(g, axis.name(), p.coordX(), box.getY(), Theme.inkSoft());
+			boolean valid = draft.readable(axis);
 			int line = !valid ? InkButton.dangerInk() : box.isFocused() ? ink : faint(0x99);
 			dotted(g, box.getX(), box.getY() + 9, COORD_W, line);
 			if (inside(mouseX, mouseY, p.coordX(), box.getY() - 2, COORD_W + 12, 12)) {
 				tooltip = Component.translatable(!valid ? "gui.parchment_atlas.marker.coords.invalid"
-					: i == 1 ? "gui.parchment_atlas.marker.coord_y.tooltip" : "gui.parchment_atlas.marker.coords.tooltip");
+					: axis == MarkerDraft.Axis.Y ? "gui.parchment_atlas.marker.coord_y.tooltip" : "gui.parchment_atlas.marker.coords.tooltip");
 			}
 		}
 
@@ -725,7 +669,13 @@ public class MarkerEditScreen extends Screen {
 		} else if (tooltip == null && !current.hasColored() && hoveredLook(true, mouseX, mouseY)) {
 			tooltip = Component.translatable("gui.parchment_atlas.marker.one_style");
 		}
-		if (tooltip != null) ParchmentTooltip.draw(g, font, font.split(tooltip, 200), mouseX, mouseY, width, height);
+		if (tooltip != null) {
+			ParchmentTooltip.draw(g, font, font.split(tooltip, 200), mouseX, mouseY, width, height);
+		} else if (refused != null) {
+			EditBox box = spotBoxes.get(refused);
+			ParchmentTooltip.draw(g, font, font.split(Component.translatable("gui.parchment_atlas.marker.coords.invalid"), 200),
+				box.getX() + box.getWidth(), box.getY(), width, height);
+		}
 	}
 
 	private boolean hovered(Class<?> type, int mouseX, int mouseY) {
@@ -822,7 +772,7 @@ public class MarkerEditScreen extends Screen {
 		g.fill(ix - 1, iy - 1, ix + iw + 1, iy + ih + 1, Theme.halo());
 		parent.extractInset(g, dimension, ix, iy, iw, ih, wx, wz);
 		int cx = ix + iw / 2, cy = iy + ih / 2;
-		boolean showColored = colored && current.hasColored();
+		boolean showColored = draft.look().colored();
 		float scale = ICON / (float) Math.max(current.width(), current.height());
 		float ox = cx - (current.offsetX() + current.width() / 2.0F) * scale;
 		float oy = cy - (current.offsetY() + current.height() / 2.0F) * scale;
@@ -965,15 +915,15 @@ public class MarkerEditScreen extends Screen {
 		boolean inNameOrSearch = getFocused() == nameBox || getFocused() == searchBox;
 		if ((up || down) && inNameOrSearch) {
 			if (event.hasShiftDown()) {
-				colored = !colored;
+				draft.colored(!draft.colored());
 				if (minecraft.getNarrator().isActive()) {
-					minecraft.getNarrator().saySystemNow(Component.translatable(colored ? "gui.parchment_atlas.marker.style.colored" : "gui.parchment_atlas.marker.style.default"));
+					minecraft.getNarrator().saySystemNow(Component.translatable(draft.colored() ? "gui.parchment_atlas.marker.style.colored" : "gui.parchment_atlas.marker.style.default"));
 				}
 			} else {
 				List<MarkerTexture> order = legendOrder();
 				if (!order.isEmpty()) {
 					int i = -1;
-					for (int k = 0; k < order.size(); k++) if (order.get(k).id().equals(icon)) i = k;
+					for (int k = 0; k < order.size(); k++) if (order.get(k).id().equals(draft.icon())) i = k;
 					int next = i < 0 ? (up ? order.size() - 1 : 0) : Math.floorMod(i + (up ? -1 : 1), order.size());
 					pickIconByKey(order.get(next).id());
 					if (pages != null) scrollToChoice(pages);
@@ -1048,7 +998,7 @@ public class MarkerEditScreen extends Screen {
 				Pick pick = c == 0 ? r.first() : r.second();
 				if (pick != null) {
 					pickIcon(pick.texture().id());
-					if (pick.recent()) colored = pick.colored();
+					if (pick.recent()) draft.colored(pick.colored());
 					scrollToChoice(p);
 					pickedX = mx;
 					pickedY = my;

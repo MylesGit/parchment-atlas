@@ -14,7 +14,6 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
@@ -23,7 +22,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * <ul>
  * <li>Regions are painted on a background thread from a snapshot of their tiles ({@link TileGrid}); the main thread
  *     only takes the snapshot and uploads the finished image, within a small time budget per frame.</li>
- * <li>When chunks change, only the regions touching those 16x16-chunk areas are repainted.</li>
+ * <li>When chunks change, only the regions touching them are repainted. {@link RegionImages} keeps track of which.</li>
  * <li>The cache lives until you leave the world or change dimension, so reopening the atlas is instant.</li>
  * </ul>
  */
@@ -37,14 +36,20 @@ public final class MapTileCache implements AutoCloseable {
 	private static final int MAX_SUBMITS_PER_FRAME = 12;
 	/** Main-thread time per frame for snapshotting regions to paint; at least one is always queued. */
 	private static final long SUBMIT_BUDGET_NANOS = 2_000_000L;
-	/** Chunks-per-tile values of the zoom levels; used to find which cached regions a changed area touches. */
-	private static final int[] STEPS = {1, 2, 4, 8, 16};
 	private static int nextTextureId;
 
-	private record Key(int step, int regionX, int regionZ) {
+	/** Everything that changes how every region looks: the tile art and biome files loaded, and the map style. */
+	private record Look(int tiles, RegionArt.Style style) {
+		static Look current() {
+			return new Look(BiomeTileProviders.generation(), RegionArt.Style.current());
+		}
 	}
 
-	private record Result(int epoch, Key key, byte @Nullable [] png, int @Nullable [] pixels) {
+	/** A painted region on the graphics card, with its pixels (ARGB, {@link RegionPainter#REGION_PX} square) if they're kept. */
+	private record Painted(Identifier texture, int @Nullable [] pixels) {
+	}
+
+	private record Result(RegionImages.Paint paint, byte @Nullable [] png, int @Nullable [] pixels) {
 	}
 
 	/**
@@ -53,36 +58,19 @@ public final class MapTileCache implements AutoCloseable {
 	 */
 	private static final int MAX_KEPT_PIXELS = 24;
 
-	private static final class Entry {
-		@Nullable Identifier texture;
-		/** Never painted yet, or out of date. */
-		boolean stale = true;
-		boolean pending;
-		/** Data changed while a paint was in flight; repaint once it lands. */
-		boolean changedWhilePending;
-		/** Whether {@link #pixels} is kept for this region (someone asked for it through {@link MapTileCache#pixels}). */
-		boolean keepPixels;
-		/** The painted image (ARGB, {@link RegionPainter#REGION_PX} square), when {@link #keepPixels} is set. */
-		int @Nullable [] pixels;
-	}
-
 	private final DimensionAtlas atlas;
-	private final LinkedHashMap<Key, Entry> entries = new LinkedHashMap<>(64, 0.75F, true);
+	private final DimensionAtlas.Changes changes;
+	private final RegionImages<Painted> regions = new RegionImages<>(MAX_ENTRIES, MAX_PENDING, MapTileCache::release);
 	private final ConcurrentLinkedQueue<Result> results = new ConcurrentLinkedQueue<>();
 	/** The regions that keep their pixels, least recently asked for first. */
-	private final LinkedHashMap<Key, Boolean> keptPixels = new LinkedHashMap<>(32, 0.75F, true);
-	private int providerGeneration = BiomeTileProviders.generation();
-	private RegionArt.Style style = RegionArt.Style.current();
-	private int colorGeneration;
-	/** Bumped by {@link #clear()} so paints started before it are ignored. */
-	private int epoch;
-	private int pendingCount;
+	private final LinkedHashMap<RegionImages.Key, Boolean> keptPixels = new LinkedHashMap<>(32, 0.75F, true);
+	private Look look = Look.current();
 	private int submitsThisFrame;
 	private long submitDeadline;
 
 	public MapTileCache(DimensionAtlas atlas) {
 		this.atlas = atlas;
-		atlas.clearChangedAreas();
+		this.changes = atlas.followChanges();
 	}
 
 	public DimensionAtlas atlas() {
@@ -91,20 +79,8 @@ public final class MapTileCache implements AutoCloseable {
 
 	/** Call once per frame before {@link #get}: applies changes and uploads finished regions. */
 	public void beginFrame() {
-		RegionArt.Style now = RegionArt.Style.current();
-		if (providerGeneration != BiomeTileProviders.generation() || !now.equals(style)) {
-			// Resource packs, the theme or the map style changed: every region looks different now.
-			clear();
-			providerGeneration = BiomeTileProviders.generation();
-			style = now;
-		}
-		atlas.drainChangedAreas(this::onAreaChanged);
-		int generation = atlas.surfaceColors().generation();
-		if (generation != colorGeneration) {
-			// A biome's measured color arrived or changed. Repaint in the background; old images stay up meanwhile.
-			colorGeneration = generation;
-			if (style.colors()) markAllStale();
-		}
+		look = Look.current();
+		regions.update(look, atlas.surfaceColors().generation(), look.style().colors(), changes);
 		uploadFinished();
 		submitsThisFrame = 0;
 		submitDeadline = System.nanoTime() + SUBMIT_BUDGET_NANOS;
@@ -115,18 +91,17 @@ public final class MapTileCache implements AutoCloseable {
 	 * missing or out of date; an out-of-date region keeps showing its old image until the new one is ready.
 	 */
 	public @Nullable Identifier get(int step, int regionX, int regionZ) {
-		Key key = new Key(step, regionX, regionZ);
-		Entry entry = entries.get(key);
-		if (entry == null) {
-			entry = new Entry();
-			entries.put(key, entry);
-			trim();
+		Painted image = image(new RegionImages.Key(step, regionX, regionZ));
+		return image == null ? null : image.texture();
+	}
+
+	private @Nullable Painted image(RegionImages.Key key) {
+		regions.get(key);
+		if (submitsThisFrame < MAX_SUBMITS_PER_FRAME && (submitsThisFrame == 0 || System.nanoTime() < submitDeadline)) {
+			RegionImages.Paint paint = regions.start(key);
+			if (paint != null) submit(paint);
 		}
-		if (entry.stale && !entry.pending && pendingCount < MAX_PENDING && submitsThisFrame < MAX_SUBMITS_PER_FRAME
-			&& (submitsThisFrame == 0 || System.nanoTime() < submitDeadline)) {
-			submit(key, entry);
-		}
-		return entry.texture;
+		return regions.peekImage(key);
 	}
 
 	/**
@@ -135,54 +110,40 @@ public final class MapTileCache implements AutoCloseable {
 	 * was painted before anyone asked for its pixels is painted again once, in the background, to get them.
 	 */
 	public int @Nullable [] pixels(int step, int regionX, int regionZ) {
-		get(step, regionX, regionZ);
-		Key key = new Key(step, regionX, regionZ);
-		Entry entry = entries.get(key);
-		if (entry == null) return null;
-		keptPixels.put(key, Boolean.TRUE);
-		if (!entry.keepPixels) {
-			entry.keepPixels = true;
-			if (entry.texture != null && entry.pixels == null) {
-				if (entry.pending) entry.changedWhilePending = true;
-				else entry.stale = true;
-			}
-			Iterator<Key> it = keptPixels.keySet().iterator();
+		RegionImages.Key key = new RegionImages.Key(step, regionX, regionZ);
+		if (keptPixels.put(key, Boolean.TRUE) == null) {
+			Painted painted = regions.peekImage(key);
+			if (painted != null && painted.pixels() == null) regions.repaint(key);
+			Iterator<RegionImages.Key> it = keptPixels.keySet().iterator();
 			while (keptPixels.size() > MAX_KEPT_PIXELS && it.hasNext()) {
-				Entry oldest = peek(it.next());
+				RegionImages.Key oldest = it.next();
 				it.remove();
-				if (oldest != null) {
-					oldest.keepPixels = false;
-					oldest.pixels = null;
-				}
+				Painted image = regions.peekImage(oldest);
+				if (image != null) regions.put(oldest, new Painted(image.texture(), null));
 			}
 		}
-		return entry.pixels;
+		Painted image = image(key);
+		return image == null ? null : image.pixels();
 	}
 
-	private void submit(Key key, Entry entry) {
+	private void submit(RegionImages.Paint paint) {
 		submitsThisFrame++;
-		entry.stale = false;
-		RegionArt.Job job = RegionArt.capture(atlas, key.regionX(), key.regionZ(), key.step(), style);
+		RegionImages.Key key = paint.key();
+		RegionArt.Job job = RegionArt.capture(atlas, key.regionX(), key.regionZ(), key.step(), look.style());
 		if (job == null) {
-			release(entry);
+			if (regions.accept(paint)) regions.put(key, null);
 			return;
 		}
-		entry.pending = true;
-		pendingCount++;
-		int startedEpoch = epoch;
 		BackgroundWork.PAINTER.execute(() -> {
 			byte[] png = null;
-			int[] kept = null;
+			int[] pixels = null;
 			try {
-				int[] pixels = job.paint();
-				if (pixels != null) {
-					png = PngEncoder.encode(pixels, RegionPainter.REGION_PX, RegionPainter.REGION_PX);
-					kept = pixels;
-				}
+				pixels = job.paint();
+				if (pixels != null) png = PngEncoder.encode(pixels, RegionPainter.REGION_PX, RegionPainter.REGION_PX);
 			} catch (Throwable t) {
 				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't paint map region {}", key, t);
 			}
-			results.add(new Result(startedEpoch, key, png, png == null ? null : kept));
+			results.add(new Result(paint, png, png == null ? null : pixels));
 		});
 	}
 
@@ -191,98 +152,39 @@ public final class MapTileCache implements AutoCloseable {
 		boolean first = true;
 		Result result;
 		while ((first || System.nanoTime() < deadline) && (result = results.poll()) != null) {
-			if (result.epoch() != epoch) continue; // from before a clear(); pendingCount was already reset
-			pendingCount--;
-			Entry entry = entries.get(result.key());
-			if (entry == null) continue; // evicted while painting
+			if (!regions.accept(result.paint())) continue;
 			first = false;
-			entry.pending = false;
-			if (entry.changedWhilePending) {
-				entry.changedWhilePending = false;
-				entry.stale = true;
-			}
+			RegionImages.Key key = result.paint().key();
 			if (result.png() == null) {
-				release(entry);
+				regions.put(key, null);
 				continue;
 			}
 			try (InputStream png = new ByteArrayInputStream(result.png())) {
 				NativeImage image = NativeImage.read(png);
-				if (entry.texture == null) entry.texture = ParchmentAtlas.id("map_region/" + nextTextureId++);
-				Identifier id = entry.texture;
+				Painted previous = regions.peekImage(key);
+				Identifier id = previous != null ? previous.texture() : ParchmentAtlas.id("map_region/" + nextTextureId++);
 				// Registering under an existing id replaces (and frees) the previous texture.
 				Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, image));
-				entry.pixels = entry.keepPixels ? result.pixels() : null;
+				regions.put(key, new Painted(id, keptPixels.containsKey(key) ? result.pixels() : null));
 			} catch (Exception e) {
-				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't upload map region {}", result.key(), e);
-				release(entry);
+				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't upload map region {}", key, e);
+				regions.put(key, null);
 			}
 		}
 	}
 
-	/** A 4x4-chunk cell changed: mark every cached region (at any zoom) that it, or its 2-tile border, touches. */
-	private void markAllStale() {
-		for (Entry entry : entries.values()) {
-			if (entry.pending) entry.changedWhilePending = true;
-			else entry.stale = true;
-		}
-	}
-
-	private void onAreaChanged(long packedCell) {
-		int shift = DimensionAtlas.CHANGE_CELL_SHIFT;
-		int minChunkX = (int) (packedCell >> 32) << shift;
-		int minChunkZ = (int) packedCell << shift;
-		int maxChunkX = minChunkX + (1 << shift) - 1, maxChunkZ = minChunkZ + (1 << shift) - 1;
-		for (int step : STEPS) {
-			int span = RegionPainter.REGION_TILES * step;
-			int margin = 2 * step;
-			for (int rx = Math.floorDiv(minChunkX - margin, span); rx <= Math.floorDiv(maxChunkX + margin, span); rx++) {
-				for (int rz = Math.floorDiv(minChunkZ - margin, span); rz <= Math.floorDiv(maxChunkZ + margin, span); rz++) {
-					Entry entry = peek(new Key(step, rx, rz));
-					if (entry == null) continue;
-					if (entry.pending) entry.changedWhilePending = true;
-					else entry.stale = true;
-				}
-			}
-		}
-	}
-
-	private @Nullable Entry peek(Key key) {
-		// LinkedHashMap.get() in access order would count this as a use; containsKey doesn't, and get only if present.
-		return entries.containsKey(key) ? entries.get(key) : null;
-	}
-
-	private void trim() {
-		Iterator<Map.Entry<Key, Entry>> it = entries.entrySet().iterator();
-		while (entries.size() > MAX_ENTRIES && it.hasNext()) {
-			Entry oldest = it.next().getValue();
-			release(oldest);
-			it.remove();
-		}
-	}
-
-	private void release(Entry entry) {
-		entry.pixels = null;
-		if (entry.texture != null) {
-			Identifier texture = entry.texture;
-			entry.texture = null;
-			Minecraft minecraft = Minecraft.getInstance();
-			// Textures can only be freed on the render thread; from anywhere else, hand the job over to it.
-			if (minecraft.isSameThread()) minecraft.getTextureManager().release(texture);
-			else minecraft.execute(() -> minecraft.getTextureManager().release(texture));
-		}
-	}
-
-	public void clear() {
-		for (Entry e : entries.values()) release(e);
-		entries.clear();
-		keptPixels.clear();
-		results.clear();
-		epoch++;
-		pendingCount = 0;
+	private static void release(Painted image) {
+		Identifier texture = image.texture();
+		Minecraft minecraft = Minecraft.getInstance();
+		// Textures can only be freed on the render thread; from anywhere else, hand the job over to it.
+		if (minecraft.isSameThread()) minecraft.getTextureManager().release(texture);
+		else minecraft.execute(() -> minecraft.getTextureManager().release(texture));
 	}
 
 	@Override
 	public void close() {
-		clear();
+		changes.close();
+		regions.clear();
+		keptPixels.clear();
 	}
 }

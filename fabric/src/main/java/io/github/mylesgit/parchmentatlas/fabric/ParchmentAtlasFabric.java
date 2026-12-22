@@ -33,7 +33,6 @@ public class ParchmentAtlasFabric implements ClientModInitializer {
 		ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(ParchmentAtlas.id("atlas_textures"), ParchmentAtlas.reloadListener());
 
 		ClientPlayConnectionEvents.JOIN.register((listener, sender, client) -> ParchmentAtlas.onJoin(client));
-		ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> ParchmentAtlas.onDisconnect(client));
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> ParchmentAtlas.onStopping());
 		ClientChunkEvents.CHUNK_LOAD.register(ParchmentAtlas::onChunkLoad);
 		ClientTickEvents.END_CLIENT_TICK.register(ParchmentAtlas::onEndTick);

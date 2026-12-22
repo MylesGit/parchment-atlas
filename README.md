@@ -89,7 +89,7 @@ servers. Nothing is installed or sent server-side.
 | Export as PNG | `E`, or the export bookmark (left side); `Shift+E`, Shift-click, or *Export this view* in the right-click menu exports just what's on screen; click the notice at the bottom of the map to open the folder |
 | Settings | gear bookmark (left side), or the mod list's *Configure* / *Config* button |
 
-Everything in the atlas can be done from the keyboard. After moving the map with the arrow keys or WASD, a crosshair marks the middle and `Enter` opens the menu for what's under it. The crosshair settles on a marker it passes close to (*Crosshair Snapping*, Markers tab), and `Tab` / `Shift+Tab` jump from marker to marker. With the game's narrator on (`Ctrl+B`), the atlas is described when it opens, the crosshair's spot or marker is read once it rests, and list rows are read with their place ("3 of 12"). Controller mods that map buttons to keys or a virtual mouse, such as Controlify, work with it.
+Everything in the atlas can be done from the keyboard. After moving the map with the arrow keys or WASD, a crosshair marks the middle and `Enter` opens the menu for what's under it, or zooms in on a group. The crosshair settles on a marker it passes close to (*Crosshair Snapping*, Markers tab), and `Tab` / `Shift+Tab` jump from marker to marker. With the game's narrator on (`Ctrl+B`), the atlas is described when it opens, the crosshair's spot or marker is read once it rests, and list rows are read with their place ("3 of 12"). Controller mods that map buttons to keys or a virtual mouse, such as Controlify, work with it.
 
 Hovering the map shows the biome and the block coordinates under the cursor.
 
