@@ -11,6 +11,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - A notice that offers an undo goes away once that's been undone or you've done something else, instead of coming back and undoing a different change when clicked.
 - Turning through markers in the editor (`Page Up` / `Page Down`) saves only the ones you change. Just looking at a marker no longer changes your recent icons, or saves the ground's height to a marker that had none.
 - The marker editor always opens ready to type the name. After `Tab` or an arrow key on the map, typing used to go into the note instead.
+- Undoing or redoing *Make a to-do* says so (`Undid making "Chest" a to-do`) instead of `Undid reopening "Chest"`, and so does unticking *To-do* in the editor.
 
 ## 1.5.0
 

@@ -69,6 +69,29 @@ class MarkersTest {
 	}
 
 	@Test
+	void toDoChangesAreToldApart() {
+		Marker plain = marker("Chest"), open = plain.withTask(Marker.Task.OPEN), done = plain.withTask(Marker.Task.DONE);
+		assertEquals(Markers.Kind.MAKE_TODO, kindOfEdit(plain, open));
+		assertEquals(Markers.Kind.MAKE_PLAIN, kindOfEdit(open, plain));
+		assertEquals(Markers.Kind.MAKE_PLAIN, kindOfEdit(done, plain));
+		assertEquals(Markers.Kind.CHECK, kindOfEdit(open, done));
+		assertEquals(Markers.Kind.REOPEN, kindOfEdit(done, open));
+		assertEquals(Markers.Kind.EDIT, kindOfEdit(plain, open.withNote("silk touch")), "more than the to-do changed");
+	}
+
+	/** The kind recorded for an edit, checking that undo and redo report the same one. */
+	private static Markers.Kind kindOfEdit(Marker before, Marker after) {
+		Markers s = storage();
+		s.add(OVERWORLD, before);
+		s.edit(OVERWORLD, before, after);
+		Markers.Kind kind = change(s.undo()).kind();
+		assertEquals(before, s.in(OVERWORLD).getFirst());
+		assertEquals(kind, s.redo().kind());
+		assertEquals(after, s.in(OVERWORLD).getFirst());
+		return kind;
+	}
+
+	@Test
 	void aNewChangeClearsRedoAndUnchangedEditsAreNotRecorded() {
 		Markers s = storage();
 		Marker a = marker("A"), b = marker("B");

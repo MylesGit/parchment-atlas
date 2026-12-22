@@ -278,6 +278,8 @@
   "gui.parchment_atlas.history.add": "adding \"%s\"",
   "gui.parchment_atlas.history.delete": "deleting \"%s\"",
   "gui.parchment_atlas.history.edit": "editing \"%s\"",
+  "gui.parchment_atlas.history.make_todo": "making \"%s\" a to-do",
+  "gui.parchment_atlas.history.make_plain": "making \"%s\" a plain marker",
   "gui.parchment_atlas.history.check": "checking off \"%s\"",
   "gui.parchment_atlas.history.reopen": "reopening \"%s\"",
   "gui.parchment_atlas.history.import": "adding %s markers",

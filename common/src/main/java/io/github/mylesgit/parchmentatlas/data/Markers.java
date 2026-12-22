@@ -29,7 +29,12 @@ public final class Markers {
 	/** How many changes can be undone. */
 	static final int LIMIT = 100;
 
-	public enum Kind { ADD, DELETE, EDIT, CHECK, REOPEN, IMPORT }
+	/**
+	 * What a change did, which is also how the undo and redo notices word it. {@code MAKE_TODO} turns a plain marker
+	 * into a to-do and {@code MAKE_PLAIN} a to-do back into a plain marker; {@code CHECK} and {@code REOPEN} mark a
+	 * to-do done and open again.
+	 */
+	public enum Kind { ADD, DELETE, EDIT, MAKE_TODO, MAKE_PLAIN, CHECK, REOPEN, IMPORT }
 
 	/** One step of the history. */
 	public sealed interface Step permits Change, Other {
@@ -107,10 +112,17 @@ public final class Markers {
 	/** Replaces a marker (same id) with an edited version; nothing is recorded if nothing changed or it's gone. */
 	public void edit(Identifier dimension, Marker before, Marker after) {
 		if (before.equals(after) || !replace(dimension, after)) return;
-		Kind kind = before.task() != after.task() && before.withTask(after.task()).equals(after)
-			? (after.task() == Marker.Task.DONE ? Kind.CHECK : Kind.REOPEN)
-			: Kind.EDIT;
-		record(new Change(kind, dimension, before, after, Map.of()));
+		record(new Change(editKind(before, after), dimension, before, after, Map.of()));
+	}
+
+	/** What an edit did: one of the to-do changes if the to-do state is all that changed, otherwise a plain edit. */
+	private static Kind editKind(Marker before, Marker after) {
+		if (before.task() == after.task() || !before.withTask(after.task()).equals(after)) return Kind.EDIT;
+		return switch (after.task()) {
+			case NONE -> Kind.MAKE_PLAIN;
+			case OPEN -> before.isTodo() ? Kind.REOPEN : Kind.MAKE_TODO;
+			case DONE -> Kind.CHECK;
+		};
 	}
 
 	/**
