@@ -1034,8 +1034,8 @@ public class AtlasScreen extends Screen {
 			tooltip = null; // nothing under the question's panel gets a tooltip
 		} else if (helpLinkHovered) {
 			tooltip = List.of(Component.translatable("gui.parchment_atlas.help.link_tooltip").getVisualOrderText());
-		} else if (overlay) {
-			tooltip = null; // no tooltips over the shortcut list or the guide
+		} else if (overlay || contextMenu != null) {
+			tooltip = null; // no tooltips over the shortcut list, the guide or an open menu
 		} else {
 			tooltip = tooltip(hover, dimension);
 		}
@@ -1054,7 +1054,7 @@ public class AtlasScreen extends Screen {
 			case Hit.ListBiome(BiomeFinder.Result biome) -> list.biomeTooltip(biome);
 			case Hit.OnGroup(MarkerLayout.Group group) when !ruling -> groupTooltip(group);
 			case Hit.OnMarker(Marker marker, var stack) when !ruling -> markerTooltip(marker);
-			case Hit.OnPlayer player when !ruling && contextMenu == null -> playerTooltip();
+			case Hit.OnPlayer player when !ruling -> playerTooltip();
 			case Hit.OnPartnerMarker(Marker marker) -> partnerMarkerTooltip(marker, dimension);
 			default -> null;
 		};
