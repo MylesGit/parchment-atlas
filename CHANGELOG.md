@@ -9,6 +9,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - `Tab` and `Shift+Tab` on the map go through every marker again while the marker list is open, instead of staying on one, and no longer skip a marker that shares its block with another.
 - `Ctrl+Z` always takes back the latest thing you did. After adding a shared map or using an earlier atlas, making a marker a to-do or dropping in a marker file no longer makes it undo the map or the atlas switch first.
 - A notice that offers an undo goes away once that's been undone or you've done something else, instead of coming back and undoing a different change when clicked.
+- Turning through markers in the editor (`Page Up` / `Page Down`) saves only the ones you change. Just looking at a marker no longer changes your recent icons, or saves the ground's height to a marker that had none.
 
 ## 1.5.0
 
