@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+## 1.5.0
+
 - The scroll wheel zooms one step per notch, and a touchpad's small scrolls add up to a step instead of jumping several levels. `=` and `_` zoom too, like `+` and `-`.
 - The key that opens the atlas (`M`) also closes it.
 - The arrow bookmark only lights up when there's somewhere to come back to: you're off the visible map, or it shows another dimension.
