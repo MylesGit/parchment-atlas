@@ -162,7 +162,8 @@ public class AtlasScreen extends PageScreen {
 					notice(Component.translatable("gui.parchment_atlas.setup.new_notice"), this::openSetup, SETUP_NOTICE_MILLIS);
 				}
 			}
-			if (storage != null) mentionUpdate();
+			Notice update = storage != null ? UpdateNotice.take(setup != null) : null;
+			if (update != null) show(update);
 		}
 		if (setupRequested) {
 			setupRequested = false;
@@ -537,23 +538,6 @@ public class AtlasScreen extends PageScreen {
 		setup = null;
 		AtlasConfig.get().seenGuide = true;
 		AtlasConfig.save();
-	}
-
-	/** Where "what's new" is: the changelog, which says what each version changed for players. */
-	private static final java.net.URI CHANGELOG = java.net.URI.create("https://github.com/MylesGit/parchment-atlas/blob/main/CHANGELOG.md");
-
-	/**
-	 * The first time the atlas opens after the mod was updated: one line in the notice strip, which opens the
-	 * changelog when clicked. Never on a fresh install (the setup shows then), and never more than once a version.
-	 */
-	private void mentionUpdate() {
-		String version = Platform.get().modVersion();
-		AtlasConfig config = AtlasConfig.get();
-		if (version.isEmpty() || version.equals(config.lastVersion)) return;
-		boolean updated = config.seenGuide && setup == null;
-		config.lastVersion = version;
-		AtlasConfig.save();
-		if (updated) notice(Component.translatable("gui.parchment_atlas.updated", version), () -> OpenInSystem.open(CHANGELOG), SETUP_NOTICE_MILLIS);
 	}
 
 	/** Set by {@link #openAt}: where the next atlas init centers the map. */
@@ -1051,6 +1035,7 @@ public class AtlasScreen extends PageScreen {
 		return switch (hit) {
 			case Hit.Zoom(int direction) -> List.of(Component.translatable(direction > 0 ? "gui.parchment_atlas.zoom_in" : "gui.parchment_atlas.zoom_out").getVisualOrderText());
 			case Hit.OnBookmark(Bookmark b) -> bookmarkTooltip(b);
+			case Hit.OnNoticeClose close -> List.of(Component.translatable("gui.parchment_atlas.close_notice").getVisualOrderText());
 			case Hit.OnTab tab -> DimensionTabs.tooltip(tab.dimension(), tab.dimension().equals(playerDimension()));
 			// Long names are cut short in the list; the tooltip has the full name and where it is.
 			case Hit.ListRow(Marker row, Identifier rowDimension) -> rowTooltip(row, rowDimension);
@@ -1771,6 +1756,7 @@ public class AtlasScreen extends PageScreen {
 		record Zoom(int direction) implements Hit {}
 		/** A notice that does something when clicked (undo, open the export folder...). */
 		record OnNotice(Notice notice, Runnable onClick) implements Hit {}
+		record OnNoticeClose(Notice notice) implements Hit {}
 		record OnBookmark(Bookmark bookmark) implements Hit {}
 		record OnTab(int index, Identifier dimension) implements Hit {}
 		/** Somewhere on the open marker list, which covers the map under it. */
@@ -1804,6 +1790,8 @@ public class AtlasScreen extends PageScreen {
 	private Hit chromeAt(double bx, double by) {
 		int zoomButton = zoomButtonAt(bx, by);
 		if (zoomButton != 0) return new Hit.Zoom(zoomButton);
+		Notice closable = noticeStrip.closableAt(bx, by);
+		if (closable != null) return new Hit.OnNoticeClose(closable);
 		Notice notice = noticeStrip.clickableAt(bx, by);
 		if (notice != null && notice.onClick() != null) return new Hit.OnNotice(notice, notice.onClick());
 		Bookmark bookmark = bookmarkAt(bx, by);
@@ -1908,6 +1896,10 @@ public class AtlasScreen extends PageScreen {
 				// An export notice opens the folder; an add/edit/delete notice undoes it (once).
 				notices.remove(clicked);
 				onClick.run();
+				return true;
+			}
+			case Hit.OnNoticeClose(Notice closed) -> {
+				notices.remove(closed);
 				return true;
 			}
 			case Hit.OnBookmark(Bookmark bookmark) -> {
@@ -2325,6 +2317,7 @@ public class AtlasScreen extends PageScreen {
 		else if (key == InputConstants.KEY_H) clickBookmark(Bookmark.VISIBILITY);
 		else if (key == InputConstants.KEY_K) clickBookmark(Bookmark.LOCK);
 		else if (key == InputConstants.KEY_E) startExport(event.hasShiftDown());
+		else if (key == InputConstants.KEY_X && noticeStrip.closable() != null) notices.remove(noticeStrip.closable());
 		else return super.keyPressed(event);
 		return true;
 	}

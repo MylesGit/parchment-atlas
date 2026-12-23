@@ -158,6 +158,7 @@ public class ConfigScreen extends PageScreen {
 		list.add(new Setting(k + "edge_coordinates", ON_OFF, Settings.EDGE_COORDINATES, k + "edge_coordinates.tooltip"));
 		list.add(new Setting(k + "atlas_sounds", ON_OFF, Settings.ATLAS_SOUNDS, k + "atlas_sounds.tooltip"));
 		list.add(new Setting(k + "cursor_info", ON_OFF, Settings.CURSOR_INFO, k + "cursor_info.tooltip"));
+		list.add(new Setting(k + "update_notice", ON_OFF, Settings.UPDATE_NOTICE, k + "update_notice.tooltip"));
 		list.add(new Setting(k + "reduce_motion", numbered(k + "reduce_motion"), Settings.REDUCE_MOTION, k + "reduce_motion.tooltip"));
 		list.add(new Setting(k + "marker_labels", numbered(k + "marker_labels"), Settings.MARKER_LABELS, k + "marker_labels.tooltip"));
 		list.add(new Setting(k + "label_size", v -> Component.literal(AtlasConfig.LABEL_SIZES[v] + "%"), Settings.LABEL_SIZE, k + "label_size.tooltip",
@@ -173,9 +174,8 @@ public class ConfigScreen extends PageScreen {
 		for (Tab tab : Tab.values()) {
 			int n = 0;
 			for (Setting s : settings) if (s.tab() == tab) n++;
-			if (tab == Tab.TRAILS || tab == Tab.MARKERS || tab == Tab.GENERAL) n++; // Clear Trails, Share Markers, Run Setup Again
+			if (tab == Tab.TRAILS || tab == Tab.MARKERS || tab == Tab.GENERAL) n++; // Clear Trails, Share Markers, Run Setup Again with World Atlases
 			if (tab == Tab.MARKERS) n++; // Share Map
-			if (tab == Tab.GENERAL) n++; // World Atlases
 			max = Math.max(max, n);
 		}
 		return max;
@@ -244,8 +244,9 @@ public class ConfigScreen extends PageScreen {
 			addShareMap(x0, y + ROW_H);
 		}
 		if (currentTab == Tab.GENERAL) {
-			addRunSetup(x0, y);
-			addWorldAtlases(x0, y + ROW_H);
+			int w = (PAGE_W - TAB_GAP) / 2;
+			addRunSetup(x0, y, w);
+			addWorldAtlases(x0 + PAGE_W - w, y, w);
 		}
 
 		int bottomY = panelY + panelH - BookRenderer.PAGE_INSET_BOTTOM - 20;
@@ -302,8 +303,8 @@ public class ConfigScreen extends PageScreen {
 	}
 
 	/** World Atlases: every atlas saved on this computer, to switch, merge or rename. */
-	private void addWorldAtlases(int x, int y) {
-		InkButton atlases = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.world_atlases"),
+	private void addWorldAtlases(int x, int y, int w) {
+		InkButton atlases = new InkButton(x, y, w, 20, Component.translatable("gui.parchment_atlas.settings.world_atlases"),
 			b -> minecraft.gui.setScreen(new WorldAtlasesScreen(this)), false);
 		tips.put(atlases, Component.translatable("gui.parchment_atlas.settings.world_atlases.tooltip"));
 		addRenderableWidget(atlases);
@@ -314,9 +315,9 @@ public class ConfigScreen extends PageScreen {
 	 * friend, who drops it onto their atlas. A second click opens the folder.
 	 */
 	/** Run Setup Again: back to the atlas with the first-open setup showing. Needs a world open. */
-	private void addRunSetup(int x, int y) {
+	private void addRunSetup(int x, int y, int w) {
 		boolean inWorld = ParchmentAtlas.storage() != null && minecraft.level != null;
-		InkButton run = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.run_setup"), b -> {
+		InkButton run = new InkButton(x, y, w, 20, Component.translatable("gui.parchment_atlas.settings.run_setup"), b -> {
 			AtlasConfig.save();
 			AtlasScreen.requestSetup();
 			minecraft.gui.setScreen(parent instanceof AtlasScreen ? parent : new AtlasScreen());

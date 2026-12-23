@@ -34,7 +34,7 @@ final class NoticeBoard {
 		else if (notice == waiting) waiting = notice.until(until);
 	}
 
-	/** Takes a notice off the board, once it has been clicked. */
+	/** Takes a notice off the board, once it has been clicked or closed. */
 	void remove(Notice notice) {
 		if (notice == newest) newest = null;
 		else if (notice == waiting) waiting = null;

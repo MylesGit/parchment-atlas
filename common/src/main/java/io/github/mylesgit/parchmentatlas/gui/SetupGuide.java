@@ -140,21 +140,22 @@ final class SetupGuide {
 	// ---- drawing -----------------------------------------------------------------------------------------------------
 
 	/**
-	 * Draws the card with its page's top-left at (dockX, dockY), on the left page of the book.
+	 * Draws the card with its page's top-left at (dockX, dockY), on the left page of the book, or as near to that as
+	 * the screen has room for (see {@link CardPlace}).
 	 */
 	void draw(GuiGraphicsExtractor g, int screenW, int screenH, int dockX, int dockY, int dockMaxW, int mouseX, int mouseY) {
 		hits.clear();
 		int inset = BookRenderer.PAGE_INSET_X;
 		// One size and one place for every step, so the card doesn't jump around as you go: as tall as the tallest
-		// step, on the left page so the map stays in view.
-		int w = Math.min(CARD_W, dockMaxW - 2 * inset);
+		// step, on the left page so the map stays in view. On a small screen it moves up, then gets wider, to fit.
+		int insetY = BookRenderer.PAGE_INSET_TOP + BookRenderer.PAGE_INSET_BOTTOM;
+		CardPlace card = CardPlace.fit(screenW, screenH, dockX, dockY, Math.min(CARD_W + 2 * inset, dockMaxW),
+			pageW -> tallestStep(pageW - 2 * inset) + insetY);
+		int w = card.w() - 2 * inset, h = card.h() - insetY;
 		List<FormattedCharSequence> body = bodyText(step, w);
-		int h = 0;
-		for (Step s : Step.values()) h = Math.max(h, height(s, w, bodyText(s, w)));
-		int x0 = dockX + inset;
-		int y0 = dockY + BookRenderer.PAGE_INSET_TOP;
-		BookRenderer.drawPage(BookRenderer.of(g), x0 - inset, y0 - BookRenderer.PAGE_INSET_TOP, w + 2 * inset,
-			h + BookRenderer.PAGE_INSET_TOP + BookRenderer.PAGE_INSET_BOTTOM);
+		int x0 = card.x() + inset;
+		int y0 = card.y() + BookRenderer.PAGE_INSET_TOP;
+		BookRenderer.drawPage(BookRenderer.of(g), card.x(), card.y(), card.w(), card.h());
 		int ink = Theme.ink(), soft = Theme.inkSoft();
 
 		Component title = Component.translatable(K + step.name().toLowerCase(java.util.Locale.ROOT) + ".title");
@@ -190,10 +191,14 @@ final class SetupGuide {
 			hits.add(new Hit(lx - 2, y, lx + lw + 2, y + FOOTER_H, () -> go(-1)));
 		}
 		Component where = Component.translatable(K + "step_of", step.ordinal() + 1, Step.values().length);
-		g.text(font, where, x0 + (w - font.width(where)) / 2, y + 5, soft, false);
+		// Centered in the room between Back and the widest button, so it's clear of both and in one place on every step.
+		int whereX0 = x0 + font.width(Component.translatable(K + "back"));
+		int whereX1 = x0 + w - Math.max(buttonWidth("next"), buttonWidth("done"));
+		g.text(font, where, (whereX0 + whereX1 - font.width(where)) / 2, y + 5, soft, false);
 
-		Component next = Component.translatable(step == Step.TIPS ? K + "done" : K + "next");
-		int nw = font.width(next) + 16;
+		String nextKey = step == Step.TIPS ? "done" : "next";
+		Component next = Component.translatable(K + nextKey);
+		int nw = buttonWidth(nextKey);
 		int nx = x0 + w - nw;
 		boolean nextHovered = mouseX >= nx && mouseX < nx + nw && mouseY >= y && mouseY < y + FOOTER_H;
 		g.fill(nx, y, nx + nw, y + FOOTER_H, nextHovered ? Theme.selected() : Theme.hover());
@@ -202,10 +207,36 @@ final class SetupGuide {
 		hits.add(new Hit(nx, y, nx + nw, y + FOOTER_H, () -> go(1)));
 	}
 
+	private int buttonWidth(String key) {
+		return font.width(Component.translatable(K + key)) + 16;
+	}
+
+	/** Whether the previews fit beside every description: on a narrow card the words matter more. */
+	private boolean roomForThumbs(int w) {
+		for (Step s : Step.values()) {
+			for (Choice choice : choices(s)) if (font.width(description(choice)) > descriptionRoom(w, true)) return false;
+		}
+		return true;
+	}
+
+	private static Component description(Choice choice) {
+		return Component.translatable(K + choice.key() + ".desc");
+	}
+
+	private static int descriptionRoom(int w, boolean thumbs) {
+		return w - 21 - (thumbs ? THUMB_W + 8 : 4);
+	}
+
 	private List<FormattedCharSequence> bodyText(Step step, int w) {
 		String key = K + step.name().toLowerCase(java.util.Locale.ROOT) + ".body";
 		if (step != Step.PAPER) return List.of();
 		return font.split(Component.translatable(key), w);
+	}
+
+	private int tallestStep(int w) {
+		int h = 0;
+		for (Step s : Step.values()) h = Math.max(h, height(s, w, bodyText(s, w)));
+		return h;
 	}
 
 	/** A step's height, measured with Biome Blend showing so the Map Colors card never grows. */
@@ -218,7 +249,7 @@ final class SetupGuide {
 	private int drawChoices(GuiGraphicsExtractor g, int x, int y, int w, int mouseX, int mouseY) {
 		int ink = Theme.ink(), soft = Theme.inkSoft();
 		List<Choice> list = choices();
-		boolean thumbs = w >= 200; // narrow cards (tiny windows) drop the previews
+		boolean thumbs = roomForThumbs(w);
 		int y0 = y;
 		for (int i = 0; i < list.size(); i++) {
 			Choice choice = list.get(i);
@@ -227,10 +258,9 @@ final class SetupGuide {
 			g.fill(x, y, x + w, y + ROW_H, lit || hovered ? Theme.selected() : Theme.hover());
 			outline(g, x, y, x + w, y + ROW_H, lit ? ink : Theme.panelBorder());
 			drawRadio(g, x + 6, y + 8, choice.chosen(), ink);
-			int textRoom = w - 21 - (thumbs ? THUMB_W + 8 : 4);
 			g.text(font, Component.translatable(K + choice.key()), x + 21, y + 4, ink, false);
 			// Full ink on a lit row: the softer ink is too faint on its darker shading.
-			g.text(font, Component.literal(fit(Component.translatable(K + choice.key() + ".desc").getString(), textRoom)), x + 21, y + 14,
+			g.text(font, Component.literal(fit(description(choice).getString(), descriptionRoom(w, thumbs))), x + 21, y + 14,
 				lit || hovered ? ink : soft, false);
 			if (thumbs) {
 				int tx = x + w - 3 - THUMB_W, ty = y + 2;
