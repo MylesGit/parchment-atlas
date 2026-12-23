@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+## 1.6.0
+
 - Minecraft 26.4 and 26.4.1 are supported, on Fabric and NeoForge.
 - On 26.4, servers no longer tell the game which of their worlds you're in, so the atlas tells them apart by their spawn point. When it's one it hasn't seen, it asks whether to use the map you already have. Playing on a server with this version on 26.2 or 26.3 first lets the atlas learn the spawn point, so it won't have to ask after you update.
 - `Enter` at the crosshair does what a click does for grouped markers: on a group it zooms in, and on markers stacked on one spot it lets you pick one. Before, it opened the menu for an empty spot.
