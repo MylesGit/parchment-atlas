@@ -213,9 +213,14 @@ final class MapArt {
 	static void drawTrails(GuiGraphicsExtractor g, MapView view, AtlasStorage storage, Identifier dimension) {
 		int setting = AtlasConfig.get().trails;
 		if (setting == 0) return;
-		int dot = trailWidth(view);
 		double reach = Trails.reach(AtlasConfig.get().trailLength);
-		List<TrailStrokes.Stroke> strokes = TrailStrokes.of(storage.trails().shown(dimension, setting == 1, reach), reach, view, dot);
+		drawTrails(g, view, storage.trails().shown(dimension, setting == 1, reach), reach);
+	}
+
+	/** Draws these trail lines, out to {@code reach} blocks walked back from your latest step. */
+	static void drawTrails(GuiGraphicsExtractor g, MapView view, List<Trails.Shown> shown, double reach) {
+		int dot = trailWidth(view);
+		List<TrailStrokes.Stroke> strokes = TrailStrokes.of(shown, reach, view, dot);
 		// Halos first, all of them, so no halo covers another line's ink where trails cross.
 		int halo = Theme.halo() & 0xFFFFFF, ink = Theme.trail() & 0xFFFFFF;
 		for (TrailStrokes.Stroke stroke : strokes) drawStroke(g, stroke, dot, true, halo | (stroke.alpha() * 0xB0 / 255) << 24);

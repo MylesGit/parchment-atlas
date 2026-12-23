@@ -34,7 +34,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The minimap, trails and grouped markers take less time each frame, most of all with long trails or many markers. Everything looks the same as before.
 - The *Parchment Atlas was updated* notice has an X to close it (or press `X`), and the new *Update Notice* setting (General tab) turns it off.
 - *Run Setup Again* and *World Atlases* share a row on the settings' General tab, so the page stays as tall as it was.
-- The first-open setup always fits the screen. At 1920x1080 with GUI Scale 4 its *Next* button was off the bottom. *Step 3 of 3* no longer runs under *Start exploring* either.
+- The first-open setup is written across the open book, like the marker editor, in three spreads: how your atlas looks and what's on its pages, then the minimap, markers and trails, and last what each bookmark, the mouse and the main keys do. Small sample maps show what every choice does as you make it. It can be used with the keyboard alone, skipped at any point, and it always fits the screen.
 
 ## 1.5.0
 

@@ -59,6 +59,11 @@ enum Bookmark {
 		return TOP + index * (H + GAP);
 	}
 
+	/** The middle of the ribbon, up and down, in book pixels. */
+	int middle() {
+		return y() + H / 2;
+	}
+
 	private int x(int bookW) {
 		return right ? bookW - 10 : -OUT;
 	}

@@ -44,6 +44,36 @@ final class Ink {
 		g.pose().popMatrix();
 	}
 
+	/** A page's title in large lettering, or in the game's font where it can't be lettered, centered on {@code mid}. */
+	static void title(GuiGraphicsExtractor g, Font font, String title, int mid, int top) {
+		if (MapLabels.letters(title)) writeLarge(g, title, mid - MapLettering.width(title), top, Theme.ink());
+		else g.text(font, title, mid - font.width(title) / 2, top + 4, Theme.ink(), false);
+	}
+
+	/** The small diamond in the middle of a title's flourish, centered on (x, y). */
+	static void diamond(GuiGraphicsExtractor g, int x, int y, int ink) {
+		for (int k = 0; k < 3; k++) {
+			g.fill(x - 2 + k, y - k, x + 3 - k, y - k + 1, ink);
+			g.fill(x - 2 + k, y + k, x + 3 - k, y + k + 1, ink);
+		}
+	}
+
+	/** A box to tick, 9 by 8 pixels, drawn by hand: its corners are left open. */
+	static void box(GuiGraphicsExtractor g, int x, int y, int ink) {
+		g.fill(x + 1, y, x + 8, y + 1, ink);
+		g.fill(x + 1, y + 7, x + 8, y + 8, ink);
+		g.fill(x, y + 1, x + 1, y + 7, ink);
+		g.fill(x + 8, y + 1, x + 9, y + 7, ink);
+	}
+
+	/** The X that ticks a {@link #box}, just past the box's corners, like the X on a treasure map. */
+	static void cross(GuiGraphicsExtractor g, int x, int y, int ink) {
+		for (int k = 0; k < 10; k++) {
+			g.fill(x - 1 + k, y - 1 + k, x + k, y + k, ink);
+			g.fill(x + 9 - k, y - 1 + k, x + 10 - k, y + k, ink);
+		}
+	}
+
 	/** Faint ink, for ruled lines and things that are off. */
 	static int faint(int alpha) {
 		return (Theme.inkSoft() & 0xFFFFFF) | (alpha << 24);

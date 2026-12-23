@@ -3,366 +3,616 @@ package io.github.mylesgit.parchmentatlas.gui;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.Settings;
-import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
-import io.github.mylesgit.parchmentatlas.version.GuiTexture;
-import java.util.ArrayList;
-import java.util.List;
+import io.github.mylesgit.parchmentatlas.version.PageButton;
+import io.github.mylesgit.parchmentatlas.version.PageScreen;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.network.chat.MutableComponent;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.IntFunction;
 
 /**
- * The first-open setup: three short steps. Pick the paper, pick the map colors, then a page of tips. Everything
- * else (lettering, the minimap, trails and the rest) waits in Settings: a map is a familiar tool, and a long setup
- * teaches less than tips at the moment they're needed. Every choice is the same setting as on the Settings screen
- * and takes effect at once, so the map behind the card shows it. Each step is a pick-one choice with one option
- * always chosen, like radio buttons. The card stays in one place and at one size on the left page for every step,
- * says which step it's on, and can be skipped from any of them. Mouse, or keys: Up/Down pick, Left/Right step Biome
- * Blend, Enter goes on, Backspace goes back, Esc skips the rest.
+ * The first-open setup, written across the open book's two pages like the marker editor. Three spreads: how the map
+ * looks, what it shows, and last how to use it, so that's fresh when you start. Every row is the same setting as on the
+ * settings screen, starts at what it's set to and takes effect at once, and the pictures ({@link SetupPreviews}) show
+ * what it does. Nothing has to be answered: Skip leaves the rest as it is.
+ *
+ * <p>Tab and the arrow keys move between the rows, Enter or Space changes one, Left and Right step it back and on.
+ * With nothing picked Enter turns the page; Backspace turns it back and Esc leaves.
  */
-final class SetupGuide {
-	enum Step { PAPER, COLORS, TIPS }
+final class SetupGuide extends PageScreen {
+	private enum Spread { LOOKS, SHOWS, USE }
 
-	private static final Identifier DAY = ParchmentAtlas.id("textures/gui/guide/day.png");
-	private static final Identifier NIGHT = ParchmentAtlas.id("textures/gui/guide/night.png");
-	private static final Identifier BIOMES = ParchmentAtlas.id("textures/gui/guide/biomes.png");
-	/** Thumbnails are drawn at a third of their size: 192x66 pixels become 64x22 GUI pixels. */
-	private static final int THUMB_TEX_W = 192, THUMB_TEX_H = 66, THUMB_SCALE = 3, THUMB_W = 48, THUMB_H = 22;
-	private static final int CARD_W = 246;
-	private static final int ROW_H = 26, ROW_GAP = 4, BLEND_H = 20, FOOTER_H = 17;
-	private static final String[] TIPS = {"open", "markers", "left", "right", "keys", "more"};
 	private static final String K = "gui.parchment_atlas.setup.";
 
-	private final Font font;
-	private final Runnable onFinish;
-	private Step step = Step.PAPER;
-	/** The keyboard's place in the current step's list (option or toggle); -1 until a key is used. */
-	private int focus = -1;
-	private final List<Hit> hits = new ArrayList<>();
+	private final AtlasScreen parent;
+	private final Spread spread;
+	/** Keeps a held Enter from turning more than one page. */
+	private final OpeningKey openingKey = new OpeningKey();
+	private @Nullable SetupLayout layout;
+	private @Nullable SetupPreviews previews;
+	private final List<Heading> headings = new ArrayList<>();
+	private final List<SettingRow> rows = new ArrayList<>();
+	/** The right page's picture, by its top and height; no height where there's no room for it. */
+	private int artY, artH;
+	/** Where the rows under the minimap's pictures end, for the line that says why they're gray. */
+	private int minimapRowsEnd;
 
-	private record Hit(int x0, int y0, int x1, int y1, Runnable action) {
-		boolean contains(double x, double y) {
-			return x >= x0 && x < x1 && y >= y0 && y < y1;
+	/** Wheel turns not yet a full notch, as touchpads send them. */
+	private double wheel;
+
+	/** A small heading over some rows, on a rule. */
+	private record Heading(String key, int x, int y) {
+	}
+
+	private SetupGuide(AtlasScreen parent, Spread spread) {
+		super(Component.translatable(K + "title", spread.ordinal() + 1, Spread.values().length));
+		this.parent = parent;
+		this.spread = spread;
+	}
+
+	/** The guide at its first spread. */
+	static SetupGuide first(AtlasScreen parent) {
+		return new SetupGuide(parent, Spread.LOOKS);
+	}
+
+	// ---- set up ------------------------------------------------------------------------------------------------------
+
+	@Override
+	protected void init() {
+		super.init();
+		SetupLayout l = layout = SetupLayout.of(parent.pageArea(width, height));
+		if (previews == null) previews = new SetupPreviews(font);
+		headings.clear();
+		rows.clear();
+		artH = 0;
+		switch (spread) {
+			case LOOKS -> {
+				addAtlasPage(l);
+				addPagePage(l);
+			}
+			case SHOWS -> {
+				addMinimapPage(l);
+				addMarkersPage(l);
+			}
+			case USE -> {
+			}
+		}
+		addFooter(l);
+		refresh();
+	}
+
+	/** Nothing is picked until a key picks it, so Enter turns the page. */
+	@Override
+	protected void setInitialFocus() {
+	}
+
+	/** Your Atlas: the paper and the map colors, each a pair of pictures to pick from, and Biome Blend. */
+	private void addAtlasPage(SetupLayout l) {
+		AtlasConfig c = AtlasConfig.get();
+		SetupPreviews art = previews;
+		SettingText theme = SettingText.of(Settings.DARK_MODE), colors = SettingText.of(Settings.BIOME_COLORS);
+		int w = l.swatchWidth(), h = l.swatchHeight(14), x2 = l.left() + l.width() - w;
+		int y = l.contentTop();
+		headings.add(new Heading("paper", l.left(), y));
+		y += SetupLayout.HEADING_H;
+		addRenderableWidget(new Swatch(l.left(), y, w, h, theme, 0, "paper.day", () -> !c.darkMode, () -> Settings.DARK_MODE.set(c, 0),
+			(g, x, top, border) -> art.drawCoast(g, x, top, w, h, false, c.biomeColors, border)));
+		addRenderableWidget(new Swatch(x2, y, w, h, theme, 1, "paper.night", () -> c.darkMode, () -> Settings.DARK_MODE.set(c, 1),
+			(g, x, top, border) -> art.drawCoast(g, x, top, w, h, true, c.biomeColors, border)));
+		y += h + SetupLayout.NAME_H + SetupLayout.GAP / 2;
+		headings.add(new Heading("colors", l.left(), y));
+		y += SetupLayout.HEADING_H;
+		addRenderableWidget(new Swatch(l.left(), y, w, h, colors, 0, "colors.ink", () -> !c.biomeColors, () -> Settings.BIOME_COLORS.set(c, 0),
+			(g, x, top, border) -> art.drawCoast(g, x, top, w, h, c.darkMode, false, border)));
+		addRenderableWidget(new Swatch(x2, y, w, h, colors, 1, "colors.biomes", () -> c.biomeColors, () -> Settings.BIOME_COLORS.set(c, 1),
+			(g, x, top, border) -> art.drawCoast(g, x, top, w, h, c.darkMode, true, border)));
+		y += h + SetupLayout.NAME_H + SetupLayout.GAP / 2;
+		add(new SettingRow(l.left(), y, l.width(), 1, 12, SettingText.of(Settings.BIOME_BLEND), Wording.full(new Entry("blend", Settings.BIOME_BLEND))));
+	}
+
+	/** The Page: a picture with everything on it, and a row for each. */
+	private void addPagePage(SetupLayout l) {
+		addRows(l, l.right(), List.of(
+			new Entry("lettering", Settings.MAP_LETTERING), new Entry("crease", Settings.BOOK_CREASE), new Entry("torn_edge", Settings.TORN_EDGE),
+			new Entry("edge_coordinates", Settings.EDGE_COORDINATES), new Entry("scale_bar", Settings.SCALE_BAR), new Entry("arrow", Settings.SHOW_PLAYER)));
+	}
+
+	/** Minimap: off or one of its shapes, as pictures, and its rows, gray while it's off. */
+	private void addMinimapPage(SetupLayout l) {
+		AtlasConfig c = AtlasConfig.get();
+		SetupPreviews art = previews;
+		List<Entry> entries = List.of(new Entry("size", Settings.MINIMAP_SIZE), new Entry("zoom", Settings.MINIMAP_ZOOM),
+			new Entry("corner", Settings.MINIMAP_CORNER), new Entry("rotation", Settings.MINIMAP_ROTATE), new Entry("coordinates", Settings.MINIMAP_COORDINATES));
+		int w = l.shapeWidth();
+		// The pictures' names count with the pictures.
+		Page page = page(l, entries, l.room() - SetupLayout.NAME_H, l.maxShapeHeight());
+		int h = Math.max(24, page.share().art()), y = l.contentTop();
+		SettingText on = SettingText.of(Settings.MINIMAP), shapes = SettingText.of(Settings.MINIMAP_SHAPE);
+		addRenderableWidget(new Swatch(l.shapeX(0), y, w, h, on, 0, "minimap.off", () -> !c.minimap, () -> Settings.MINIMAP.set(c, 0),
+			(g, x, top, border) -> art.drawMinimap(g, x, top, w, h, null, border)));
+		AtlasConfig.MinimapShape[] all = AtlasConfig.MinimapShape.values();
+		for (int i = 0; i < all.length; i++) {
+			AtlasConfig.MinimapShape shape = all[i];
+			addRenderableWidget(new Swatch(l.shapeX(i + 1), y, w, h, shapes, i,
+				"minimap." + shape.name().toLowerCase(Locale.ROOT), () -> c.minimap && c.minimapShape == shape, () -> {
+					Settings.MINIMAP.set(c, 1);
+					Settings.MINIMAP_SHAPE.set(c, shape.ordinal());
+				}, (g, x, top, border) -> art.drawMinimap(g, x, top, w, h, shape, border)));
+		}
+		minimapRowsEnd = addRows(page, l.left(), y + h + SetupLayout.NAME_H + SetupLayout.GAP, l.width());
+	}
+
+	/** Markers, and the trails under them, with a picture of both. */
+	private void addMarkersPage(SetupLayout l) {
+		addRows(l, l.right(), List.of(
+			new Entry("marker_size", Settings.MARKER_SIZE), new Entry("marker_labels", Settings.MARKER_LABELS), new Entry("death_markers", Settings.DEATH_MARKERS),
+			new Entry("trails", null),
+			new Entry("show_trails", Settings.TRAILS), new Entry("trail_length", Settings.TRAIL_LENGTH), new Entry("trail_color", Settings.TRAIL_COLOR)));
+	}
+
+	/** A line of a page: a setting and its name's key, or a heading without a setting. */
+	private record Entry(String key, Settings.@Nullable Setting setting) {
+	}
+
+	/**
+	 * How a row reads: its name, its values and the least room between the two. Only what's written on the page: the
+	 * narrator always reads the setting's own label.
+	 */
+	private record Wording(Component name, IntFunction<Component> values, int between) {
+		static Wording full(Entry e) {
+			return new Wording(SetupGuide.name(e.key()), e.setting() == null ? v -> Component.empty() : SettingText.of(e.setting()).valueText(), 12);
+		}
+
+		/** Closer together, and in fewer letters where the lang file has a {@code .short} name or value. */
+		static Wording brief(Entry e) {
+			Wording full = full(e);
+			String key = K + e.key() + ".short";
+			return new Wording(shorter(key, full.name()), v -> shorter(key + "." + v, full.values().apply(v)), 6);
+		}
+
+		private static Component shorter(String key, Component full) {
+			return Component.translatableWithFallback(key, full.getString());
 		}
 	}
 
-	SetupGuide(Font font, Runnable onFinish) {
-		this.font = font;
-		this.onFinish = onFinish;
+	/** A page's lines in the wording that fits it, and how they share its height with the picture. */
+	private record Page(List<Entry> entries, Function<Entry, Wording> wording, SetupLayout.Share share) {
 	}
 
-	// ---- steps' contents ----------------------------------------------------------------------------------------------
-
-	/** A choice on a radio step: its key (name and description in the lang file), preview, and whether it's on. */
-	private record Choice(String key, Identifier thumb, boolean chosen, Runnable pick) {}
-
-	private List<Choice> choices() {
-		return choices(step);
+	/** Words a page's lines: briefly where the page is narrow, or where the full words would leave no room for the picture. */
+	private Page page(SetupLayout l, List<Entry> entries, int room, int maxArt) {
+		Page full = page(l, entries, room, maxArt, Wording::full);
+		return l.narrow() || full.share().art() == 0 ? page(l, entries, room, maxArt, Wording::brief) : full;
 	}
 
-	private static List<Choice> choices(Step step) {
-		AtlasConfig c = AtlasConfig.get();
-		return switch (step) {
-			case PAPER -> List.of(
-				new Choice("paper.day", DAY, !c.darkMode, () -> setDark(false)),
-				new Choice("paper.night", NIGHT, c.darkMode, () -> setDark(true)));
-			case COLORS -> List.of(
-				new Choice("colors.ink", DAY, !c.biomeColors, () -> Settings.BIOME_COLORS.set(c, 0)),
-				new Choice("colors.biomes", BIOMES, c.biomeColors, () -> Settings.BIOME_COLORS.set(c, 1)));
-			default -> List.of();
-		};
+	private Page page(SetupLayout l, List<Entry> entries, int room, int maxArt, Function<Entry, Wording> wording) {
+		int lines = 0;
+		for (Entry e : entries) lines += lines(e, wording.apply(e), l.width());
+		return new Page(entries, wording, SetupLayout.share(room, lines, maxArt));
 	}
 
-	private static void setDark(boolean dark) {
-		Settings.DARK_MODE.set(AtlasConfig.get(), dark ? 1 : 0);
+	/** Lays out a page with a picture at its top and rows under it. */
+	private void addRows(SetupLayout l, int x, List<Entry> entries) {
+		Page page = page(l, entries, l.room(), l.width() / 2);
+		artY = l.contentTop();
+		artH = page.share().art();
+		addRows(page, x, artY + page.share().rowsTop(), l.width());
 	}
 
-	private int itemCount() {
-		return choices().size();
+	private int lines(Entry e, Wording words, int w) {
+		return e.setting() == null || SettingRow.fits(font, words, SettingText.of(e.setting()), w) ? 1 : 2;
 	}
 
-	// ---- navigation --------------------------------------------------------------------------------------------------
+	/** Lays out rows from {@code y} down, and says where they end. */
+	private int addRows(Page page, int x, int y, int w) {
+		int pitch = page.share().pitch();
+		for (Entry e : page.entries()) {
+			if (e.setting() == null) {
+				headings.add(new Heading(e.key(), x, y + 1));
+				y += pitch;
+				continue;
+			}
+			Wording words = page.wording().apply(e);
+			int lines = lines(e, words, w);
+			add(new SettingRow(x, y, w, lines, pitch, SettingText.of(e.setting()), words));
+			y += lines * pitch;
+		}
+		return y;
+	}
 
-	private void go(int delta) {
-		int next = step.ordinal() + delta;
-		if (next < 0) return;
-		if (next >= Step.values().length) {
-			finish();
+	private void add(SettingRow row) {
+		rows.add(row);
+		addRenderableWidget(row);
+	}
+
+	private static Component name(String key) {
+		return Component.translatable(K + key);
+	}
+
+	/** Back at the left; Skip, which spread this is and Next at the right. */
+	private void addFooter(SetupLayout l) {
+		int y = l.footerTop();
+		if (spread != Spread.LOOKS) addRenderableWidget(new Word(l.left(), y, name("back"), this::back));
+		Component next = name(spread == Spread.USE ? "done" : "next");
+		int nextW = BoxButton.width(font, next);
+		addRenderableWidget(new BoxButton(l.right() + l.width() - nextW, y, nextW, next, Theme::ink, b -> next()));
+		if (spread == Spread.USE) return;
+		int room = l.width() - nextW - 2 * 10 - Ink.width(font, count());
+		Component skip = name("skip");
+		addRenderableWidget(new Word(l.right(), y, Ink.width(font, Ink.word(skip)) <= room ? skip : name("skip.short"), this::onClose));
+	}
+
+	/** "1 of 3". */
+	private String count() {
+		return Ink.word(Component.translatable(K + "count", spread.ordinal() + 1, Spread.values().length));
+	}
+
+	// ---- turning the pages -------------------------------------------------------------------------------------------
+
+	private void next() {
+		if (spread == Spread.USE) {
+			onClose();
 			return;
 		}
-		step = Step.values()[next];
-		focus = -1;
 		AtlasSounds.turnPage();
+		minecraft.gui.setScreen(new SetupGuide(parent, Spread.values()[spread.ordinal() + 1]));
 	}
 
-	private void finish() {
+	private void back() {
+		if (spread == Spread.LOOKS) return;
+		AtlasSounds.turnBack();
+		minecraft.gui.setScreen(new SetupGuide(parent, Spread.values()[spread.ordinal() - 1]));
+	}
+
+	/** Done or skipped: it isn't shown again unless you ask for it in the settings. */
+	@Override
+	public void onClose() {
+		AtlasConfig.get().seenGuide = true;
 		AtlasConfig.save();
-		onFinish.run();
+		minecraft.gui.setScreen(parent);
 	}
 
-	private void changed() {
+	@Override
+	public void removed() {
+		if (previews != null) previews.close();
+		previews = null;
+		super.removed();
+	}
+
+	/** After a change: saves it and grays out the rows that don't apply now. */
+	private void changed(Settings.Setting setting) {
 		AtlasConfig.save();
+		if (setting != Settings.MAP_LETTERING) {
+			refresh();
+			return;
+		}
+		// The guide is written in the map's lettering, so its rows may take more or less room now.
+		boolean focused = getFocused() instanceof SettingRow;
+		rebuildWidgets();
+		if (focused) for (SettingRow row : rows) if (row.text.value() == setting) setFocused(row);
 	}
 
-	boolean mouseClicked(double x, double y) {
-		for (Hit hit : hits) {
-			if (hit.contains(x, y)) {
-				hit.action().run();
+	private void refresh() {
+		for (SettingRow row : rows) row.active = row.text.applicable();
+	}
+
+	// ---- widgets -----------------------------------------------------------------------------------------------------
+
+	/** Draws a swatch's picture with its frame in the color {@code border}. */
+	@FunctionalInterface
+	private interface Picture {
+		void draw(GuiGraphicsExtractor g, int x, int y, int border);
+	}
+
+	/** One of a few pictures to pick from, with its name under it; the one in use is framed in ink and underlined. */
+	private final class Swatch extends PageButton {
+		private final int artHeight;
+		private final Component narration;
+		private final BooleanSupplier chosen;
+		private final Picture picture;
+
+		Swatch(int x, int y, int w, int artHeight, SettingText text, int value, String key, BooleanSupplier chosen, Runnable pick, Picture picture) {
+			super(x, y, w, artHeight + SetupLayout.NAME_H, name(key), b -> {
+				pick.run();
+				changed(text.value());
+			});
+			this.artHeight = artHeight;
+			this.narration = Component.translatable(text.labelKey(), text.valueText().apply(value));
+			this.chosen = chosen;
+			this.picture = picture;
+		}
+
+		@Override
+		protected void draw(GuiGraphicsExtractor g) {
+			boolean on = chosen.getAsBoolean(), lit = isHovered() || isFocused();
+			int x = getX(), y = getY(), w = getWidth(), nameY = y + artHeight + 1;
+			picture.draw(g, x, y, on || lit ? Theme.ink() : Theme.panelBorder());
+			String name = Ink.fit(font, getMessage().getString(), SetupLayout.nameRoom(w));
+			int nameW = font.width(name), nameX = x + Math.floorDiv(w - nameW + 1, 2);
+			int x0 = Math.min(x, nameX), x1 = Math.max(x + w, nameX + nameW - 1);
+			if (on || lit) g.fill(x0, nameY, x1, nameY + 10, on ? Theme.selected() : Theme.hover());
+			if (on) g.fill(x0, nameY + 10, x1, nameY + 11, Theme.ink());
+			g.text(font, name, nameX, nameY + 1, on || lit ? Theme.ink() : Theme.inkSoft(), false);
+		}
+
+		@Override
+		protected MutableComponent createNarrationMessage() {
+			return wrapDefaultNarrationMessage(chosen.getAsBoolean() ? Component.translatable(K + "chosen", narration) : narration);
+		}
+	}
+
+	/** Words that act as a button, lettered on the page and underlined while hovered or focused. */
+	private final class Word extends PageButton {
+		Word(int x, int y, Component word, Runnable action) {
+			super(x, y, Ink.width(font, Ink.word(word)), BoxButton.HEIGHT, word, b -> action.run());
+		}
+
+		@Override
+		protected void draw(GuiGraphicsExtractor g) {
+			boolean lit = isHovered() || isFocused();
+			int w = Ink.write(g, font, Ink.word(getMessage()), getX(), getY() + 3, lit ? Theme.ink() : Theme.inkSoft());
+			if (lit) g.fill(getX(), getY() + 12, getX() + w, getY() + 13, Theme.ink());
+		}
+	}
+
+	/**
+	 * A setting on its own row: its name, a dotted line, then a box with an X for a switch, or its value between
+	 * arrows. Where there isn't room for both, the value goes on a second line. Settings with values in steps show
+	 * them all when they fit.
+	 */
+	private final class SettingRow extends PageButton {
+		/** An arrow beside a value, and the room between Biome Blend's steps. */
+		private static final int ARROW = 8, STEP_GAP = 11;
+
+		private final SettingText text;
+		private final Wording words;
+		private final int lines, pitch;
+
+		SettingRow(int x, int y, int w, int lines, int pitch, SettingText text, Wording words) {
+			super(x, y, w, lines * pitch, words.name(), b -> ((SettingRow) b).step(1));
+			this.text = text;
+			this.words = words;
+			this.lines = lines;
+			this.pitch = pitch;
+		}
+
+		static boolean fits(Font font, Wording words, SettingText text, int w) {
+			int value = 9;
+			if (!isTick(text)) {
+				value = 0;
+				for (int v : text.value().values()) value = Math.max(value, Ink.width(font, Ink.word(words.values().apply(v))));
+				value += 2 * ARROW;
+			}
+			// A box may stand close to a long name; without the dots it's still clear whose it is.
+			return font.width(words.name()) + (isTick(text) ? 2 : words.between()) + value <= w;
+		}
+
+		/** On or off, so a box to tick. Lettering and rotation are switches too, but with two names. */
+		private static boolean isTick(SettingText text) {
+			Settings.Setting s = text.value();
+			return s == Settings.BOOK_CREASE || s == Settings.TORN_EDGE || s == Settings.EDGE_COORDINATES || s == Settings.SCALE_BAR
+				|| s == Settings.SHOW_PLAYER || s == Settings.MINIMAP_COORDINATES;
+		}
+
+		void step(int direction) {
+			text.value().step(AtlasConfig.get(), direction);
+			changed(text.value());
+		}
+
+		private void set(int value) {
+			text.value().set(AtlasConfig.get(), value);
+			changed(text.value());
+		}
+
+		/** Where each step's word starts when Biome Blend shows them all, or null when they don't fit. */
+		private int @Nullable [] stepsX() {
+			if (text.value() != Settings.BIOME_BLEND) return null;
+			int[] values = text.value().values(), at = new int[values.length];
+			int x = getX() + Ink.width(font, Ink.word(getMessage())) + 10;
+			for (int i = 0; i < values.length; i++) {
+				at[i] = x;
+				x += word(values[i]) + STEP_GAP;
+			}
+			return x - STEP_GAP <= getX() + getWidth() ? at : null;
+		}
+
+		private int word(int value) {
+			return Ink.width(font, Ink.word(words.values().apply(value)));
+		}
+
+		/** A click on the row: on one of the steps picks it, on the left arrow steps back, anywhere else steps on. */
+		void click(double mouseX) {
+			int[] steps = stepsX();
+			if (steps != null) {
+				int[] values = text.value().values();
+				for (int i = 0; i < steps.length; i++) {
+					if (mouseX >= steps[i] - STEP_GAP / 2.0 && mouseX < steps[i] + word(values[i]) + STEP_GAP / 2.0) set(values[i]);
+				}
+				return;
+			}
+			double fromValue = mouseX - (getX() + getWidth() - 2 * ARROW - word(text.value().get(AtlasConfig.get())));
+			step(!isTick(text) && fromValue >= -3 && fromValue < ARROW ? -1 : 1);
+		}
+
+		@Override
+		protected void draw(GuiGraphicsExtractor g) {
+			boolean lit = active && (isHovered() || isFocused());
+			int ink = active ? Theme.ink() : Ink.faint(0x99), soft = active ? Theme.inkSoft() : ink;
+			int x = getX(), y = getY() + 1, right = x + getWidth(), valueY = y + (lines - 1) * pitch;
+			int[] steps = stepsX();
+			if (steps != null) {
+				drawSteps(g, steps, y, lit, ink, soft);
+				return;
+			}
+			int nameW = font.width(getMessage()), valueX;
+			g.text(font, getMessage().getString(), x, y, ink, false); // without the gray the game styles an inactive button's message with
+			if (lit) g.fill(x, y + 9, x + nameW, y + 10, ink);
+			if (isTick(text)) {
+				valueX = right - 9;
+				Ink.box(g, valueX, valueY, lit || text.value().on(AtlasConfig.get()) ? ink : soft);
+				if (text.value().on(AtlasConfig.get())) Ink.cross(g, valueX, valueY, ink);
+			} else {
+				String value = Ink.word(words.values().apply(text.value().get(AtlasConfig.get())));
+				int w = Ink.width(font, value);
+				valueX = right - 2 * ARROW - w;
+				g.text(font, "<", valueX, valueY, soft, false);
+				Ink.write(g, font, value, valueX + ARROW, valueY, ink);
+				g.text(font, ">", right - 5, valueY, soft, false);
+			}
+			for (int dx = lines == 1 ? x + nameW + 4 : x; dx < valueX - 4; dx += 3) g.fill(dx, valueY + 6, dx + 1, valueY + 7, Ink.faint(0x60));
+		}
+
+		private void drawSteps(GuiGraphicsExtractor g, int[] at, int y, boolean lit, int ink, int soft) {
+			int nameW = Ink.write(g, font, Ink.word(getMessage()), getX(), y, soft);
+			if (lit) g.fill(getX(), y + 9, getX() + nameW, y + 10, ink);
+			int[] values = text.value().values();
+			int now = text.value().get(AtlasConfig.get());
+			for (int i = 0; i < at.length; i++) {
+				boolean chosen = active && values[i] == now;
+				int w = Ink.write(g, font, Ink.word(words.values().apply(values[i])), at[i], y, chosen ? ink : Ink.faint(active ? 0xC0 : 0x99));
+				if (chosen) g.fill(at[i], y + 9, at[i] + w, y + 10, ink);
+				if (i > 0) {
+					int dx = at[i] - STEP_GAP / 2 - 1;
+					g.fill(dx, y + 2, dx + 1, y + 5, soft);
+					g.fill(dx - 1, y + 3, dx + 2, y + 4, soft);
+				}
+			}
+		}
+
+		@Override
+		protected MutableComponent createNarrationMessage() {
+			return wrapDefaultNarrationMessage(text.label());
+		}
+	}
+
+	// ---- input -------------------------------------------------------------------------------------------------------
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		int key = event.key();
+		openingKey.pressed(key);
+		if (openingKey.repeats()) return true;
+		boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;
+		return OpeningKey.handle(key, () -> {
+			if (enter && getFocused() == null) {
+				next();
+				return true;
+			}
+			if (key == InputConstants.KEY_BACKSPACE) {
+				back();
+				return true;
+			}
+			if ((key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT) && getFocused() instanceof SettingRow row && row.active) {
+				row.step(key == InputConstants.KEY_LEFT ? -1 : 1);
+				return true;
+			}
+			return super.keyPressed(event);
+		});
+	}
+
+	@Override
+	public boolean keyReleased(KeyEvent event) {
+		openingKey.released(event.key());
+		return super.keyReleased(event);
+	}
+
+	/** Right-click, or Shift-click, on a row steps it back, as on the settings screen. */
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		boolean right = event.button() == InputConstants.MOUSE_BUTTON_RIGHT, left = event.button() == InputConstants.MOUSE_BUTTON_LEFT;
+		if (left || right) {
+			for (SettingRow row : rows) {
+				if (!row.active || !row.isMouseOver(event.x(), event.y())) continue;
+				setFocused(null);
+				if (right || event.hasShiftDown()) row.step(-1);
+				else row.click(event.x());
+				row.playDownSound(minecraft.getSoundManager());
 				return true;
 			}
 		}
-		return true; // the card is modal: clicks elsewhere do nothing until it's done or skipped
+		boolean used = super.mouseClicked(event, doubleClick);
+		if (minecraft.gui.screen() == this) setFocused(null); // so Enter turns the page after picking with the mouse
+		return used;
 	}
 
-	boolean keyPressed(int key) {
-		int count = itemCount();
-		boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;
-		if (key == InputConstants.KEY_ESCAPE) finish();
-		else if (enter) go(1);
-		else if (key == InputConstants.KEY_BACKSPACE) go(-1);
-		else if (count > 0 && (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN)) {
-			int d = key == InputConstants.KEY_UP ? -1 : 1;
-			focus = focus < 0 ? (d > 0 ? 0 : count - 1) : Math.floorMod(focus + d, count);
-			// Picking follows the keys, as radio buttons do, so the map behind follows along.
-			choices().get(focus).pick().run();
-			changed();
-		} else if (step == Step.COLORS && AtlasConfig.get().biomeColors
-				&& (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT)) {
-			AtlasConfig c = AtlasConfig.get();
-			Settings.BIOME_BLEND.set(c, c.biomeBlend + (key == InputConstants.KEY_LEFT ? -1 : 1));
-			changed();
+	/** The wheel steps the row under the mouse: up for the next value, down for the one before. */
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		wheel += scrollY;
+		int notches = (int) wheel;
+		wheel -= notches;
+		for (SettingRow row : rows) {
+			if (notches == 0 || !row.active || !row.isMouseOver(mouseX, mouseY)) continue;
+			row.step(notches > 0 ? 1 : -1);
+			return true;
 		}
-		return true; // every other key waits until the setup is done
+		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
 	}
 
 	// ---- drawing -----------------------------------------------------------------------------------------------------
 
-	/**
-	 * Draws the card with its page's top-left at (dockX, dockY), on the left page of the book, or as near to that as
-	 * the screen has room for (see {@link CardPlace}).
-	 */
-	void draw(GuiGraphicsExtractor g, int screenW, int screenH, int dockX, int dockY, int dockMaxW, int mouseX, int mouseY) {
-		hits.clear();
-		int inset = BookRenderer.PAGE_INSET_X;
-		// One size and one place for every step, so the card doesn't jump around as you go: as tall as the tallest
-		// step, on the left page so the map stays in view. On a small screen it moves up, then gets wider, to fit.
-		int insetY = BookRenderer.PAGE_INSET_TOP + BookRenderer.PAGE_INSET_BOTTOM;
-		CardPlace card = CardPlace.fit(screenW, screenH, dockX, dockY, Math.min(CARD_W + 2 * inset, dockMaxW),
-			pageW -> tallestStep(pageW - 2 * inset) + insetY);
-		int w = card.w() - 2 * inset, h = card.h() - insetY;
-		List<FormattedCharSequence> body = bodyText(step, w);
-		int x0 = card.x() + inset;
-		int y0 = card.y() + BookRenderer.PAGE_INSET_TOP;
-		BookRenderer.drawPage(BookRenderer.of(g), card.x(), card.y(), card.w(), card.h());
-		int ink = Theme.ink(), soft = Theme.inkSoft();
-
-		Component title = Component.translatable(K + step.name().toLowerCase(java.util.Locale.ROOT) + ".title");
-		int tw = font.width(title);
-		g.text(font, title, x0 + (w - tw) / 2, y0, ink, false);
-		g.fill(x0 + (w - tw) / 2, y0 + 9, x0 + (w + tw) / 2, y0 + 10, ink);
-		// Skip, from any step but the last: top right, out of the way of the choices.
-		if (step != Step.TIPS) {
-			Component skip = Component.translatable(K + "skip");
-			int sw = font.width(skip), sx = x0 + w - sw;
-			boolean skipHovered = mouseX >= sx - 2 && mouseX < sx + sw + 2 && mouseY >= y0 - 2 && mouseY < y0 + 11;
-			g.text(font, skip, sx, y0, skipHovered ? ink : soft, false);
-			if (skipHovered) g.fill(sx, y0 + 9, sx + sw, y0 + 10, ink);
-			hits.add(new Hit(sx - 2, y0 - 2, sx + sw + 2, y0 + 11, this::finish));
-		}
-		int y = y0 + 16;
-		for (FormattedCharSequence line : body) {
-			g.text(font, line, x0, y, ink, false);
-			y += 10;
-		}
-		if (!body.isEmpty()) y += 6;
-
-		y += step == Step.TIPS ? drawTips(g, x0, y, w) : drawChoices(g, x0, y, w, mouseX, mouseY);
-		y = y0 + h - (FOOTER_H + 8 + 4);
-
-		// Footer: Back on the left (not on the first step), where you are in the middle, Next on the right.
-		if (step.ordinal() > 0) {
-			Component left = Component.translatable(K + "back");
-			int lw = font.width(left), lx = x0;
-			boolean leftHovered = mouseX >= lx - 2 && mouseX < lx + lw + 2 && mouseY >= y && mouseY < y + FOOTER_H;
-			g.text(font, left, lx, y + 5, leftHovered ? ink : soft, false);
-			if (leftHovered) g.fill(lx, y + 14, lx + lw, y + 15, ink);
-			hits.add(new Hit(lx - 2, y, lx + lw + 2, y + FOOTER_H, () -> go(-1)));
-		}
-		Component where = Component.translatable(K + "step_of", step.ordinal() + 1, Step.values().length);
-		// Centered in the room between Back and the widest button, so it's clear of both and in one place on every step.
-		int whereX0 = x0 + font.width(Component.translatable(K + "back"));
-		int whereX1 = x0 + w - Math.max(buttonWidth("next"), buttonWidth("done"));
-		g.text(font, where, (whereX0 + whereX1 - font.width(where)) / 2, y + 5, soft, false);
-
-		String nextKey = step == Step.TIPS ? "done" : "next";
-		Component next = Component.translatable(K + nextKey);
-		int nw = buttonWidth(nextKey);
-		int nx = x0 + w - nw;
-		boolean nextHovered = mouseX >= nx && mouseX < nx + nw && mouseY >= y && mouseY < y + FOOTER_H;
-		g.fill(nx, y, nx + nw, y + FOOTER_H, nextHovered ? Theme.selected() : Theme.hover());
-		outline(g, nx, y, nx + nw, y + FOOTER_H, ink);
-		g.text(font, next, nx + 8, y + 5, ink, false);
-		hits.add(new Hit(nx, y, nx + nw, y + FOOTER_H, () -> go(1)));
+	@Override
+	protected void drawBackdrop(GuiGraphicsExtractor g) {
+		parent.extractBlankPages(g, width, height);
 	}
 
-	private int buttonWidth(String key) {
-		return font.width(Component.translatable(K + key)) + 16;
-	}
-
-	/** Whether the previews fit beside every description: on a narrow card the words matter more. */
-	private boolean roomForThumbs(int w) {
-		for (Step s : Step.values()) {
-			for (Choice choice : choices(s)) if (font.width(description(choice)) > descriptionRoom(w, true)) return false;
-		}
-		return true;
-	}
-
-	private static Component description(Choice choice) {
-		return Component.translatable(K + choice.key() + ".desc");
-	}
-
-	private static int descriptionRoom(int w, boolean thumbs) {
-		return w - 21 - (thumbs ? THUMB_W + 8 : 4);
-	}
-
-	private List<FormattedCharSequence> bodyText(Step step, int w) {
-		String key = K + step.name().toLowerCase(java.util.Locale.ROOT) + ".body";
-		if (step != Step.PAPER) return List.of();
-		return font.split(Component.translatable(key), w);
-	}
-
-	private int tallestStep(int w) {
-		int h = 0;
-		for (Step s : Step.values()) h = Math.max(h, height(s, w, bodyText(s, w)));
-		return h;
-	}
-
-	/** A step's height, measured with Biome Blend showing so the Map Colors card never grows. */
-	private int height(Step step, int w, List<FormattedCharSequence> body) {
-		int h = 16 + body.size() * 10 + (body.isEmpty() ? 0 : 6);
-		h += step == Step.TIPS ? tipsHeight(w) : choices(step).size() * (ROW_H + ROW_GAP) - ROW_GAP + (step == Step.COLORS ? BLEND_H : 0);
-		return h + 8 + FOOTER_H + 4;
-	}
-
-	private int drawChoices(GuiGraphicsExtractor g, int x, int y, int w, int mouseX, int mouseY) {
-		int ink = Theme.ink(), soft = Theme.inkSoft();
-		List<Choice> list = choices();
-		boolean thumbs = roomForThumbs(w);
-		int y0 = y;
-		for (int i = 0; i < list.size(); i++) {
-			Choice choice = list.get(i);
-			boolean lit = choice.chosen() || i == focus;
-			boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + ROW_H;
-			g.fill(x, y, x + w, y + ROW_H, lit || hovered ? Theme.selected() : Theme.hover());
-			outline(g, x, y, x + w, y + ROW_H, lit ? ink : Theme.panelBorder());
-			drawRadio(g, x + 6, y + 8, choice.chosen(), ink);
-			g.text(font, Component.translatable(K + choice.key()), x + 21, y + 4, ink, false);
-			// Full ink on a lit row: the softer ink is too faint on its darker shading.
-			g.text(font, Component.literal(fit(description(choice).getString(), descriptionRoom(w, thumbs))), x + 21, y + 14,
-				lit || hovered ? ink : soft, false);
-			if (thumbs) {
-				int tx = x + w - 3 - THUMB_W, ty = y + 2;
-				if (choice.thumb() != null) drawThumb(g, choice.thumb(), tx, ty, THUMB_W, lit);
+	@Override
+	protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+		SetupLayout l = layout;
+		SetupPreviews art = previews;
+		if (l == null || art == null) return;
+		switch (spread) {
+			case LOOKS -> {
+				drawTitle(g, "atlas", l.leftMid(), l);
+				drawTitle(g, "page", l.rightMid(), l);
+				if (artH > 0) art.drawPage(g, l.right(), artY, l.width(), artH);
 			}
-			Runnable pick = choice.pick();
-			hits.add(new Hit(x, y, x + w, y + ROW_H, () -> {
-				pick.run();
-				changed();
-			}));
-			y += ROW_H + ROW_GAP;
-			if (step == Step.COLORS && i == 1 && choice.chosen()) {
-				drawBlend(g, x, y - 2, w, mouseX, mouseY);
-				y += BLEND_H;
+			case SHOWS -> {
+				drawTitle(g, "minimap", l.leftMid(), l);
+				drawTitle(g, "markers", l.rightMid(), l);
+				if (!AtlasConfig.get().minimap && minimapRowsEnd + 14 <= l.footerTop()) {
+					Ink.write(g, font, Ink.fit(font, name("minimap.hint").getString(), l.width()), l.left(), minimapRowsEnd + 5, Theme.inkSoft());
+				}
+				if (artH > 0) art.drawMarkers(g, l.right(), artY, l.width(), artH);
 			}
+			case USE -> SetupUse.draw(g, font, parent, l, parent.pageArea(width, height));
 		}
-		return y - y0 - ROW_GAP;
-	}
-
-	/** Biome Blend, as four segments under the Biomes option. */
-	private void drawBlend(GuiGraphicsExtractor g, int x, int y, int w, int mouseX, int mouseY) {
-		int ink = Theme.ink();
-		Component label = Component.translatable(K + "colors.blend");
-		g.text(font, label, x + 21, y + 5, Theme.inkSoft(), false);
-		int bx = x + 21 + font.width(label) + 6;
-		int seg = (x + w - bx) / 4;
-		AtlasConfig c = AtlasConfig.get();
-		for (int i = 0; i < 4; i++) {
-			int a = bx + i * seg;
-			boolean lit = c.biomeBlend == i;
-			boolean hovered = mouseX >= a && mouseX < a + seg - 1 && mouseY >= y + 1 && mouseY < y + 16;
-			g.fill(a, y + 1, a + seg - 1, y + 16, lit || hovered ? Theme.selected() : Theme.hover());
-			outline(g, a, y + 1, a + seg - 1, y + 16, lit ? ink : Theme.panelBorder());
-			Component name = Component.translatable("gui.parchment_atlas.settings.biome_blend." + i);
-			g.text(font, Component.literal(fit(name.getString(), seg - 3)), a + (seg - 1 - Math.min(font.width(name), seg - 3)) / 2, y + 5, ink, false);
-			int level = i;
-			hits.add(new Hit(a, y + 1, a + seg - 1, y + 16, () -> {
-				Settings.BIOME_BLEND.set(c, level);
-				changed();
-			}));
+		for (Heading h : headings) drawHeading(g, font, name(h.key()), h.x(), h.y(), l.width());
+		if (spread != Spread.USE) {
+			String count = count();
+			int x = l.right() + l.width() - BoxButton.width(font, name("next")) - 10 - Ink.width(font, count);
+			Ink.write(g, font, count, x, l.footerTop() + 3, Theme.inkSoft());
+		}
+		drawWidgets(g);
+		for (SettingRow row : rows) {
+			String why = row.text.notApplicableKey();
+			boolean over = mouseX >= row.getX() && mouseX < row.getX() + row.getWidth() && mouseY >= row.getY() && mouseY < row.getY() + row.getHeight();
+			if (over && !row.active && why != null) ParchmentTooltip.draw(g, font, font.split(Component.translatable(why), 170), mouseX, mouseY, width, height);
 		}
 	}
 
-	/** A tip's text; the keys tip names the player's own bindings from Options > Controls. */
-	private static Component tipText(String tip) {
-		if (tip.equals("open")) {
-			return Component.translatable(K + "tips.open", HelpOverlay.boundKeyName(io.github.mylesgit.parchmentatlas.ParchmentAtlas.openKey),
-				HelpOverlay.boundKeyName(io.github.mylesgit.parchmentatlas.ParchmentAtlas.minimapKey));
-		}
-		return Component.translatable(K + "tips." + tip);
+	/** A page's title over a rule with a diamond in it. */
+	private void drawTitle(GuiGraphicsExtractor g, String key, int mid, SetupLayout l) {
+		Ink.title(g, font, name(key + ".title").getString(), mid, l.top());
+		int y = l.top() + 20;
+		g.fill(mid - 55, y, mid - 9, y + 1, Theme.ink());
+		g.fill(mid + 10, y, mid + 56, y + 1, Theme.ink());
+		Ink.diamond(g, mid, y, Theme.ink());
 	}
 
-	private int tipsHeight(int w) {
-		int h = 0;
-		for (String tip : TIPS) h += font.split(tipText(tip), w - 10).size() * 10 + 4;
-		return h - 4;
-	}
-
-	private int drawTips(GuiGraphicsExtractor g, int x, int y, int w) {
-		int ink = Theme.ink();
-		int y0 = y;
-		for (String tip : TIPS) {
-			g.fill(x + 1, y + 3, x + 4, y + 6, ink);
-			for (FormattedCharSequence line : font.split(tipText(tip), w - 10)) {
-				g.text(font, line, x + 10, y, ink, false);
-				y += 10;
-			}
-			y += 4;
-		}
-		return y - y0 - 4;
-	}
-
-	/** A preview, drawn as it is in every theme (so Day still looks like day while Night is on), framed in ink. */
-	private static void drawThumb(GuiGraphicsExtractor g, Identifier texture, int x, int y, int w, boolean lit) {
-		g.fill(x - 1, y - 1, x + w + 1, y + THUMB_H + 1, lit ? Theme.ink() : Theme.panelBorder());
-		g.pose().pushMatrix();
-		g.pose().translate(x, y);
-		g.pose().scale(1.0F / THUMB_SCALE, 1.0F / THUMB_SCALE);
-		GuiTexture.blit(g, texture, 0, 0, 0.0F, 0.0F, w * THUMB_SCALE, THUMB_TEX_H, THUMB_TEX_W, THUMB_TEX_H);
-		g.pose().popMatrix();
-	}
-
-	/** A round radio button, 9 pixels across: a ring, with a dot in it while it's the one chosen. */
-	private static void drawRadio(GuiGraphicsExtractor g, int x, int y, boolean on, int color) {
-		String[] ring = {"  ###  ", " #   # ", "#     #", "#     #", "#     #", " #   # ", "  ###  "};
-		Ink.shape(g, ring, x + 1, y + 1, color);
-		if (on) {
-			g.fill(x + 4, y + 3, x + 7, y + 8, color);
-			g.fill(x + 3, y + 4, x + 8, y + 7, color);
-		}
-	}
-
-	private static void outline(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int color) {
-		g.fill(x0, y0, x1, y0 + 1, color);
-		g.fill(x0, y1 - 1, x1, y1, color);
-		g.fill(x0, y0, x0 + 1, y1, color);
-		g.fill(x1 - 1, y0, x1, y1, color);
-	}
-
-	private String fit(String text, int maxW) {
-		if (font.width(text) <= maxW) return text;
-		while (text.length() > 1 && font.width(text + "…") > maxW) text = text.substring(0, text.length() - 1);
-		return text + "…";
+	/** A lettered heading, with a rule after it to the column's edge. */
+	static void drawHeading(GuiGraphicsExtractor g, Font font, Component text, int x, int y, int w) {
+		int end = x + Ink.write(g, font, text.getString(), x, y, Theme.inkSoft()) + 4;
+		g.fill(end, y + 3, x + w, y + 4, Ink.faint(0x60));
 	}
 }

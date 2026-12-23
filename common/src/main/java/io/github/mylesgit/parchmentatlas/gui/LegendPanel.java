@@ -136,8 +136,7 @@ final class LegendPanel {
 	private void drawTitle(GuiGraphicsExtractor g) {
 		String title = Component.translatable("gui.parchment_atlas.marker.legend").getString();
 		int mid = area.mid();
-		if (MapLabels.letters(title)) Ink.writeLarge(g, title, mid - MapLettering.width(title), area.top(), Theme.ink());
-		else g.text(font, title, mid - font.width(title) / 2, area.top() + 4, Theme.ink(), false);
+		Ink.title(g, font, title, mid, area.top());
 		// The flourish: a rule each side of the switch's words, with a diamond between them.
 		int y = area.flourishY() + 2, reach = Math.min(66, (area.right() - area.left()) / 2 - 4);
 		int inner = 8 + Math.max(defaultWord.getWidth(), coloredWord.getWidth()) + 5;
@@ -147,10 +146,7 @@ final class LegendPanel {
 			g.fill(mid - reach - 2, y, mid - reach - 1, y + 1, Theme.ink());
 			g.fill(mid + reach + 1, y, mid + reach + 2, y + 1, Theme.ink());
 		}
-		for (int k = 0; k < 3; k++) {
-			g.fill(mid - 2 + k, y - k, mid + 3 - k, y - k + 1, Theme.ink());
-			g.fill(mid - 2 + k, y + k, mid + 3 - k, y + k + 1, Theme.ink());
-		}
+		Ink.diamond(g, mid, y, Theme.ink());
 	}
 
 	/** The search line: a small magnifying glass and an ink rule under the typing. */

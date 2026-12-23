@@ -96,7 +96,7 @@ Hovering the map shows the biome and the block coordinates under the cursor.
 
 ## Settings
 
-The first time you open the atlas, a three-step setup lets you pick the paper and the map colors, then shows a few tips, with the map changing behind it as you choose. Everything else waits in Settings. *Run Setup Again* on the General tab brings it back.
+The first time you open the atlas, a setup guide opens in the book itself. Its first two spreads set how the map looks (paper, colors, lettering, what's on the page) and what it shows (the minimap, markers and trails), with small sample maps that change as you choose. The last one says what each bookmark, the mouse and the main keys do. You can skip it at any point, and everything in it is in Settings too. *Run Setup Again* on the General tab brings it back.
 
 Settings are on five tabs, with *Reset This Tab* at the bottom (it asks for a second click first; Shift-click that second click to reset every tab). Click a setting for its next value, right-click it for the previous one, or scroll over it; its tooltip lists every choice. A setting you've changed has a ↺ button beside it that puts back its default.
 

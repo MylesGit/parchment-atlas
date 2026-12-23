@@ -33,8 +33,6 @@ Textures created by Hunternif and lumiscosity, via Antique Atlas 4, unless liste
 - The Nether wastes' `biome/nether/quartz/nether_quartz_1` to `_8` (quartz gems) and `biome/nether/magma/nether_magma_1`
   to `_8` (netherrack cracks) are redrawn for Parchment Atlas (MylesGit) over the Antique Atlas 4 wastes stipple, in
   the same ink and opacities, where Antique Atlas 4's quartz pyramids and magma bricks stood.
-- The setup previews `gui/guide/day`, `gui/guide/night` and `gui/guide/biomes` are pictures of the map as this mod
-  draws it, made from the Antique Atlas 4 tile textures (Hunternif, lumiscosity).
 
 The per-texture attribution guide from Antique Atlas 4 follows, unchanged:
 

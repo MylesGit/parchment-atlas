@@ -51,7 +51,7 @@ final class MapFurniture {
 			if (x < left + 22) continue;
 			g.fill(x - 1, view.top(), x + 2, view.top() + 5, halo);
 			g.fill(x, view.top(), x + 1, view.top() + 4, ink);
-			drawTickLabel(g, font, MapText.formatBlocks(wx), x + 0.5, view.top() + 7, true, soft);
+			drawLabel(g, font, MapText.formatBlocks(wx), x + 0.5, view.top() + 7, true, soft);
 		}
 		// Down the left: z coordinates.
 		long firstZ = Math.floorDiv((long) Math.ceil(view.bookToWorldZ(view.top())), step) * step;
@@ -62,12 +62,12 @@ final class MapFurniture {
 			g.fill(left, y - 1, left + 5, y + 2, halo);
 			g.fill(left, y, left + 4, y + 1, ink);
 			// The number sits under its tick, not after it: a tick in front of it read as a minus sign.
-			drawTickLabel(g, font, MapText.formatBlocks(wz), left + 2, y + 4, false, soft);
+			drawLabel(g, font, MapText.formatBlocks(wz), left + 2, y + 4, false, soft);
 		}
 	}
 
-	/** A tick's number: lettered when Map Lettering is on, otherwise in the game's font on a parchment backing. */
-	private static void drawTickLabel(GuiGraphicsExtractor g, Font font, String text, double x, int top, boolean centered, int color) {
+	/** A tick's number or another short label: lettered when Map Lettering is on, otherwise in the game's font on a parchment backing. */
+	static void drawLabel(GuiGraphicsExtractor g, Font font, String text, double x, int top, boolean centered, int color) {
 		if (centered ? MapLabels.draw(g, text, x, top, color) : MapLabels.drawAt(g, text, x, top, color)) return;
 		Component label = Component.literal(text);
 		int w = font.width(label), x0 = (int) Math.round(centered ? x - w / 2.0 : x);

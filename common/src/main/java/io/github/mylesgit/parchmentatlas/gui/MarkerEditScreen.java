@@ -300,18 +300,8 @@ public class MarkerEditScreen extends PageScreen {
 			boolean lit = isHovered() || isFocused();
 			int ink = on || lit ? Theme.ink() : Theme.inkSoft();
 			int bx = getX(), by = getY() + 2;
-			// The box: drawn by hand, so its corners are left open.
-			g.fill(bx + 1, by, bx + 8, by + 1, ink);
-			g.fill(bx + 1, by + 7, bx + 8, by + 8, ink);
-			g.fill(bx, by + 1, bx + 1, by + 7, ink);
-			g.fill(bx + 8, by + 1, bx + 9, by + 7, ink);
-			if (on) {
-				// An X just past the box's corners, like the X on a treasure map.
-				for (int k = 0; k < 10; k++) {
-					g.fill(bx - 1 + k, by - 1 + k, bx + k, by + k, Theme.ink());
-					g.fill(bx + 9 - k, by - 1 + k, bx + 10 - k, by + k, Theme.ink());
-				}
-			}
+			Ink.box(g, bx, by, ink);
+			if (on) Ink.cross(g, bx, by, Theme.ink());
 			Ink.write(g, font, Ink.word(getMessage()), bx + 12, by, ink);
 		}
 	}

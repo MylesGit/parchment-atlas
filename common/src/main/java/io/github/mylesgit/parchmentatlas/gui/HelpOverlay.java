@@ -44,7 +44,7 @@ final class HelpOverlay {
 		};
 	}
 
-	private static boolean isBound(KeyMapping mapping) {
+	static boolean isBound(KeyMapping mapping) {
 		return !Platform.get().boundKey(mapping).equals(InputConstants.UNKNOWN);
 	}
 
