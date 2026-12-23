@@ -616,13 +616,15 @@ public class MarkerEditScreen extends PageScreen {
 	public boolean keyPressed(KeyEvent event) {
 		openingKey.pressed(event.key());
 		// Still held from what opened the page: it would save it or leave it again.
-		if (openingKey.typesLetter()) return true;
+		if (openingKey.repeats()) return true;
 		boolean typingText = getFocused() instanceof EditBox || getFocused() instanceof MultiLineEditBox;
 		if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
 			// Enter on a focused button presses it; in a text box (the note too) or nowhere in particular it saves.
 			if (typingText || getFocused() == null) {
-				save();
-				return true;
+				return OpeningKey.handle(event.key(), () -> {
+					save();
+					return true;
+				});
 			}
 		}
 		// While typing the name or a search, Up/Down pick the icon before or after in the Legend and Shift+Up/Down
@@ -647,7 +649,7 @@ public class MarkerEditScreen extends PageScreen {
 			flipTo(MarkerFlip.step(flip, flipIndex, event.key() == InputConstants.KEY_PAGEUP ? -1 : 1));
 			return true;
 		}
-		// Space on a previous or next link opens another editor.
+		// Space on a previous or next link opens another editor; on the other buttons it leads back to the map.
 		return OpeningKey.handle(event.key(), () -> super.keyPressed(event));
 	}
 
@@ -659,7 +661,7 @@ public class MarkerEditScreen extends PageScreen {
 
 	@Override
 	public boolean charTyped(CharacterEvent event) {
-		return openingKey.typesLetter() || super.charTyped(event);
+		return openingKey.repeats() || super.charTyped(event);
 	}
 
 	@Override

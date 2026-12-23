@@ -436,7 +436,8 @@ public class ConfigScreen extends PageScreen {
 	@Override
 	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
 		keyboardFocus = true;
-		return super.keyPressed(event);
+		// Enter on Done leads back to the atlas.
+		return OpeningKey.handle(event.key(), () -> super.keyPressed(event));
 	}
 
 	@Override

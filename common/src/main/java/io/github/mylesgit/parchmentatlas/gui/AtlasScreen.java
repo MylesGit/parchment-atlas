@@ -129,6 +129,8 @@ public class AtlasScreen extends PageScreen {
 	private @Nullable MatchPrompt match;
 	/** The last thing done was a key press (not a mouse move): show the focused button's tooltip. */
 	private boolean keyboardFocus;
+	/** The key that led back here from another screen: held on Done, it doesn't also open the menu under the crosshair. */
+	private OpeningKey openingKey = new OpeningKey();
 
 	public AtlasScreen() {
 		super(Component.translatable("gui.parchment_atlas.title"));
@@ -2169,7 +2171,25 @@ public class AtlasScreen extends PageScreen {
 	}
 
 	@Override
+	public void added() {
+		super.added();
+		openingKey = new OpeningKey();
+	}
+
+	@Override
+	public boolean keyReleased(KeyEvent event) {
+		openingKey.released(event.key());
+		return super.keyReleased(event);
+	}
+
+	@Override
 	public boolean keyPressed(KeyEvent event) {
+		openingKey.pressed(event.key());
+		// Any key may open another screen, such as Enter on a menu's Add marker.
+		return openingKey.repeats() || OpeningKey.handle(event.key(), () -> handleKey(event));
+	}
+
+	private boolean handleKey(KeyEvent event) {
 		// The setup takes every key until it's done or skipped.
 		if (setup != null) return setup.keyPressed(event.key());
 		// While typing in the marker search, keys belong to the search box (Esc still closes the atlas).
@@ -2297,10 +2317,7 @@ public class AtlasScreen extends PageScreen {
 		else if (key == Platform.get().boundKey(ParchmentAtlas.openKey).getValue()) onClose();
 		else if (key == InputConstants.KEY_P && portalPartner() != null) togglePortalOverlay();
 		// Letter shortcuts for the bookmarks (after the open key, so rebinding that to a letter still works).
-		else if (key == InputConstants.KEY_N) return OpeningKey.handle(key, () -> {
-			markHere();
-			return true;
-		});
+		else if (key == InputConstants.KEY_N) markHere();
 		else if (key == InputConstants.KEY_L) clickBookmark(Bookmark.LIST);
 		else if (key == InputConstants.KEY_R && event.hasShiftDown()) measureFromPointer();
 		else if (key == InputConstants.KEY_R) clickBookmark(Bookmark.RULER);

@@ -76,7 +76,7 @@ final class DiscardPrompt extends PageScreen {
 	@Override
 	public boolean keyPressed(KeyEvent event) {
 		openingKey.pressed(event.key());
-		if (openingKey.typesLetter()) return true;
+		if (openingKey.repeats()) return true;
 		// Enter or Space on Keep editing leads back to a text box.
 		return OpeningKey.handle(event.key(), () -> super.keyPressed(event));
 	}
