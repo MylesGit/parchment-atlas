@@ -119,8 +119,6 @@ public class AtlasScreen extends PageScreen {
 	private final KeyboardAim aim = new KeyboardAim(camera, this::visibleMapLeft);
 	/** The "?" overlay listing every shortcut. */
 	private static boolean helpOpen;
-	/** The first-open setup: picks how the map looks, then a page of tips. Shown once (config {@code seenGuide}). */
-	private @Nullable SetupGuide setup;
 	/** Set by Settings' Run Setup Again: the next atlas init opens the setup. */
 	private static boolean setupRequested;
 	/** The "? Shortcuts" link below the book, in screen space (0 width when not shown). */
@@ -152,7 +150,7 @@ public class AtlasScreen extends PageScreen {
 			AtlasStorage storage = ParchmentAtlas.storage();
 			if (!AtlasConfig.get().seenGuide && storage != null) {
 				if (!hasOwnMarkers(storage)) {
-					openSetup();
+					setupRequested = true;
 				} else {
 					// Players who had the atlas before the setup existed: say once that it's there.
 					AtlasConfig.get().seenGuide = true;
@@ -160,12 +158,8 @@ public class AtlasScreen extends PageScreen {
 					notice(Component.translatable("gui.parchment_atlas.setup.new_notice"), this::openSetup, SETUP_NOTICE_MILLIS);
 				}
 			}
-			Notice update = storage != null ? UpdateNotice.take(setup != null) : null;
+			Notice update = storage != null ? UpdateNotice.take(setupRequested) : null;
 			if (update != null) show(update);
-		}
-		if (setupRequested) {
-			setupRequested = false;
-			openSetup();
 		}
 		if (focusRequest != null) {
 			// Opened from a link in chat: the spot it names, on your own dimension's map.
@@ -195,6 +189,11 @@ public class AtlasScreen extends PageScreen {
 			Marker skull = death.marker();
 			notice(Component.translatable("gui.parchment_atlas.death_notice", skull.x(), skull.z()),
 				() -> goToMarker(skull, death.dimension()), DEATH_NOTICE_MILLIS);
+		}
+		// Last, as the setup guide is a screen of its own and takes this one's place.
+		if (setupRequested) {
+			setupRequested = false;
+			openSetup();
 		}
 	}
 
@@ -277,9 +276,9 @@ public class AtlasScreen extends PageScreen {
 		match = entry == null ? null : new MatchPrompt(entry, b -> addRenderableWidget(b), this::answerMatch);
 	}
 
-	/** Whether the question is up: there's an atlas to offer and nothing else (setup, shortcuts, a menu) is in front. */
+	/** Whether the question is up: there's an atlas to offer and nothing else (shortcuts, a menu) is in front. */
 	private boolean matchShown() {
-		return match != null && setup == null && !helpOpen && contextMenu == null;
+		return match != null && !helpOpen && contextMenu == null;
 	}
 
 	private void answerMatch(MatchPrompt.Choice choice) {
@@ -526,16 +525,9 @@ public class AtlasScreen extends PageScreen {
 	private static final long SETUP_NOTICE_MILLIS = 12000;
 
 	private void openSetup() {
-		setup = new SetupGuide(font, this::closeSetup);
 		helpOpen = false;
 		list.setOpen(false);
-		if (searchBox != null) Widgets.setVisible(searchBox, false);
-	}
-
-	private void closeSetup() {
-		setup = null;
-		AtlasConfig.get().seenGuide = true;
-		AtlasConfig.save();
+		minecraft.gui.setScreen(SetupGuide.first(this));
 	}
 
 	/** Set by {@link #openAt}: where the next atlas init centers the map. */
@@ -559,14 +551,6 @@ public class AtlasScreen extends PageScreen {
 	/** Opens the setup the next time the atlas opens (or now, if Settings was opened from it). */
 	public static void requestSetup() {
 		setupRequested = true;
-	}
-
-	/** The setup's choice steps sit on the left page, inside the map's frame. */
-	private void drawSetup(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-		if (setup == null) return;
-		int dockX = toScreenX(MAP_X) + 4, dockY = toScreenY(MAP_Y) + 4;
-		int dockMaxW = toScreenX(bookW / 2.0) - dockX - 4;
-		setup.draw(g, width, height, dockX, dockY, dockMaxW, mouseX, mouseY);
 	}
 
 	/** The shown dimension's name, right of the dimension tabs (the tabs themselves are icons). */
@@ -705,8 +689,9 @@ public class AtlasScreen extends PageScreen {
 	}
 
 	/**
-	 * Draws the atlas behind the marker editor with its pages blank: the book, the bookmarks and dimension tabs, the
-	 * caption under it. The editor writes on the pages. The mouse is on the editor, so nothing here shows as hovered.
+	 * Draws the atlas behind the marker editor and the setup guide, with its pages blank: the book, the bookmarks and
+	 * dimension tabs, the caption under it. Those screens write on the pages and have the mouse, so nothing here shows
+	 * as hovered.
 	 */
 	void extractBlankPages(GuiGraphicsExtractor g, int screenW, int screenH) {
 		fitTo(screenW, screenH);
@@ -812,6 +797,11 @@ public class AtlasScreen extends PageScreen {
 		if (storage == null) return List.of();
 		double[] origin = distanceOrigin();
 		return MarkerFlip.order(storage.markers().in(dimension), origin[0], origin[1]);
+	}
+
+	/** The middle of a bookmark on screen, up and down, or -1 where it doesn't apply. */
+	int bookmarkY(Bookmark b) {
+		return available(b) ? toScreenY(b.middle()) : -1;
 	}
 
 	private boolean inMap(double bx, double by) {
@@ -982,7 +972,7 @@ public class AtlasScreen extends PageScreen {
 		pushBook(g);
 		BookRenderer.drawFrame(BookRenderer.of(g), 0, 0, bookW, bookH);
 		if (AtlasConfig.get().showScaleBar) MapFurniture.drawScaleBar(g, font, view, scaleBarX());
-		boolean overlay = helpOpen || setup != null;
+		boolean overlay = helpOpen;
 		drawZoomButtons(g, !overlay && hover instanceof Hit.Zoom(int direction) ? direction : 0);
 		drawZoomLabel(g);
 		drawNotice(g, storage, bx, by);
@@ -1006,7 +996,6 @@ public class AtlasScreen extends PageScreen {
 
 		drawMatch(g);
 		drawWidgets(g);
-		drawSetup(g, mouseX, mouseY);
 		if (list.isOpen() && searchBox != null && searchBox.getValue().isEmpty() && !searchBox.isFocused()) {
 			g.text(font, list.searchPlaceholder(), searchBox.getX(), searchBox.getY(), Theme.inkSoft() & 0x99FFFFFF, false);
 		}
@@ -1020,7 +1009,7 @@ public class AtlasScreen extends PageScreen {
 		} else if (helpLinkHovered) {
 			tooltip = List.of(Component.translatable("gui.parchment_atlas.help.link_tooltip").getVisualOrderText());
 		} else if (overlay || contextMenu != null) {
-			tooltip = null; // no tooltips over the shortcut list, the guide or an open menu
+			tooltip = null; // no tooltips over the shortcut list or an open menu
 		} else {
 			tooltip = tooltip(hover, dimension);
 		}
@@ -1745,7 +1734,7 @@ public class AtlasScreen extends PageScreen {
 
 	/**
 	 * Something on the atlas the cursor can be over. Hover, tooltips and clicks all ask {@link #hitAt}, so they
-	 * always agree on what's there. Overlays (the setup, the shortcut list, a menu, the "Use that atlas?" question)
+	 * always agree on what's there. Overlays (the shortcut list, a menu, the "Use that atlas?" question)
 	 * sit above all of this and are handled before it.
 	 */
 	private sealed interface Hit {
@@ -1870,10 +1859,6 @@ public class AtlasScreen extends PageScreen {
 			return true;
 		}
 
-		if (setup != null) {
-			if (left) setup.mouseClicked(event.x(), event.y());
-			return true;
-		}
 		if (left && helpLinkX1 > helpLinkX0 && event.x() >= helpLinkX0 && event.x() < helpLinkX1 && event.y() >= helpLinkY - 1 && event.y() < helpLinkY + 10) {
 			helpOpen = !helpOpen;
 			return true;
@@ -2162,8 +2147,6 @@ public class AtlasScreen extends PageScreen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
-		// The setup takes every key until it's done or skipped.
-		if (setup != null) return setup.keyPressed(event.key());
 		// While typing in the marker search, keys belong to the search box (Esc still closes the atlas).
 		int key = event.key();
 		boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;

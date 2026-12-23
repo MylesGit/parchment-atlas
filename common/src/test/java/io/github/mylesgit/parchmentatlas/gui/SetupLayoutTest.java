@@ -1,0 +1,59 @@
+package io.github.mylesgit.parchmentatlas.gui;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The setup guide's pages fit the open book on small windows and stay readable on big ones. */
+class SetupLayoutTest {
+	/** The writable part of the book at 1920x1080 with GUI Scale 4, and at the smallest window, 320x240. */
+	private static final int[] USUAL = {41, 26, 439, 238, 240}, SMALLEST = {28, 24, 292, 212, 160};
+	private static final int[][] AREAS = {USUAL, SMALLEST, {60, 30, 900, 480, 480}};
+
+	@Test
+	void theColumnsStayOnTheirPagesAndOffTheFold() {
+		for (int[] area : AREAS) {
+			SetupLayout l = SetupLayout.of(area);
+			assertTrue(l.left() > area[0] && l.left() + l.width() < area[4], "left page");
+			assertTrue(l.right() > area[4] && l.right() + l.width() < area[2], "right page");
+			assertTrue(l.top() > area[1] && l.bottom() < area[3]);
+			assertTrue(l.width() <= SetupLayout.MAX_WIDTH);
+		}
+	}
+
+	@Test
+	void picturesAndRowsShareThePageWithoutReachingTheButtons() {
+		for (int[] area : AREAS) {
+			SetupLayout l = SetupLayout.of(area);
+			for (int lines = 5; lines <= 12; lines++) {
+				SetupLayout.Share share = SetupLayout.share(l.room(), lines, l.width() / 2);
+				assertTrue(share.rowsTop() + lines * share.pitch() <= l.room(), lines + " lines in " + l.room());
+				assertTrue(share.art() == 0 || share.art() >= SetupLayout.MIN_ART);
+			}
+		}
+	}
+
+	@Test
+	void theUsualBookShowsAPictureOverTheRowsOfEachPage() {
+		int room = SetupLayout.of(USUAL).room();
+		assertTrue(SetupLayout.share(room, 6, 90).art() > 50, "The Page");
+		assertTrue(SetupLayout.share(room, 7, 90).art() > 40, "Markers");
+	}
+
+	@Test
+	void thePictureGoesWhenTheRowsNeedTheRoom() {
+		SetupLayout.Share share = SetupLayout.share(100, 9, 80);
+		assertEquals(0, share.art());
+		assertEquals(0, share.rowsTop());
+	}
+
+	@Test
+	void theTwoPairsOfSwatchesFitAboveBiomeBlend() {
+		for (int[] area : AREAS) {
+			SetupLayout l = SetupLayout.of(area);
+			int pair = SetupLayout.HEADING_H + l.swatchHeight(14) + SetupLayout.NAME_H + SetupLayout.GAP / 2;
+			assertTrue(2 * pair + 12 <= l.room() + 4, "room " + l.room());
+		}
+	}
+}
