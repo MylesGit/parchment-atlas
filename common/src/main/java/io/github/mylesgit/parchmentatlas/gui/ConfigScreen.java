@@ -26,8 +26,6 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.BooleanSupplier;
-import java.util.function.IntFunction;
 
 /**
  * Settings on a parchment page, in tabs (General, Map, Markers, Trails): each setting is a button that cycles
@@ -41,29 +39,8 @@ public class ConfigScreen extends PageScreen {
 	/** The ↺ at the end of a changed setting's row. */
 	private static final int RESET_W = 16;
 
-	/**
-	 * One setting's row: its name's translation key (which takes the value as its argument), how each value reads,
-	 * the setting (see {@link Settings}: its tab, values and what changes with it), its tooltip, and when it applies
-	 * (with the tooltip that says why not, otherwise).
-	 */
-	private record Setting(String labelKey, IntFunction<Component> valueText, Settings.Setting value, String tooltipKey,
-			BooleanSupplier applies, @Nullable String notApplicableKey) {
-		Setting(String labelKey, IntFunction<Component> valueText, Settings.Setting value, String tooltipKey) {
-			this(labelKey, valueText, value, tooltipKey, () -> true, null);
-		}
-
-		Tab tab() {
-			return value.tab();
-		}
-
-		/** "Theme: Night", as the row's button reads. */
-		Component label() {
-			return Component.translatable(labelKey, valueText.apply(value.get(AtlasConfig.get())));
-		}
-	}
-
 	/** A setting's button, kept so its text and grayed-out state can follow other settings. */
-	private record Row(Setting setting, SettingButton button, InkButton reset) {
+	private record Row(SettingText setting, SettingButton button, InkButton reset) {
 	}
 
 	private final List<Row> rows = new ArrayList<>();
@@ -94,86 +71,12 @@ public class ConfigScreen extends PageScreen {
 		this.parent = parent;
 	}
 
-	/** Values read from a translation key per value: {@code key.0}, {@code key.1}... */
-	private static IntFunction<Component> numbered(String key) {
-		return v -> Component.translatable(key + "." + v);
-	}
-
-	/** Values read from an enum's names: {@code key.small}, {@code key.normal}... */
-	private static IntFunction<Component> named(String key, Enum<?>[] values) {
-		return v -> Component.translatable(key + "." + values[v].name().toLowerCase(Locale.ROOT));
-	}
-
-	/** A switch whose two values have names of their own. */
-	private static IntFunction<Component> either(String offKey, String onKey) {
-		return v -> Component.translatable(v != 0 ? onKey : offKey);
-	}
-
-	private static final IntFunction<Component> ON_OFF = v -> onOff(v != 0);
-
-	private static IntFunction<Component> percent() {
-		return v -> Component.literal(v + "%");
-	}
-
-	private List<Setting> settings() {
-		AtlasConfig c = AtlasConfig.get();
-		String k = "gui.parchment_atlas.settings.";
-		List<Setting> list = new ArrayList<>();
-		BooleanSupplier biomes = () -> c.biomeColors;
-		BooleanSupplier trailsOn = () -> c.trails != 0;
-		list.add(new Setting(k + "theme", either(k + "theme.light", k + "theme.dark"), Settings.DARK_MODE, k + "theme.tooltip"));
-		list.add(new Setting(k + "map_colors", either(k + "map_colors.parchment", k + "map_colors.biomes"), Settings.BIOME_COLORS, k + "map_colors.tooltip"));
-		list.add(new Setting(k + "biome_blend", numbered(k + "biome_blend"), Settings.BIOME_BLEND, k + "biome_blend.tooltip",
-			biomes, k + "biome_blend.needs_biomes"));
-		list.add(new Setting(k + "portal_overlay", ON_OFF, Settings.PORTAL_OVERLAY, k + "portal_overlay.tooltip"));
-		list.add(new Setting(k + "map_lettering", either(k + "map_lettering.minecraft", k + "map_lettering.atlas"), Settings.MAP_LETTERING, k + "map_lettering.tooltip",
-			() -> !MapLabels.plainLanguage(), k + "map_lettering.plain_language"));
-		list.add(new Setting(k + "torn_edge", ON_OFF, Settings.TORN_EDGE, k + "torn_edge.tooltip"));
-		list.add(new Setting(k + "book_crease", ON_OFF, Settings.BOOK_CREASE, k + "book_crease.tooltip"));
-		list.add(new Setting(k + "show_player", either(k + "show_player.hidden", k + "show_player.shown"), Settings.SHOW_PLAYER, k + "show_player.tooltip"));
-		BooleanSupplier minimapOn = () -> c.minimap;
-		String needsMinimap = k + "minimap.needs_minimap";
-		list.add(new Setting(k + "minimap", ON_OFF, Settings.MINIMAP, k + "minimap.tooltip"));
-		list.add(new Setting(k + "minimap_shape", named(k + "minimap_shape", AtlasConfig.MinimapShape.values()), Settings.MINIMAP_SHAPE,
-			k + "minimap_shape.tooltip", minimapOn, needsMinimap));
-		list.add(new Setting(k + "minimap_size", numbered(k + "minimap_size"), Settings.MINIMAP_SIZE, k + "minimap_size.tooltip", minimapOn, needsMinimap));
-		list.add(new Setting(k + "minimap_zoom", numbered(k + "minimap_zoom"), Settings.MINIMAP_ZOOM, k + "minimap_zoom.tooltip", minimapOn, needsMinimap));
-		list.add(new Setting(k + "minimap_corner", named(k + "minimap_corner", AtlasConfig.MinimapCorner.values()), Settings.MINIMAP_CORNER,
-			k + "minimap_corner.tooltip", minimapOn, needsMinimap));
-		list.add(new Setting(k + "minimap_coordinates", ON_OFF, Settings.MINIMAP_COORDINATES, k + "minimap_coordinates.tooltip", minimapOn, needsMinimap));
-		list.add(new Setting(k + "minimap_rotation", either(k + "minimap_rotation.north", k + "minimap_rotation.with_you"), Settings.MINIMAP_ROTATE,
-			k + "minimap_rotation.tooltip", () -> c.minimap && !VanillaOptions.reduceMotion(), k + "minimap_rotation.needs"));
-		list.add(new Setting(k + "minimap_map_opacity", percent(), Settings.MINIMAP_MAP_OPACITY, k + "minimap_map_opacity.tooltip", minimapOn, needsMinimap));
-		list.add(new Setting(k + "minimap_rim_opacity", percent(), Settings.MINIMAP_RIM_OPACITY, k + "minimap_rim_opacity.tooltip", minimapOn, needsMinimap));
-		list.add(new Setting(k + "trails", numbered(k + "trails"), Settings.TRAILS, k + "trails.tooltip"));
-		list.add(new Setting(k + "trail_color", numbered(k + "trail_color"), Settings.TRAIL_COLOR, k + "trail_color.tooltip",
-			trailsOn, k + "trails.needs_trails"));
-		list.add(new Setting(k + "trail_length", numbered(k + "trail_length"), Settings.TRAIL_LENGTH, k + "trail_length.tooltip",
-			trailsOn, k + "trails.needs_trails"));
-		list.add(new Setting(k + "book_size", percent(), Settings.BOOK_SIZE, k + "book_size.tooltip"));
-		list.add(new Setting(k + "marker_size", named(k + "marker_size", AtlasConfig.MarkerSize.values()), Settings.MARKER_SIZE, k + "marker_size.tooltip"));
-		list.add(new Setting(k + "death_markers", named(k + "death_markers", AtlasConfig.DeathMarkers.values()), Settings.DEATH_MARKERS, k + "death_markers.tooltip"));
-		list.add(new Setting(k + "autosave", v -> Component.literal(Integer.toString(v)), Settings.AUTOSAVE, k + "autosave.tooltip"));
-		list.add(new Setting(k + "scale_bar", ON_OFF, Settings.SCALE_BAR, k + "scale_bar.tooltip"));
-		list.add(new Setting(k + "edge_coordinates", ON_OFF, Settings.EDGE_COORDINATES, k + "edge_coordinates.tooltip"));
-		list.add(new Setting(k + "atlas_sounds", ON_OFF, Settings.ATLAS_SOUNDS, k + "atlas_sounds.tooltip"));
-		list.add(new Setting(k + "cursor_info", ON_OFF, Settings.CURSOR_INFO, k + "cursor_info.tooltip"));
-		list.add(new Setting(k + "update_notice", ON_OFF, Settings.UPDATE_NOTICE, k + "update_notice.tooltip"));
-		list.add(new Setting(k + "reduce_motion", numbered(k + "reduce_motion"), Settings.REDUCE_MOTION, k + "reduce_motion.tooltip"));
-		list.add(new Setting(k + "marker_labels", numbered(k + "marker_labels"), Settings.MARKER_LABELS, k + "marker_labels.tooltip"));
-		list.add(new Setting(k + "label_size", v -> Component.literal(AtlasConfig.LABEL_SIZES[v] + "%"), Settings.LABEL_SIZE, k + "label_size.tooltip",
-			() -> c.markerLabels != 0, k + "label_size.needs_labels"));
-		list.add(new Setting(k + "chat_links", ON_OFF, Settings.CHAT_LINKS, k + "chat_links.tooltip"));
-		list.add(new Setting(k + "crosshair_snap", ON_OFF, Settings.CROSSHAIR_SNAP, k + "crosshair_snap.tooltip"));
-		return list;
-	}
-
 	/** Rows on the tallest tab, so the page keeps one size as you switch tabs. */
-	private static int maxRows(List<Setting> settings) {
+	private static int maxRows(List<SettingText> settings) {
 		int max = 0;
 		for (Tab tab : Tab.values()) {
 			int n = 0;
-			for (Setting s : settings) if (s.tab() == tab) n++;
+			for (SettingText s : settings) if (s.tab() == tab) n++;
 			if (tab == Tab.TRAILS || tab == Tab.MARKERS || tab == Tab.GENERAL) n++; // Clear Trails, Share Markers, Run Setup Again with World Atlases
 			if (tab == Tab.MARKERS) n++; // Share Map
 			max = Math.max(max, n);
@@ -190,7 +93,7 @@ public class ConfigScreen extends PageScreen {
 	protected void init() {
 		super.init();
 		tips.clear();
-		List<Setting> settings = settings();
+		List<SettingText> settings = SettingText.all();
 		int rowCount = maxRows(settings);
 		// The title goes only if the page wouldn't fit otherwise (the smallest windows).
 		titleShown = pageHeight(rowCount, true) <= height - 4;
@@ -217,7 +120,7 @@ public class ConfigScreen extends PageScreen {
 
 		rows.clear();
 		trailColorButton = null;
-		for (Setting s : settings) {
+		for (SettingText s : settings) {
 			if (s.tab() != currentTab) continue;
 			SettingButton button = new SettingButton(x0, y, PAGE_W - RESET_W - 2, 20, s, b -> step(s, 1));
 			addRenderableWidget(button);
@@ -390,8 +293,8 @@ public class ConfigScreen extends PageScreen {
 	}
 
 	/** Steps a setting forward (+1) or back (-1), then updates every row: one setting can switch others on or off. */
-	private void step(Setting s, int direction) {
-		if (!s.applies().getAsBoolean()) return;
+	private void step(SettingText s, int direction) {
+		if (!s.applicable()) return;
 		s.value().step(AtlasConfig.get(), direction);
 		refreshRows();
 	}
@@ -399,8 +302,8 @@ public class ConfigScreen extends PageScreen {
 	private void refreshRows() {
 		AtlasConfig config = AtlasConfig.get();
 		for (Row row : rows) {
-			Setting s = row.setting();
-			boolean applies = s.applies().getAsBoolean();
+			SettingText s = row.setting();
+			boolean applies = s.applicable();
 			row.button().active = applies;
 			row.button().setMessage(s.label());
 			MutableComponent tip = Component.translatable(s.tooltipKey());
@@ -466,9 +369,9 @@ public class ConfigScreen extends PageScreen {
 	 * see how many choices there are and where this one sits among them.
 	 */
 	private static final class SettingButton extends InkButton {
-		private final Setting setting;
+		private final SettingText setting;
 
-		SettingButton(int x, int y, int width, int height, Setting setting, OnPress onPress) {
+		SettingButton(int x, int y, int width, int height, SettingText setting, OnPress onPress) {
 			super(x, y, width, height, setting.label(), onPress, false);
 			this.setting = setting;
 		}
@@ -530,10 +433,6 @@ public class ConfigScreen extends PageScreen {
 			if (open) g.fill(tx, ty + 10, tx + w, ty + 11, Theme.ink());
 			else if (lit) g.fill(tx, ty + 10, tx + w, ty + 11, Theme.hover());
 		}
-	}
-
-	private static Component onOff(boolean value) {
-		return value ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF;
 	}
 
 	@Override

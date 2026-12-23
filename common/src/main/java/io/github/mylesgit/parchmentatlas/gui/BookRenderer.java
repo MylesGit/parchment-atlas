@@ -54,9 +54,14 @@ public final class BookRenderer {
 
 	/** Plain paper (no shading) in the current theme, to lay under the map before {@link #drawShade}. */
 	public static int plainPaper() {
+		return plainPaper(Theme.dark());
+	}
+
+	/** Plain paper as one of the themes has it, whichever is in use. */
+	static int plainPaper(boolean dark) {
 		Theme.Shade shade = Theme.shade(BOOK);
 		int paper = shade == null ? 0xFFE7CC99 : shade.paper();
-		return Theme.dark() ? Theme.paper(paper) : paper;
+		return dark ? Theme.paper(paper) : paper;
 	}
 
 	/** The page border drawn over the map, so the map's edges fade into the parchment. */
