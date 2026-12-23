@@ -29,6 +29,11 @@ public abstract class PageScreen extends Screen {
 		super.extractRenderState(g, mouseX, mouseY, delta);
 	}
 
+	/** Draws the screen as if the mouse were elsewhere, for one that's behind another. */
+	protected final void extractWithoutMouse(GuiGraphicsExtractor g) {
+		extractRenderState(g, -1, -1, 0);
+	}
+
 	@Override
 	public final void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		drawBackdrop(g);

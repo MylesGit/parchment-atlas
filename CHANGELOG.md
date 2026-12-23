@@ -16,6 +16,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - `Ctrl+Z` always takes back the latest thing you did. After adding a shared map or using an earlier atlas, making a marker a to-do or dropping in a marker file no longer makes it undo the map or the atlas switch first.
 - A notice that offers an undo goes away once that's been undone or you've done something else, instead of coming back and undoing a different change when clicked.
 - Turning through markers in the editor (`Page Up` / `Page Down`) saves only the ones you change. Just looking at a marker no longer changes your recent icons, or saves the ground's height to a marker that had none.
+- The marker editor has a *Cancel* button next to *Done*. Like `Esc`, it goes back to the map without saving what you changed on that page. *Delete* is drawn like them, in red.
+- Leaving the marker editor with unsaved changes, with *Cancel* or `Esc`, asks whether to discard them first.
 - The marker editor always opens ready to type the name. After `Tab` or an arrow key on the map, typing used to go into the note instead.
 - Undoing or redoing *Make a to-do* says so (`Undid making "Chest" a to-do`) instead of `Undid reopening "Chest"`, and so does unticking *To-do* in the editor.
 - `N` on the map no longer puts an "n" at the start of the new marker's name. The space bar on *Rename* in World Atlases, or on the editor's previous and next links, no longer adds a space either.

@@ -72,7 +72,7 @@ servers. Nothing is installed or sent server-side.
 | Teleport to a marker | right-click it and pick *Teleport here* (needs cheats on or operator, and the marker in your dimension) |
 | Add a marker | right-click the map and pick *Add marker here*, or double-click the map |
 | Mark where you're standing | `N` |
-| Edit a marker | click it. The editor opens across the book: name, note and *To-do* on the left page with a small map of the spot and *X Y Z* to type or paste into; the *Legend* of icons on the right, with a search and the *Default / Colored* switch. `↑` `↓` pick the icon, `Shift+↑` `↓` toggle *Colored*, `Page Up` / `Page Down` turn to the previous or next marker |
+| Edit a marker | click it. The editor opens across the book: name, note and *To-do* on the left page with a small map of the spot and *X Y Z* to type or paste into; the *Legend* of icons on the right, with a search and the *Default / Colored* switch. `↑` `↓` pick the icon, `Shift+↑` `↓` toggle *Colored*, `Page Up` / `Page Down` turn to the previous or next marker. *Done* (`Enter`) saves; *Cancel* (`Esc`) goes back without saving, and asks first if you changed something |
 | Markers on top of each other | at the closest zoom, clicking (or right-clicking) a spot with several markers asks which one you mean |
 | Move a marker | drag it (not while markers are locked) |
 | Lock markers so they can't be dragged by accident | `K`, or the padlock bookmark (right side); while locked, dragging a marker moves the map and a click still opens it |
