@@ -140,21 +140,22 @@ final class SetupGuide {
 	// ---- drawing -----------------------------------------------------------------------------------------------------
 
 	/**
-	 * Draws the card with its page's top-left at (dockX, dockY), on the left page of the book.
+	 * Draws the card with its page's top-left at (dockX, dockY), on the left page of the book, or as near to that as
+	 * the screen has room for (see {@link CardPlace}).
 	 */
 	void draw(GuiGraphicsExtractor g, int screenW, int screenH, int dockX, int dockY, int dockMaxW, int mouseX, int mouseY) {
 		hits.clear();
 		int inset = BookRenderer.PAGE_INSET_X;
 		// One size and one place for every step, so the card doesn't jump around as you go: as tall as the tallest
-		// step, on the left page so the map stays in view.
-		int w = Math.min(CARD_W, dockMaxW - 2 * inset);
+		// step, on the left page so the map stays in view. On a small screen it moves up, then gets wider, to fit.
+		int insetY = BookRenderer.PAGE_INSET_TOP + BookRenderer.PAGE_INSET_BOTTOM;
+		CardPlace card = CardPlace.fit(screenW, screenH, dockX, dockY, Math.min(CARD_W + 2 * inset, dockMaxW),
+			pageW -> tallestStep(pageW - 2 * inset) + insetY);
+		int w = card.w() - 2 * inset, h = card.h() - insetY;
 		List<FormattedCharSequence> body = bodyText(step, w);
-		int h = 0;
-		for (Step s : Step.values()) h = Math.max(h, height(s, w, bodyText(s, w)));
-		int x0 = dockX + inset;
-		int y0 = dockY + BookRenderer.PAGE_INSET_TOP;
-		BookRenderer.drawPage(BookRenderer.of(g), x0 - inset, y0 - BookRenderer.PAGE_INSET_TOP, w + 2 * inset,
-			h + BookRenderer.PAGE_INSET_TOP + BookRenderer.PAGE_INSET_BOTTOM);
+		int x0 = card.x() + inset;
+		int y0 = card.y() + BookRenderer.PAGE_INSET_TOP;
+		BookRenderer.drawPage(BookRenderer.of(g), card.x(), card.y(), card.w(), card.h());
 		int ink = Theme.ink(), soft = Theme.inkSoft();
 
 		Component title = Component.translatable(K + step.name().toLowerCase(java.util.Locale.ROOT) + ".title");
@@ -206,6 +207,12 @@ final class SetupGuide {
 		String key = K + step.name().toLowerCase(java.util.Locale.ROOT) + ".body";
 		if (step != Step.PAPER) return List.of();
 		return font.split(Component.translatable(key), w);
+	}
+
+	private int tallestStep(int w) {
+		int h = 0;
+		for (Step s : Step.values()) h = Math.max(h, height(s, w, bodyText(s, w)));
+		return h;
 	}
 
 	/** A step's height, measured with Biome Blend showing so the Map Colors card never grows. */
