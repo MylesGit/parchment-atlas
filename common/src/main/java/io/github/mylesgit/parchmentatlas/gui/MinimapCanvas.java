@@ -26,6 +26,8 @@ final class MinimapCanvas {
 	private static @Nullable NativeImage image;
 	private static @Nullable GuiTexture texture;
 	private static int imageSize;
+	/** Where the image is put together, kept because a moving map needs it every frame. */
+	private static int[] pixels = {};
 	/** What the image shows now; it is only put together again when one of these changes. */
 	private static int lastOriginX, lastOriginY, lastPaper, lastScale, lastGuiScale, lastMapSize;
 	private static boolean lastRound;
@@ -58,11 +60,13 @@ final class MinimapCanvas {
 			image = img;
 			texture = tex;
 			imageSize = size;
+			pixels = new int[size * size];
 			lastRegions = null;
 		}
 		if (lastRegions == null || turn != lastTurn || originX != lastOriginX || originY != lastOriginY || paper != lastPaper || scale != lastScale
 			|| gs != lastGuiScale || v.size() != lastMapSize || v.round() != lastRound || !Arrays.equals(regions, lastRegions)) {
-			Pixels.write(img, paint(v, regions, columns, originX, originY, scale, paper, turn));
+			paint(pixels, v, regions, columns, originX, originY, scale, paper, turn);
+			Pixels.write(img, pixels);
 			lastTurn = turn;
 			tex.upload();
 			lastRegions = regions.clone();
@@ -77,14 +81,19 @@ final class MinimapCanvas {
 		GuiTexture.blit(g, ID, v.x0(), v.y0(), 0.0F, 0.0F, v.size(), v.size(), v.size(), v.size(), alpha << 24 | 0xFFFFFF);
 	}
 
-	/** The image's pixels, in its own order (see {@link Pixels#swap}). The parameters are {@link #draw}'s. */
-	static int[] paint(Minimap.View v, int[] @Nullable [] regions, int columns, int originX, int originY, int scale, int paper, double turn) {
+	/**
+	 * Works out the image's pixels, in its own order (see {@link Pixels#swap}). The other parameters are {@link #draw}'s.
+	 *
+	 * @param pixels every pixel of the image; what was in it doesn't matter
+	 */
+	static void paint(int[] pixels, Minimap.View v, int[] @Nullable [] regions, int columns, int originX, int originY, int scale, int paper,
+		double turn) {
 		int gs = v.gs(), size = v.size() * gs;
 		// Turned, a corner of the square looks at the map up to half its diagonal from the middle.
 		int beyond = turn == 0 ? 0 : size / 2 + 2, rows = regions.length / columns;
 		Axis across = Axis.of(originX, scale, beyond, size), down = Axis.of(originY, scale, beyond, size);
 		int[] art = art(regions, columns, rows, across, down, paper);
-		int[] pixels = new int[size * size]; // see-through where the map isn't
+		Arrays.fill(pixels, 0); // see-through where the map isn't
 		double cos = Math.cos(turn), sin = Math.sin(turn), half = size / 2.0;
 		int[] line = new int[size];
 		int lineStart = -1; // where in art the row that line shows starts
@@ -113,7 +122,6 @@ final class MinimapCanvas {
 				}
 			}
 		}
-		return pixels;
 	}
 
 	/**
