@@ -58,6 +58,7 @@ servers. Nothing is installed or sent server-side.
 | Show / hide the minimap | no key by default; set one under Controls → Miscellaneous |
 | Zoom the minimap | no keys by default; set *Zoom Minimap In* / *Out* under Controls → Miscellaneous |
 | Enlarge the minimap for a moment | hold `N` (*Enlarge Minimap (Hold)*, rebindable under Controls → Miscellaneous) |
+| Close the *Parchment Atlas was updated* notice | its X, or `X` (*Update Notice* on the settings' General tab turns it off for good) |
 | See every shortcut | `?`, or *? Shortcuts* under the book |
 | Pan | drag with the left mouse button, or arrow keys / WASD |
 | Zoom | scroll wheel (zooms around the cursor; a touchpad's small scrolls add up to one step), `+` / `-` (or `=` / `_`), or the + and − buttons on the map (the zoom level shows next to them) |
@@ -104,6 +105,7 @@ Settings are on five tabs, with *Reset This Tab* at the bottom (it asks for a se
 | General | Book Size | how much of the screen the atlas fills |
 | General | Autosave | how often the map is saved, in minutes (it also saves when you close the atlas or leave) |
 | General | Scale Bar, Edge Coordinates, Atlas Sounds, Cursor Info | on / off |
+| General | Update Notice | on / off: says once, in the atlas, that the mod was updated |
 | General | Reduce Motion | Like the Game (on when the game's Screen Effects are at 0%), On, Off: keeps the minimap north-up |
 | Map | Theme | Parchment, Night |
 | Map | Map Colors | Ink Only (the classic look), Biomes |

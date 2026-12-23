@@ -9,8 +9,8 @@ import java.net.URI;
 
 /**
  * "Parchment Atlas was updated": one line in the notice strip the first time the atlas opens after the mod was
- * updated, which opens the changelog when clicked. Never on a fresh install (the setup shows then), and never more
- * than once a version.
+ * updated, which opens the changelog when clicked and has an X to close it. Never on a fresh install (the setup
+ * shows then), and never more than once a version. The Update Notice setting turns it off.
  */
 final class UpdateNotice {
 	/** Where "what's new" is: the changelog, which says what each version changed for players. */
@@ -29,7 +29,7 @@ final class UpdateNotice {
 		config.lastVersion = version;
 		AtlasConfig.save();
 		if (!tell) return null;
-		return Notice.timed(Component.translatable("gui.parchment_atlas.updated", version), () -> OpenInSystem.open(CHANGELOG), MILLIS);
+		return Notice.timed(Component.translatable("gui.parchment_atlas.updated", version), () -> OpenInSystem.open(CHANGELOG), MILLIS).withClose();
 	}
 
 	/** Whether the atlas hasn't been opened with this version yet. */
@@ -37,8 +37,8 @@ final class UpdateNotice {
 		return !version.isEmpty() && !version.equals(config.lastVersion);
 	}
 
-	/** Whether a new version is worth a mention: not to someone who only just installed the mod. */
+	/** Whether to mention a new version: not with the setting off, nor to someone who only just installed the mod. */
 	static boolean tells(AtlasConfig config) {
-		return config.seenGuide;
+		return config.updateNotice && config.seenGuide;
 	}
 }

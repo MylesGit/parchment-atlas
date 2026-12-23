@@ -1,6 +1,7 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
+import io.github.mylesgit.parchmentatlas.Settings;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -24,5 +25,12 @@ class UpdateNoticeTest {
 		assertFalse(UpdateNotice.tells(config));
 		config.seenGuide = true;
 		assertTrue(UpdateNotice.tells(config));
+	}
+
+	@Test
+	void theSettingTurnsItOff() {
+		config.seenGuide = true;
+		Settings.UPDATE_NOTICE.flip(config);
+		assertFalse(UpdateNotice.tells(config));
 	}
 }

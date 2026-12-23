@@ -94,6 +94,8 @@ public final class AtlasConfig {
 	public boolean seenGuide = false;
 	/** The mod version the atlas was last opened with, so an update is mentioned once. Not a setting. */
 	public @org.jspecify.annotations.Nullable String lastVersion;
+	/** Say once, in the atlas, that the mod was updated. */
+	public boolean updateNotice = true;
 	/** The edge of the explored map drawn as torn paper. */
 	public boolean tornEdge = true;
 	/** The book's fold (the shading down the spine) drawn over the map, as if the atlas lay open. */

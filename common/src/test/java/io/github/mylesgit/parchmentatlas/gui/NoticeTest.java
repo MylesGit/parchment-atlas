@@ -18,12 +18,12 @@ class NoticeTest {
 	}
 
 	private static Notice added(Markers markers) {
-		return new Notice(Component.literal("Added"), () -> { }, 1000, markers.nextUndo());
+		return new Notice(Component.literal("Added"), () -> { }, 1000, markers.nextUndo(), false);
 	}
 
 	@Test
 	void showsUntilItsTimeIsUp() {
-		Notice plain = new Notice(Component.literal("Copied"), null, 1000, null);
+		Notice plain = new Notice(Component.literal("Copied"), null, 1000, null, false);
 		assertTrue(plain.live(999, null));
 		assertFalse(plain.live(1000, null));
 		assertTrue(plain.until(2000).live(1000, null));
