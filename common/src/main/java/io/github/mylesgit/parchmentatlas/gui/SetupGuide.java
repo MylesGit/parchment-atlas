@@ -412,7 +412,7 @@ final class SetupGuide extends PageScreen {
 				return;
 			}
 			int nameW = font.width(getMessage()), valueX;
-			g.text(font, getMessage(), x, y, ink, false);
+			g.text(font, getMessage().getString(), x, y, ink, false); // without the gray the game styles an inactive button's message with
 			if (lit) g.fill(x, y + 9, x + nameW, y + 10, ink);
 			if (isTick(text)) {
 				valueX = right - 9;
