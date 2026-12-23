@@ -127,8 +127,11 @@ final class SetupPreviews implements AutoCloseable {
 
 	/** The block in the middle of the Markers picture. */
 	private static final int MARKERS_X = 384, MARKERS_Z = 432;
-	/** How far back the sample's trails reach for each Trail Length: the real lengths, on the scale of a small picture. */
-	private static final double[] REACH = {55, 100, 220, Double.POSITIVE_INFINITY};
+	/** Where the sample's latest walk starts and ends, in blocks from the middle, and its length for each block it goes east. */
+	private static final int WALK_WEST = 66, WALK_EAST = 42;
+	private static final double WINDING = 1.09;
+	/** How much of the walk in view each Trail Length shows; Unlimited shows it all. */
+	private static final double[] SHOWN = {0.4, 0.65, 0.9};
 
 	/**
 	 * Two named markers, where you died and where you've walked. With names shown only when zoomed in it's zoomed in,
@@ -141,7 +144,7 @@ final class SetupPreviews implements AutoCloseable {
 			MapView view = view(iw, ih, MARKERS_X, MARKERS_Z, zoom, x, y);
 			RegionArt.Style style = RegionArt.Style.current();
 			country.draw(g, view, new RegionArt.Style(style.colors(), style.blend(), style.dark(), false));
-			if (c.trails != 0) MapArt.drawTrails(g, view, shownWalks(c.trails == 1), REACH[Math.clamp(c.trailLength, 0, REACH.length - 1)]);
+			if (c.trails != 0) MapArt.drawTrails(g, view, shownWalks(c.trails == 1), reach(c.trailLength, iw / (double) zoom));
 			float size = c.markerSize.factor;
 			if (c.deathMarkers == AtlasConfig.DeathMarkers.ALL) {
 				drawMarker(g, "custom/skull", null, view.worldToBookX(MARKERS_X - 39), view.worldToBookY(MARKERS_Z + 7), size, false);
@@ -158,6 +161,17 @@ final class SetupPreviews implements AutoCloseable {
 			g.fill(iw - zw - 4, 0, iw, 10, Theme.labelBacking());
 			g.text(font, zoomed, iw - zw - 2, 1, Theme.inkSoft(), false);
 		});
+	}
+
+	/**
+	 * How far back the sample's trails reach for a Trail Length: the real lengths on the scale of a picture
+	 * {@code blocksWide} wide, so that each one ends somewhere else in it.
+	 */
+	static double reach(int trailLength, double blocksWide) {
+		if (trailLength >= SHOWN.length) return Double.POSITIVE_INFINITY;
+		double half = blocksWide / 2, pastTheEdge = Math.max(0, WALK_EAST - half);
+		double inView = Math.min(WALK_EAST, half) + Math.min(WALK_WEST, half);
+		return WINDING * (pastTheEdge + SHOWN[Math.max(0, trailLength)] * inView);
 	}
 
 	/** A sample marker's name. */
@@ -178,7 +192,7 @@ final class SetupPreviews implements AutoCloseable {
 		int[][][] sessions = {
 			{{-44, -4}, {-28, 2}, {-8, -1}, {10, 1}, {30, -4}, {46, -1}},
 			{{-46, 12}, {-24, 7}, {-4, 11}, {16, 9}, {44, 12}},
-			{{-66, 4}, {-50, 10}, {-34, 8}, {-18, 10}, {-6, 3}, {6, 1}, {14, 9}, {30, 10}, {42, 2}},
+			{{-WALK_WEST, 4}, {-50, 10}, {-34, 8}, {-18, 10}, {-6, 3}, {6, 1}, {14, 9}, {30, 10}, {WALK_EAST, 2}},
 		};
 		Trails trails = new Trails();
 		for (int[][] session : sessions) {
