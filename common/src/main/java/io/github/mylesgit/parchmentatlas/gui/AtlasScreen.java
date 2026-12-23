@@ -160,7 +160,8 @@ public class AtlasScreen extends PageScreen {
 					notice(Component.translatable("gui.parchment_atlas.setup.new_notice"), this::openSetup, SETUP_NOTICE_MILLIS);
 				}
 			}
-			if (storage != null) mentionUpdate();
+			Notice update = storage != null ? UpdateNotice.take(setup != null) : null;
+			if (update != null) show(update);
 		}
 		if (setupRequested) {
 			setupRequested = false;
@@ -535,23 +536,6 @@ public class AtlasScreen extends PageScreen {
 		setup = null;
 		AtlasConfig.get().seenGuide = true;
 		AtlasConfig.save();
-	}
-
-	/** Where "what's new" is: the changelog, which says what each version changed for players. */
-	private static final java.net.URI CHANGELOG = java.net.URI.create("https://github.com/MylesGit/parchment-atlas/blob/main/CHANGELOG.md");
-
-	/**
-	 * The first time the atlas opens after the mod was updated: one line in the notice strip, which opens the
-	 * changelog when clicked. Never on a fresh install (the setup shows then), and never more than once a version.
-	 */
-	private void mentionUpdate() {
-		String version = Platform.get().modVersion();
-		AtlasConfig config = AtlasConfig.get();
-		if (version.isEmpty() || version.equals(config.lastVersion)) return;
-		boolean updated = config.seenGuide && setup == null;
-		config.lastVersion = version;
-		AtlasConfig.save();
-		if (updated) notice(Component.translatable("gui.parchment_atlas.updated", version), () -> OpenInSystem.open(CHANGELOG), SETUP_NOTICE_MILLIS);
 	}
 
 	/** Set by {@link #openAt}: where the next atlas init centers the map. */
