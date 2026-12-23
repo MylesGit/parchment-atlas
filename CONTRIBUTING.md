@@ -5,7 +5,7 @@
 **JDK 25.** Fabric builds use the same toolchain as Fabric's official example mod (Loom 1.19-SNAPSHOT, Fabric Loader
 0.20.1); NeoForge builds use ModDevGradle (version in `gradle.properties`).
 
-The mod supports **Minecraft 26.2 and 26.3** on **Fabric and NeoForge** from one source tree, with a separate jar for
+The mod supports **Minecraft 26.2, 26.3 and 26.4** on **Fabric and NeoForge** from one source tree, with a separate jar for
 each version and loader. Pick the version with `-Pmc` (the default, 26.2, is set in `gradle.properties`) and the
 loader with the task's prefix:
 
@@ -37,10 +37,17 @@ codes, are copied into the jar when it's compiled, and they differ between versi
 SDL for input). So name keys through `InputConstants` (`KEY_LEFT`, `MOUSE_BUTTON_RIGHT`...), never GLFW, and
 compare them with `if`, not `switch`, since they may not be compile-time constants.
 
+**Code that differs between versions** is in the `version` package, which has a folder per group of versions instead of
+being in `common/src/main`: `common/src/mc-26.2/java` (26.2 and 26.3) and `common/src/mc-26.4/java` (26.4 and 26.4.1).
+`source_set` in the version's properties file picks the folder. Both folders have the same classes with the same methods,
+so the rest of the code doesn't know which one it got. NeoForge's own differences are in `neoforge/src/mc-*` the same
+way. Keep these classes small: a class belongs there only for a call that can't be written the same way for every version.
+
+`game_versions` lists the Minecraft versions the jar is published for, as one jar can cover several (26.4 and 26.4.1).
+
 **Adding a version:** add `versions/<mc>.properties` (take the Fabric numbers from that version's
 `fabric-example-mod` branch and the NeoForge one from maven.neoforged.net), add it to the matrices in
-`.github/workflows/build.yml`, `publish.yml` and `boot.yml`, and build. If code has to differ between versions,
-consider a multi-version tool such as Stonecutter.
+`.github/workflows/build.yml`, `publish.yml` and `boot.yml`, and build. Point `source_set` at the newest folder that compiles, or start a new one.
 
 GitHub Actions (`.github/workflows/build.yml`) builds every supported version and loader on each push and pull
 request, runs the tests, checks each jar's contents and attaches the jars to the run. **Boot test**
@@ -59,7 +66,7 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `SurfaceColorsTest` | measured biome colors: when they're trusted, repaints, saving |
 | `DimensionAtlasTest` | the map file format, and following a map's changes |
 | `WorldIdentityTest` | per-world folder names |
-| `WorldMatcherTest`, `WorldAtlasesTest` | finding a world's atlas again under a new address, port, seed or save folder; World Atlases' list, Use and Merge bookkeeping |
+| `WorldMatcherTest`, `WorldAtlasesTest` | finding a world's atlas again under a new address, port, seed, spawn point or save folder; World Atlases' list, Use and Merge bookkeeping |
 | `SheetMasksTest` | reading outlines from tile art (shores, ponds, beaches) |
 | `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
 | `RegionArtTest` | a whole region painted in each map style, in the order the atlas, minimap and export share |
@@ -117,7 +124,7 @@ Each world's folder in `.minecraft/parchment_atlas/` holds:
 | `markers.json` | `MarkerJson.FORMAT`, read and written by `MarkerJson`, which shared marker files use too (a marker's optional `"task"` is `"open"` or `"done"`; an optional `"note"` is a line of text; an optional `"y"` is the height it marks) |
 | `colors_<dimension>.json` | `SurfaceColors.FORMAT` |
 | `trails.json` | `Trails.FORMAT` (rebuilt empty if unreadable: trails are a convenience) |
-| `world.json` | `WorldInfo.FORMAT`: the atlas's name and every address and seed it was used under, so a world is found again under a new address; `"mergedInto"` names the atlas a world was switched to. Ignored if unreadable: the folder name still works |
+| `world.json` | `WorldInfo.FORMAT`: the atlas's name and every address, seed and spawn point it was used under, so a world is found again under a new address; `"mergedInto"` names the atlas a world was switched to. Ignored if unreadable: the folder name still works |
 | `dimensions.json` | `AtlasStorage.DIMENSIONS_FORMAT` (the dimensions that get a tab; map file names can't be read back into ids) |
 
 When you change a file's layout, bump its version and teach the loader to read the previous one, so players keep
@@ -142,7 +149,9 @@ those sources, so look at them first if `compileJava` complains:
 - `WorldIdentity`: `MinecraftServer.getWorldData().getLevelName()`, `Minecraft.getCurrentServer()`, `ServerData.ip`.
   The save-folder name (`MinecraftServer.storageSource.getLevelId()`) and seed hash (`BiomeManager.biomeZoomSeed`)
   are read by reflection, so they can't break the build; if they stop working, the log says so and the mod falls
-  back to one map per world name or server address.
+  back to one map per world name or server address. 26.4 has no seed hash on the client, and the spawn point
+  (`Level.getRespawnData()`) is used instead. It is never null: a new level says 8, 64, 8 until the server sends the
+  real one (`WorldMatcher.Spawn.unsent`).
 - `ChunkScanner`: `level.dimensionType().hasCeiling()`
 - `BlockColorSampler`: `getModelManager().getBlockStateModelSet().get(state)`, `collectParts`,
   `particleMaterial().sprite()`, `BakedQuad.materialInfo().sprite()`, `getBlockColors().getTintSources(state)`,
@@ -160,10 +169,10 @@ those sources, so look at them first if `compileJava` complains:
 - `AtlasScreen` page fill: `GuiGraphicsExtractor.fill(int, int, int, int, int)`
 - Dimension tab icons: vanilla's `textures/block/grass_block_side.png`, `netherrack.png`, `end_stone.png` and
   `textures/item/map.png` (a renamed texture shows as the missing-texture icon, not a crash)
-- Opening the exports folder: `OpenInSystem` calls `Blaze3D.openUri(URI)` (26.3) or `Util.getPlatform().openUri(URI)`
+- Opening the exports folder: `OpenInSystem` calls `Blaze3D.openUri(URI)` (26.3 and later) or `Util.getPlatform().openUri(URI)`
   (26.2), looked up at runtime because the method moved between versions. Use it for any other "open in browser /
   file manager" action.
-- Keys (both versions): `InputConstants.KEY_M`, `KEY_LEFT` / `KEY_RIGHT` / `KEY_UP` / `KEY_DOWN`, `KEY_W` / `KEY_S`,
+- Keys (all versions): `InputConstants.KEY_M`, `KEY_LEFT` / `KEY_RIGHT` / `KEY_UP` / `KEY_DOWN`, `KEY_W` / `KEY_S`,
   `KEY_SPACE`, `KEY_NUMPADENTER`, `MOUSE_BUTTON_RIGHT`, and the 3-argument `KeyMapping(String, int, Category)`
   constructor. Most were seen in 26.3 code (Fabric API, REI, Iris, Puzzles Lib) and the rest are long-standing
   vanilla names. Zoom uses typed characters (`CharacterEvent.codepointAsString()`), not key codes.

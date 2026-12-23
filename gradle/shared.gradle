@@ -23,6 +23,8 @@ base {
 sourceSets {
 	main {
 		java.srcDir rootProject.file("common/src/main/java")
+		// The few classes written against calls that differ between Minecraft versions (see the version package).
+		java.srcDir rootProject.file("common/src/${mcVersions.source_set}/java")
 		resources.srcDir rootProject.file("common/src/main/resources")
 	}
 }
@@ -71,7 +73,7 @@ modrinth {
 	versionName = "${modVersion} for ${loaderName} ${mcVersions.minecraft_version}"
 	versionType = modVersion.contains("alpha") ? "alpha" : modVersion.contains("beta") || modVersion.contains("rc") ? "beta" : "release"
 	uploadFile = tasks.jar
-	gameVersions = [mcVersions.minecraft_version]
+	gameVersions = mcVersions.game_versions.split(",").toList()
 	loaders = [project.name]
 	changelog = providers.provider { section(changelogFile, modVersion) }
 	debugMode = providers.gradleProperty("modrinth_dry_run").map { it.toBoolean() }.getOrElse(false)

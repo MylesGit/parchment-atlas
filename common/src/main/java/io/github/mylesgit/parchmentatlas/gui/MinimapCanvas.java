@@ -3,10 +3,8 @@ package io.github.mylesgit.parchmentatlas.gui;
 import com.mojang.blaze3d.platform.NativeImage;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.render.RegionPainter;
-import net.minecraft.client.Minecraft;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
@@ -25,7 +23,7 @@ final class MinimapCanvas {
 	private static final Identifier ID = ParchmentAtlas.id("minimap");
 
 	private static @Nullable NativeImage image;
-	private static @Nullable DynamicTexture texture;
+	private static @Nullable GuiTexture texture;
 	private static int imageSize;
 	/** What the image shows now; it is only put together again when one of these changes. */
 	private static int lastOriginX, lastOriginY, lastPaper, lastScale, lastGuiScale, lastMapSize;
@@ -51,12 +49,11 @@ final class MinimapCanvas {
 		double turn, int alpha) {
 		int gs = v.gs(), size = v.size() * gs;
 		NativeImage img = image;
-		DynamicTexture tex = texture;
+		GuiTexture tex = texture;
 		if (img == null || tex == null || imageSize != size) {
 			img = new NativeImage(NativeImage.Format.RGBA, size, size, false);
-			tex = new DynamicTexture(() -> "Parchment Atlas minimap", img);
 			// Registering under the same id replaces (and frees) the old texture and its image.
-			Minecraft.getInstance().getTextureManager().register(ID, tex);
+			tex = GuiTexture.register(ID, img);
 			image = img;
 			texture = tex;
 			imageSize = size;
@@ -76,7 +73,7 @@ final class MinimapCanvas {
 			lastMapSize = v.size();
 			lastRound = v.round();
 		}
-		g.blit(RenderPipelines.GUI_TEXTURED, ID, v.x0(), v.y0(), 0.0F, 0.0F, v.size(), v.size(), v.size(), v.size(), alpha << 24 | 0xFFFFFF);
+		GuiTexture.blit(g, ID, v.x0(), v.y0(), 0.0F, 0.0F, v.size(), v.size(), v.size(), v.size(), alpha << 24 | 0xFFFFFF);
 	}
 
 	private static void paint(NativeImage image, Minimap.View v, int[] @Nullable [] regions, int columns, int originX, int originY, int scale, int paper,

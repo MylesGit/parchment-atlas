@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mc: ["26.2", "26.3"]
+        mc: ["26.2", "26.3", "26.4"]
         loader: [fabric, neoforge]
     name: ${{ matrix.loader == 'neoforge' && 'NeoForge' || 'Fabric' }} ${{ matrix.mc }}
     steps:
@@ -84,7 +84,9 @@ jobs:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
         run: |
           version=$(grep '^mod_version=' gradle.properties | cut -d= -f2)
-          ci/.github/scripts/curseforge-upload.sh "$(ls ${{ matrix.loader }}/build/libs/*.jar | grep -v -- '-sources\.jar$')" "${{ matrix.mc }}" "$version" "${{ matrix.loader }}"
+          # Every game version the jar is for (26.4 also covers 26.4.1).
+          games=$(grep '^game_versions=' "versions/${{ matrix.mc }}.properties" | cut -d= -f2 || true)
+          ci/.github/scripts/curseforge-upload.sh "$(ls ${{ matrix.loader }}/build/libs/*.jar | grep -v -- '-sources\.jar$')" "${games:-${{ matrix.mc }}}" "$version" "${{ matrix.loader }}"
       - name: Attach the jar to the GitHub release
         if: env.DRY_RUN != 'true'
         env:

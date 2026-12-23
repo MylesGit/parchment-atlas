@@ -30,7 +30,7 @@ final class WorldVisit {
 
 	/** The level object the open atlas was chosen for; a different one means the world may have changed. */
 	private @Nullable ClientLevel level;
-	/** Who the world the open atlas was picked for is (address, seed, ...). */
+	/** Who the world the open atlas was picked for is (address, seed, spawn point, ...). */
 	private WorldMatcher.@Nullable Identity identity;
 	/**
 	 * An atlas that looks like this world's (same seed, or same address) while this world's own atlas is new: the
@@ -54,15 +54,46 @@ final class WorldVisit {
 	/**
 	 * Makes sure the open atlas belongs to the world {@code level} is in. Cheap when nothing changed: the world is
 	 * only re-identified when the client's level object changes (joining, changing dimension, or a server network
-	 * sending you to another world), and the atlas folders are only looked through when the world is a different one.
+	 * sending you to another world) or its spawn point arrives, and the atlas folders are only looked through when the
+	 * world is a different one. While the spawn point is needed and hasn't come yet, this waits: the level stays
+	 * {@linkplain #isNew new}.
 	 */
 	void follow(Minecraft client, @Nullable ClientLevel level) {
-		if (!isNew(level)) return;
+		if (level == null || !isNew(level) && !spawnArrived(level)) return;
+		WorldMatcher.Identity id = WorldIdentity.identify(client, level, WorldIdentity.sentSpawn(level));
+		if (!id.needsSpawn()) enter(level, id);
+	}
+
+	/**
+	 * Like {@link #follow}, for when there's a chunk to map: the spawn point comes before the chunks, so whatever the
+	 * level has by now is taken as it is.
+	 */
+	void followForChunk(Minecraft client, ClientLevel level) {
+		if (isNew(level) || spawnArrived(level)) enter(level, WorldIdentity.identify(client, level, WorldIdentity.spawn(level)));
+	}
+
+	/** Whether the server sent the spawn point after this world was identified without it. */
+	private boolean spawnArrived(ClientLevel level) {
+		return identity != null && identity.awaitsSpawn(WorldIdentity.dimension(level)) && WorldIdentity.sentSpawn(level) != null;
+	}
+
+	private void enter(ClientLevel level, WorldMatcher.Identity id) {
 		this.level = level;
-		WorldMatcher.Identity id = WorldIdentity.identify(client, level);
-		if (atlas != null && id.equals(identity)) return; // same world, e.g. a new dimension
+		WorldMatcher.Identity before = identity;
 		identity = id;
 		Path root = AtlasStorage.root();
+		if (atlas != null && before != null && id.sameWorld(before)) { // e.g. a new dimension
+			// Kept for when the server stops sending its seed (26.4): the atlas is then found by the spawn point.
+			if (id.spawn() != null && !id.spawn().equals(before.spawn())) {
+				WorldAtlases.recordUse(root, id, atlas.storage().key(), suggestion != null);
+			}
+			return;
+		}
+		openAtlas(root, id);
+	}
+
+	/** Picks the atlas for {@code id} among the saved ones and opens it, unless it's the one already open. */
+	private void openAtlas(Path root, WorldMatcher.Identity id) {
 		String folder = id.folder();
 		String suggested = null;
 		try {

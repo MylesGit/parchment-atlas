@@ -1,8 +1,8 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -28,8 +28,8 @@ public final class PlayerArrow {
 		g.pose().rotate((float) Math.toRadians(180 + yaw));
 		int halo = Theme.halo() & 0xFFFFFF | (alpha * 0xE0 / 255) << 24;
 		g.pose().translate(-HALO_SIZE / 2.0F, -HALO_SIZE / 2.0F);
-		g.blit(RenderPipelines.GUI_TEXTURED, HALO, 0, 0, 0.0F, 0.0F, HALO_SIZE, HALO_SIZE, HALO_SIZE, HALO_SIZE, halo);
-		g.blit(RenderPipelines.GUI_TEXTURED, Theme.texture(ARROW, Theme.Kind.INK), 1, 1, 0.0F, 0.0F, SIZE, SIZE, SIZE, SIZE,
+		GuiTexture.blit(g, HALO, 0, 0, 0.0F, 0.0F, HALO_SIZE, HALO_SIZE, HALO_SIZE, HALO_SIZE, halo);
+		GuiTexture.blit(g, Theme.texture(ARROW, Theme.Kind.INK), 1, 1, 0.0F, 0.0F, SIZE, SIZE, SIZE, SIZE,
 			alpha << 24 | 0xFFFFFF);
 		g.pose().popMatrix();
 	}

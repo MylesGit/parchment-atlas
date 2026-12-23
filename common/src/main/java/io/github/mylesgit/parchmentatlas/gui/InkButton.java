@@ -1,9 +1,9 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
+import io.github.mylesgit.parchmentatlas.version.PageButton;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -11,13 +11,13 @@ import net.minecraft.network.chat.Component;
  * Works like a normal button: Tab, Enter and Space reach and press it. With {@link #checkbox} it draws a box in
  * front of its text that shows {@link #checked}.
  */
-public class InkButton extends Button {
+public class InkButton extends PageButton {
 	private final boolean checkbox;
 	private boolean checked;
 	private boolean danger;
 
 	public InkButton(int x, int y, int width, int height, Component message, OnPress onPress, boolean checkbox) {
-		super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
+		super(x, y, width, height, message, onPress);
 		this.checkbox = checkbox;
 	}
 
@@ -44,7 +44,7 @@ public class InkButton extends Button {
 	}
 
 	@Override
-	protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+	protected void draw(GuiGraphicsExtractor g) {
 		Font font = Minecraft.getInstance().font;
 		int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();
 		boolean lit = active && (isHovered() || isFocused());

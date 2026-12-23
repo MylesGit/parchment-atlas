@@ -18,12 +18,12 @@ import java.util.Set;
 
 /**
  * What an atlas folder knows about the world it maps, saved as {@code world.json} next to its markers: a name to show
- * in the World Atlases screen, and every address and world seed it has been used for, so the same world is found
- * again when its address, port or save folder changes.
+ * in the World Atlases screen, and every address, world seed and spawn point it has been used for, so the same world is
+ * found again when its address, port or save folder changes. Version 1 of the file had no spawn points.
  */
 public final class WorldInfo {
 	public static final String FILE = "world.json";
-	static final int FORMAT = 1;
+	static final int FORMAT = 2;
 
 	/** Shown in World Atlases. Taken from the server list or the world's name until the player renames it. */
 	public String name = "";
@@ -35,6 +35,8 @@ public final class WorldInfo {
 	public final Set<String> addresses = new LinkedHashSet<>();
 	/** Hashed world seeds (hex) seen with those addresses. Empty when the server hides the seed. */
 	public final Set<String> seeds = new LinkedHashSet<>();
+	/** Spawn points seen with those addresses (see {@link WorldMatcher.Spawn#key}), for servers that send no seed. */
+	public final Set<String> spawns = new LinkedHashSet<>();
 	/**
 	 * Use this atlas for its addresses whatever seed the server sends: set when the player picks this atlas for a
 	 * server whose seed keeps changing (some anti-cheat plugins send a random one on every join).
@@ -57,6 +59,7 @@ public final class WorldInfo {
 		o.addProperty("kind", kind);
 		o.add("addresses", array(addresses));
 		o.add("seeds", array(seeds));
+		if (!spawns.isEmpty()) o.add("spawns", array(spawns));
 		if (anySeed) o.addProperty("anySeed", true);
 		o.addProperty("lastPlayed", lastPlayed);
 		if (!decided) o.addProperty("decided", false);
@@ -72,6 +75,7 @@ public final class WorldInfo {
 		info.kind = string(o, "kind");
 		read(o, "addresses", info.addresses);
 		read(o, "seeds", info.seeds);
+		read(o, "spawns", info.spawns);
 		info.anySeed = bool(o, "anySeed", false);
 		info.lastPlayed = o.has("lastPlayed") && o.get("lastPlayed").isJsonPrimitive() ? o.get("lastPlayed").getAsLong() : 0;
 		info.decided = bool(o, "decided", true);

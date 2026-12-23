@@ -3,7 +3,6 @@ package io.github.mylesgit.parchmentatlas.neoforge;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.gui.ChatLinks;
 import io.github.mylesgit.parchmentatlas.gui.ConfigScreen;
-import io.github.mylesgit.parchmentatlas.gui.Minimap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.commands.CommandSourceStack;
@@ -17,9 +16,7 @@ import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.event.lifecycle.ClientStoppingEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
@@ -40,8 +37,7 @@ public final class ParchmentAtlasNeoForge {
 			event.register(ParchmentAtlas.minimapZoomOutKey);
 			event.register(ParchmentAtlas.minimapEnlargeKey);
 		});
-		modBus.addListener(RegisterGuiLayersEvent.class,
-			event -> event.registerBelow(VanillaGuiLayers.CHAT, ParchmentAtlas.id("minimap"), Minimap::extract));
+		MinimapHud.register(modBus);
 		modBus.addListener(AddClientReloadListenersEvent.class,
 			event -> event.addListener(ParchmentAtlas.id("atlas_textures"), ParchmentAtlas.reloadListener()));
 		container.registerExtensionPoint(IConfigScreenFactory.class, (IConfigScreenFactory) (mod, parent) -> new ConfigScreen(parent));

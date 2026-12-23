@@ -1,6 +1,7 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.data.WorldAtlases;
+import io.github.mylesgit.parchmentatlas.version.Widgets;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
@@ -42,7 +43,7 @@ final class MatchPrompt {
 	private static Option option(Choice choice, String key, UnaryOperator<InkButton> add, Consumer<Choice> answer) {
 		InkButton button = add.apply(new InkButton(0, 0, 10, BUTTON_H,
 			Component.translatable("gui.parchment_atlas.match." + key), b -> answer.accept(choice), false));
-		button.visible = false;
+		Widgets.setVisible(button, false);
 		return new Option(choice, button);
 	}
 
@@ -59,7 +60,7 @@ final class MatchPrompt {
 	 * two lines of text over the three buttons. Drawn in screen space so its text matches the buttons'.
 	 */
 	void draw(GuiGraphicsExtractor g, Font font, boolean shown, int centerX, int bottom) {
-		for (Option o : options) o.button().visible = shown;
+		for (Option o : options) Widgets.setVisible(o.button(), shown);
 		box = new int[4];
 		if (!shown) return;
 		Component question = Component.translatable("gui.parchment_atlas.match.question");

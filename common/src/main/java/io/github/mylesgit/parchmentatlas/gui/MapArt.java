@@ -9,9 +9,9 @@ import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.data.Trails;
 import io.github.mylesgit.parchmentatlas.render.MapTileCache;
 import io.github.mylesgit.parchmentatlas.render.RegionPainter;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
@@ -73,7 +73,7 @@ final class MapArt {
 			g.pose().pushMatrix();
 			g.pose().translate(originX + ox * regionPixels, originY + oz * regionPixels);
 			g.pose().scale(scale, scale);
-			g.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, 0.0F, 0.0F, size, size, size, size);
+			GuiTexture.blit(g, texture, 0, 0, 0.0F, 0.0F, size, size, size, size);
 			g.pose().popMatrix();
 		}
 	}
@@ -123,7 +123,7 @@ final class MapArt {
 				g.pose().pushMatrix();
 				g.pose().translate(left, top);
 				g.pose().scale((right - left) / (float) size, (bottom - top) / (float) size);
-				g.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, 0.0F, 0.0F, size, size, size, size, color);
+				GuiTexture.blit(g, texture, 0, 0, 0.0F, 0.0F, size, size, size, size, color);
 				g.pose().popMatrix();
 			}
 		}

@@ -2,10 +2,10 @@ package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
+import io.github.mylesgit.parchmentatlas.version.PageButton;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import org.jspecify.annotations.Nullable;
@@ -102,16 +102,16 @@ final class LegendPanel {
 	}
 
 	/** One word of the Default / Colored switch on the flourish: in ink and underlined while in use. */
-	private final class LookWord extends Button {
+	private final class LookWord extends PageButton {
 		private final boolean isColored;
 
 		LookWord(int x, int w, Component word, boolean isColored) {
-			super(x, area.flourishY() - 4, w, 11, word, b -> draft.colored(isColored), DEFAULT_NARRATION);
+			super(x, area.flourishY() - 4, w, 11, word, b -> draft.colored(isColored));
 			this.isColored = isColored;
 		}
 
 		@Override
-		protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+		protected void draw(GuiGraphicsExtractor g) {
 			boolean inUse = draft.colored() == isColored;
 			boolean lit = isHovered() || isFocused();
 			int ink = inUse || lit ? Theme.ink() : Ink.faint(0x99);

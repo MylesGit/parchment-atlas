@@ -2,8 +2,8 @@ package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.Dimensions;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -81,13 +81,13 @@ final class DimensionTabs {
 			g.pose().pushMatrix();
 			g.pose().translate(x + W, bookH - 10 + drop);
 			g.pose().rotate((float) (Math.PI / 2));
-			g.blit(RenderPipelines.GUI_TEXTURED, Bookmark.RIGHT_TEXTURE, 0, 0, 0.0F, extended ? 0.0F : Bookmark.H,
+			GuiTexture.blit(g, Bookmark.RIGHT_TEXTURE, 0, 0, 0.0F, extended ? 0.0F : Bookmark.H,
 				Bookmark.W, Bookmark.H, Bookmark.W, Bookmark.H * 2, ARGB.opaque(tint(dimension)));
 			g.pose().popMatrix();
 			g.pose().pushMatrix();
 			g.pose().translate(x + 3, bookH - 5 + drop + (extended ? 1 : 0));
 			g.pose().scale(0.75F, 0.75F);
-			g.blit(RenderPipelines.GUI_TEXTURED, icon(dimension), 0, 0, 0.0F, 0.0F, 16, 16, 16, 16);
+			GuiTexture.blit(g, icon(dimension), 0, 0, 0.0F, 0.0F, 16, 16, 16, 16);
 			g.pose().popMatrix();
 		}
 	}

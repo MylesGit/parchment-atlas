@@ -4,10 +4,9 @@ import com.mojang.blaze3d.platform.NativeImage;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.render.PngEncoder;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
@@ -30,7 +29,7 @@ public final class MapLabels {
 		@Override
 		protected boolean removeEldestEntry(Map.Entry<String, @Nullable Label> eldest) {
 			if (size() <= MAX_CACHED) return false;
-			if (eldest.getValue() != null) Minecraft.getInstance().getTextureManager().release(eldest.getValue().texture());
+			if (eldest.getValue() != null) GuiTexture.release(eldest.getValue().texture());
 			return true;
 		}
 	};
@@ -83,7 +82,7 @@ public final class MapLabels {
 		if (label == null) return false;
 		int x = (int) Math.round(left) - MapLettering.HALO;
 		int y = (int) Math.round(top) - MapLettering.HALO;
-		g.blit(RenderPipelines.GUI_TEXTURED, label.texture(), x, y, 0.0F, 0.0F, label.width(), label.height(), label.width(), label.height());
+		GuiTexture.blit(g, label.texture(), x, y, 0.0F, 0.0F, label.width(), label.height(), label.width(), label.height());
 		return true;
 	}
 
@@ -96,7 +95,7 @@ public final class MapLabels {
 			int w = MapLettering.width(text) + 2 * MapLettering.HALO, h = MapLettering.LINE_H + 2 * MapLettering.HALO;
 			Identifier id = ParchmentAtlas.id("label/" + nextId++);
 			try (InputStream png = new ByteArrayInputStream(PngEncoder.encode(pixels, w, h))) {
-				Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, NativeImage.read(png)));
+				GuiTexture.register(id, NativeImage.read(png));
 			}
 			label = new Label(id, w, h);
 		} catch (Exception e) {
@@ -109,7 +108,7 @@ public final class MapLabels {
 	/** Frees every label texture (after switching theme or reloading resource packs). */
 	public static void clear() {
 		for (Label label : cache.values()) {
-			if (label != null) Minecraft.getInstance().getTextureManager().release(label.texture());
+			if (label != null) GuiTexture.release(label.texture());
 		}
 		cache.clear();
 	}

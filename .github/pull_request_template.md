@@ -14,6 +14,7 @@ Closes #<!-- issue number, if there is one -->
 
 - [ ] `./gradlew build` passes for **26.2**, both loaders (the tests run as part of it)
 - [ ] `./gradlew build -Pmc=26.3` passes for **26.3**, both loaders
+- [ ] `./gradlew build -Pmc=26.4` passes for **26.4**, both loaders
 - [ ] Tried in game with `./gradlew :fabric:runClient` or `:neoforge:runClient`: <!-- what you checked -->
 
 ## Checklist

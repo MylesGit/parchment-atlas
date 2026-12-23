@@ -1,8 +1,8 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 import java.util.function.IntUnaryOperator;
@@ -33,7 +33,7 @@ public final class BookRenderer {
 	}
 
 	public static Blitter of(GuiGraphicsExtractor g) {
-		return (texture, x, y, u, v, w, h) -> g.blit(RenderPipelines.GUI_TEXTURED, Theme.texture(texture, Theme.Kind.PAPER), x, y, u, v, w, h, SHEET, SHEET);
+		return (texture, x, y, u, v, w, h) -> GuiTexture.blit(g, Theme.texture(texture, Theme.Kind.PAPER), x, y, u, v, w, h, SHEET, SHEET);
 	}
 
 	/** The open book: left page, spine, right page. */
@@ -48,8 +48,7 @@ public final class BookRenderer {
 	public static void drawShade(GuiGraphicsExtractor g, int x, int y, int width, int height) {
 		Theme.Shade left = Theme.shade(BOOK), right = Theme.shade(BOOK_R);
 		if (left == null || right == null) return;
-		Blitter b = (texture, bx, by, u, v, w, h) -> g.blit(RenderPipelines.GUI_TEXTURED,
-			(texture.equals(BOOK) ? left : right).texture(), bx, by, u, v, w, h, SHEET, SHEET);
+		Blitter b = (texture, bx, by, u, v, w, h) -> GuiTexture.blit(g, (texture.equals(BOOK) ? left : right).texture(), bx, by, u, v, w, h, SHEET, SHEET);
 		drawSpread(b, BOOK, BOOK_R, x, y, width, height);
 	}
 
@@ -87,7 +86,7 @@ public final class BookRenderer {
 			int left = Math.max(x, x0), right = Math.min(x + w, x1);
 			if (left >= right) return;
 			for (int row = Math.max(y, y0); row < Math.min(y + h, y1); row++) {
-				g.blit(RenderPipelines.GUI_TEXTURED, textures.apply(texture), left, row, u + left - x, v + row - y, right - left, 1, SHEET, SHEET,
+				GuiTexture.blit(g, textures.apply(texture), left, row, u + left - x, v + row - y, right - left, 1, SHEET, SHEET,
 					alphaAt.applyAsInt(row) << 24 | 0xFFFFFF);
 			}
 		};

@@ -8,8 +8,8 @@ import java.net.URI;
 
 /**
  * Opens a file, folder or link with the system (file browser, web browser). Minecraft moved this between versions:
- * {@code Blaze3D.openUri(URI)} on 26.3, {@code Util.getPlatform().openUri(URI)} on 26.2. It's looked up at runtime
- * so one source tree compiles for both.
+ * {@code Blaze3D.openUri(URI)} from 26.3 on, {@code Util.getPlatform().openUri(URI)} on 26.2. It's looked up at runtime
+ * so one source tree compiles for all of them.
  */
 final class OpenInSystem {
 	private OpenInSystem() {

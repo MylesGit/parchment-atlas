@@ -3,6 +3,7 @@ package io.github.mylesgit.parchmentatlas.gui;
 import io.github.mylesgit.parchmentatlas.Dimensions;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.Marker;
+import io.github.mylesgit.parchmentatlas.version.ServerCommands;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -44,7 +45,7 @@ final class Teleport {
 	static boolean allowed(Identifier dimension) {
 		ClientPacketListener connection = Minecraft.getInstance().getConnection();
 		if (connection == null || !ownDimension(dimension)) return false;
-		var root = connection.getCommands().getRoot();
+		var root = ServerCommands.root(connection);
 		if (root.getChild("tp") == null) return false;
 		return spreads(dimension) ? root.getChild(SPREAD) != null : root.getChild("execute") != null;
 	}

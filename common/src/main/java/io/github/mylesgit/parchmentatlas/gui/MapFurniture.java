@@ -1,9 +1,9 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -27,7 +27,7 @@ final class MapFurniture {
 			int half = (int) Math.round(Math.sqrt(radius * radius - dy * dy + 0.25));
 			g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, disc);
 		}
-		g.blit(RenderPipelines.GUI_TEXTURED, Theme.texture(COMPASS_ROSE, Theme.Kind.INK), cx - ROSE / 2, cy - ROSE / 2, 0.0F, 0.0F, ROSE, ROSE, ROSE, ROSE);
+		GuiTexture.blit(g, Theme.texture(COMPASS_ROSE, Theme.Kind.INK), cx - ROSE / 2, cy - ROSE / 2, 0.0F, 0.0F, ROSE, ROSE, ROSE, ROSE);
 		int top = cy - ROSE / 2 - 10;
 		if (!MapLabels.draw(g, "N", cx + 0.5, top, Theme.ink())) {
 			Component n = Component.literal("N");

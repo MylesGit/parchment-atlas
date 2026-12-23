@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- Minecraft 26.4 and 26.4.1 are supported, on Fabric and NeoForge.
+- On 26.4, servers no longer tell the game which of their worlds you're in, so the atlas tells them apart by their spawn point. When it's one it hasn't seen, it asks whether to use the map you already have. Playing on a server with this version on 26.2 or 26.3 first lets the atlas learn the spawn point, so it won't have to ask after you update.
 - `Enter` at the crosshair does what a click does for grouped markers: on a group it zooms in, and on markers stacked on one spot it lets you pick one. Before, it opened the menu for an empty spot.
 - `Tab` to a marker inside a group shows that marker on its own under the crosshair, and `Enter` opens its menu. The same goes for one of several markers on the same block. `C` copies its coordinates.
 - A marker you drag, pick in the list or reach with the keyboard is drawn over a group's count instead of under it.
@@ -23,6 +25,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The portal planning overlay on the Nether map shows the parts of the Overworld you explored since you last looked, instead of sometimes leaving them blank or out of date.
 - Leaving a world always saves its atlas right away. Before, that save was often late, so a crash could lose what you'd explored, and rejoining quickly could lose a marker you'd just added.
 - With Biome Blend off, a border between Nether biomes no longer leaves faint streaks in the colors farther along its row.
+- The ruler shows the same distance on the line as in the strip below the map. They could differ by a block.
 - Right-clicking a marker or a list row no longer leaves its tooltip on top of the menu's first items.
 
 ## 1.5.0
