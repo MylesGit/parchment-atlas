@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Which of several notices shows, and for how long. */
 class NoticeBoardTest {
@@ -18,17 +19,17 @@ class NoticeBoardTest {
 	private final Markers markers = new Markers();
 
 	private static Notice plain(String text, long until) {
-		return new Notice(Component.literal(text), null, until, null);
+		return new Notice(Component.literal(text), null, until, null, false);
 	}
 
 	private static Notice clickable(String text, long until) {
-		return new Notice(Component.literal(text), () -> { }, until, null);
+		return new Notice(Component.literal(text), () -> { }, until, null, false);
 	}
 
 	/** Adds a marker and shows the notice that offers to undo it. */
 	private Notice added(long now, long until) {
 		markers.add(OVERWORLD, new Marker(10, 20, Identifier.withDefaultNamespace("point"), "Home", false));
-		Notice notice = new Notice(Component.literal("Added"), () -> { }, until, markers.nextUndo());
+		Notice notice = new Notice(Component.literal("Added"), () -> { }, until, markers.nextUndo(), false);
 		show(notice, now);
 		return notice;
 	}
@@ -113,6 +114,15 @@ class NoticeBoardTest {
 		Notice open = clickable("New version", 1000);
 		show(open, 0);
 		board.keep(open, 1500);
+		board.remove(current(10));
+		assertNull(current(10));
+	}
+
+	@Test
+	void aClosedNoticeGoesAwayAlsoAfterItWasKeptUp() {
+		show(clickable("New version", 1000).withClose(), 0);
+		board.keep(current(0), 1500);
+		assertTrue(current(10).closable(), "it keeps its X");
 		board.remove(current(10));
 		assertNull(current(10));
 	}

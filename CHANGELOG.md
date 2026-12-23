@@ -29,6 +29,9 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Right-clicking a marker or a list row no longer leaves its tooltip on top of the menu's first items.
 - The map fills in much faster when you open it, zoom or explore: each part is painted several times quicker, and a few are painted at once. *Export Map* gains the same.
 - The minimap, trails and grouped markers take less time each frame, most of all with long trails or many markers. Everything looks the same as before.
+- The *Parchment Atlas was updated* notice has an X to close it (or press `X`), and the new *Update Notice* setting (General tab) turns it off.
+- *Run Setup Again* and *World Atlases* share a row on the settings' General tab, so the page stays as tall as it was.
+- The first-open setup always fits the screen. At 1920x1080 with GUI Scale 4 its *Next* button was off the bottom. *Step 3 of 3* no longer runs under *Start exploring* either.
 
 ## 1.5.0
 

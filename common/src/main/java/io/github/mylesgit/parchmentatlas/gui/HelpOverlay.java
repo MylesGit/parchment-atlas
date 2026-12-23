@@ -16,7 +16,7 @@ final class HelpOverlay {
 	/** Every shortcut, as {keys, action} translation keys, in sections: {section key, shortcuts...}. */
 	private static final String[][][] SHORTCUTS = {
 		{{"map"}, {"pan", "pan"}, {"zoom", "zoom"}, {"space", "center"}, {"brackets", "dimensions"}, {"p", "portals"},
-			{"h", "hide"}, {"k", "lock"}, {"r", "ruler"}, {"shift_r", "measure_here"}, {"c", "copy"}, {"e", "export"}, {"shift_e", "export_view"}, {"enter", "aim_menu"}, {"esc", "cancel"},
+			{"h", "hide"}, {"k", "lock"}, {"r", "ruler"}, {"shift_r", "measure_here"}, {"c", "copy"}, {"e", "export"}, {"shift_e", "export_view"}, {"enter", "aim_menu"}, {"x", "close_notice"}, {"esc", "cancel"},
 			{"question", "help"}},
 		{{"markers"}, {"right_click_map", "spot_menu"}, {"double_click", "add_here"}, {"n", "mark_here"}, {"tab_map", "next_marker"},
 			{"click_marker", "edit_move"}, {"shift_click", "check"}, {"right_click_row", "row_menu"}, {"middle_click", "copy"},

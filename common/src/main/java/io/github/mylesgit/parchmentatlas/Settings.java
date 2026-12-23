@@ -113,6 +113,7 @@ public final class Settings {
 	public static final Setting EDGE_COORDINATES = toggle("edgeCoordinates", Tab.GENERAL, c -> c.edgeCoordinates, (c, v) -> c.edgeCoordinates = v);
 	public static final Setting ATLAS_SOUNDS = toggle("atlasSounds", Tab.GENERAL, c -> c.atlasSounds, (c, v) -> c.atlasSounds = v);
 	public static final Setting CURSOR_INFO = toggle("showCursorInfo", Tab.GENERAL, c -> c.showCursorInfo, (c, v) -> c.showCursorInfo = v);
+	public static final Setting UPDATE_NOTICE = toggle("updateNotice", Tab.GENERAL, c -> c.updateNotice, (c, v) -> c.updateNotice = v);
 	/** 0 follows the game's Screen Effects, 1 on, 2 off. */
 	public static final Setting REDUCE_MOTION = number("reduceMotion", Tab.GENERAL, 0, 2, null, c -> c.reduceMotion, (c, v) -> c.reduceMotion = v);
 
