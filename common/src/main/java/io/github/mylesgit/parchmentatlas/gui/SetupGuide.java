@@ -191,16 +191,40 @@ final class SetupGuide {
 			hits.add(new Hit(lx - 2, y, lx + lw + 2, y + FOOTER_H, () -> go(-1)));
 		}
 		Component where = Component.translatable(K + "step_of", step.ordinal() + 1, Step.values().length);
-		g.text(font, where, x0 + (w - font.width(where)) / 2, y + 5, soft, false);
+		// Centered in the room between Back and the widest button, so it's clear of both and in one place on every step.
+		int whereX0 = x0 + font.width(Component.translatable(K + "back"));
+		int whereX1 = x0 + w - Math.max(buttonWidth("next"), buttonWidth("done"));
+		g.text(font, where, (whereX0 + whereX1 - font.width(where)) / 2, y + 5, soft, false);
 
-		Component next = Component.translatable(step == Step.TIPS ? K + "done" : K + "next");
-		int nw = font.width(next) + 16;
+		String nextKey = step == Step.TIPS ? "done" : "next";
+		Component next = Component.translatable(K + nextKey);
+		int nw = buttonWidth(nextKey);
 		int nx = x0 + w - nw;
 		boolean nextHovered = mouseX >= nx && mouseX < nx + nw && mouseY >= y && mouseY < y + FOOTER_H;
 		g.fill(nx, y, nx + nw, y + FOOTER_H, nextHovered ? Theme.selected() : Theme.hover());
 		outline(g, nx, y, nx + nw, y + FOOTER_H, ink);
 		g.text(font, next, nx + 8, y + 5, ink, false);
 		hits.add(new Hit(nx, y, nx + nw, y + FOOTER_H, () -> go(1)));
+	}
+
+	private int buttonWidth(String key) {
+		return font.width(Component.translatable(K + key)) + 16;
+	}
+
+	/** Whether the previews fit beside every description: on a narrow card the words matter more. */
+	private boolean roomForThumbs(int w) {
+		for (Step s : Step.values()) {
+			for (Choice choice : choices(s)) if (font.width(description(choice)) > descriptionRoom(w, true)) return false;
+		}
+		return true;
+	}
+
+	private static Component description(Choice choice) {
+		return Component.translatable(K + choice.key() + ".desc");
+	}
+
+	private static int descriptionRoom(int w, boolean thumbs) {
+		return w - 21 - (thumbs ? THUMB_W + 8 : 4);
 	}
 
 	private List<FormattedCharSequence> bodyText(Step step, int w) {
@@ -225,7 +249,7 @@ final class SetupGuide {
 	private int drawChoices(GuiGraphicsExtractor g, int x, int y, int w, int mouseX, int mouseY) {
 		int ink = Theme.ink(), soft = Theme.inkSoft();
 		List<Choice> list = choices();
-		boolean thumbs = w >= 200; // narrow cards (tiny windows) drop the previews
+		boolean thumbs = roomForThumbs(w);
 		int y0 = y;
 		for (int i = 0; i < list.size(); i++) {
 			Choice choice = list.get(i);
@@ -234,10 +258,9 @@ final class SetupGuide {
 			g.fill(x, y, x + w, y + ROW_H, lit || hovered ? Theme.selected() : Theme.hover());
 			outline(g, x, y, x + w, y + ROW_H, lit ? ink : Theme.panelBorder());
 			drawRadio(g, x + 6, y + 8, choice.chosen(), ink);
-			int textRoom = w - 21 - (thumbs ? THUMB_W + 8 : 4);
 			g.text(font, Component.translatable(K + choice.key()), x + 21, y + 4, ink, false);
 			// Full ink on a lit row: the softer ink is too faint on its darker shading.
-			g.text(font, Component.literal(fit(Component.translatable(K + choice.key() + ".desc").getString(), textRoom)), x + 21, y + 14,
+			g.text(font, Component.literal(fit(description(choice).getString(), descriptionRoom(w, thumbs))), x + 21, y + 14,
 				lit || hovered ? ink : soft, false);
 			if (thumbs) {
 				int tx = x + w - 3 - THUMB_W, ty = y + 2;
