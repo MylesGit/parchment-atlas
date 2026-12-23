@@ -17,7 +17,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * A made-up stretch of country for the setup guide's previews: woods, grassland, a few hills and a river. It's mapped
+ * A made-up stretch of country for the setup guide's previews: woods, grassland, a desert, a few hills and a river. It's mapped
  * and painted by the same code as the atlas's own map ({@link RegionArt}), so a preview shows exactly what a setting
  * does, also with a resource pack's tiles. The country repeats, so there's a spot for every preview.
  *
@@ -27,13 +27,13 @@ import java.util.Map;
 final class SampleMap implements AutoCloseable {
 	/** Tiles before the country repeats, both ways. */
 	private static final int PERIOD = 16;
-	/** One letter a chunk: F woods, P grassland, H hills, W river. */
+	/** One letter a chunk: F woods, P grassland, D desert, H hills, W river. */
 	private static final String[] COUNTRY = {
 		"PFPPPHHPPFPPPFPP",
 		"FPPFPHHPPPPFPPPP",
-		"PPFPPPHPPFPPPPFP",
-		"PPPPPPPPPWWWWWPP",
-		"WWWWPPPWWWWWWWWW",
+		"PPFPDDHPPFPPPPFP",
+		"PPPPDDDPPWWWWWPP",
+		"WWWWDDDWWWWWWWWW",
 		"FFWWWWWWWWFWWWFF",
 		"FFFFWWWFFFFFFFFF",
 		"PFFFFFFFFPFFFFPF",
@@ -86,6 +86,7 @@ final class SampleMap implements AutoCloseable {
 	private static TileKey key(int chunkX, int chunkZ) {
 		return switch (letter(chunkX, chunkZ)) {
 			case 'F' -> new TileKey(Identifier.withDefaultNamespace("forest"), TileElevation.VALLEY);
+			case 'D' -> new TileKey(Identifier.withDefaultNamespace("desert"), TileElevation.VALLEY);
 			case 'H' -> new TileKey(BiomeTileProviders.PLAINS, TileElevation.HIGH);
 			case 'W' -> new TileKey(Identifier.withDefaultNamespace("river"), TileElevation.VALLEY);
 			default -> new TileKey(BiomeTileProviders.PLAINS, TileElevation.VALLEY);
