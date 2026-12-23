@@ -3,6 +3,7 @@ package io.github.mylesgit.parchmentatlas.data;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import it.unimi.dsi.fastutil.doubles.DoubleArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
@@ -86,10 +87,34 @@ public final class Trails {
 		return out;
 	}
 
-	/** An unbroken line in one dimension, as x, z block pairs. */
-	public record Line(Identifier dimension, IntArrayList points) {
+	/**
+	 * An unbroken line in one dimension: points in blocks, oldest first. Trails get long (a session keeps up to
+	 * {@link #MAX_POINTS} points) and are drawn every frame, so a line also keeps how far you'd walked at each point
+	 * and where each stretch of it lies. The map then only looks at the stretches in view.
+	 */
+	public static final class Line {
+		/** How many points a stretch has. */
+		private static final int STRETCH = 64;
+
+		private final Identifier dimension;
+		/** x, z pairs. */
+		private final IntArrayList points = new IntArrayList();
+		/** Per point: blocks walked to it from the first point the line ever had. */
+		private final DoubleArrayList walked = new DoubleArrayList();
+		private final List<Box> stretches = new ArrayList<>();
+		/** Points dropped from the start since the first of {@link #stretches} began. */
+		private int dropped;
+
+		Line(Identifier dimension) {
+			this.dimension = dimension;
+		}
+
+		public Identifier dimension() {
+			return dimension;
+		}
+
 		public int size() {
-			return points.size() / 2;
+			return walked.size();
 		}
 
 		public int x(int i) {
@@ -102,9 +127,66 @@ public final class Trails {
 
 		/** The line's length in blocks. */
 		public double length() {
-			double total = 0;
-			for (int i = 1; i < size(); i++) total += Math.hypot(x(i) - x(i - 1), z(i) - z(i - 1));
-			return total;
+			return size() == 0 ? 0 : walked(size() - 1);
+		}
+
+		/** Blocks walked from the line's start to point {@code i}. */
+		public double walked(int i) {
+			return walked.getDouble(i) - walked.getDouble(0);
+		}
+
+		void add(int x, int z) {
+			int i = size();
+			walked.add(i == 0 ? 0 : walked.getDouble(i - 1) + Math.hypot(x - x(i - 1), z - z(i - 1)));
+			points.add(x);
+			points.add(z);
+			if ((i + dropped) / STRETCH == stretches.size()) {
+				stretches.add(new Box());
+				// A stretch also covers the piece that leads to its first point.
+				if (i > 0) stretches.getLast().add(x(i - 1), z(i - 1));
+			}
+			stretches.getLast().add(x, z);
+		}
+
+		/** Forgets the line's first {@code count} points. */
+		void dropOldest(int count) {
+			points.removeElements(0, 2 * count);
+			walked.removeElements(0, count);
+			dropped += count;
+			while (dropped >= STRETCH && !stretches.isEmpty()) {
+				stretches.removeFirst();
+				dropped -= STRETCH;
+			}
+		}
+
+		/**
+		 * Goes over the parts of the line that may cross a rectangle of blocks, oldest first: every piece that does is
+		 * in one of them, along with some near it. Piece {@code i} is the one from point {@code i - 1} to {@code i}.
+		 */
+		public void forEachPartIn(double minX, double minZ, double maxX, double maxZ, Part visitor) {
+			for (int s = 0; s < stretches.size(); s++) {
+				Box box = stretches.get(s);
+				if (box.maxX < minX || box.minX > maxX || box.maxZ < minZ || box.minZ > maxZ) continue;
+				int first = Math.max(1, s * STRETCH - dropped), end = Math.min(size(), (s + 1) * STRETCH - dropped);
+				if (first < end) visitor.at(first, end);
+			}
+		}
+
+		/** The pieces of a line from {@code first} up to, not including, {@code end}. */
+		@FunctionalInterface
+		public interface Part {
+			void at(int first, int end);
+		}
+
+		private static final class Box {
+			private int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+
+			void add(int x, int z) {
+				minX = Math.min(minX, x);
+				minZ = Math.min(minZ, z);
+				maxX = Math.max(maxX, x);
+				maxZ = Math.max(maxZ, z);
+			}
 		}
 	}
 
@@ -168,11 +250,10 @@ public final class Trails {
 			line = null;
 		}
 		if (line == null) {
-			line = new Line(dimension, new IntArrayList());
+			line = new Line(dimension);
 			trip.lines().add(line);
 		}
-		line.points().add(bx);
-		line.points().add(bz);
+		line.add(bx, bz);
 		dirty = true;
 		trim(trip);
 	}
@@ -186,7 +267,7 @@ public final class Trails {
 				extra -= first.size();
 				trip.lines().removeFirst();
 			} else {
-				first.points().removeElements(0, 2 * extra);
+				first.dropOldest(extra);
 				extra = 0;
 			}
 		}
@@ -203,7 +284,10 @@ public final class Trails {
 				JsonObject o = new JsonObject();
 				o.addProperty("dimension", line.dimension().toString());
 				JsonArray pts = new JsonArray();
-				for (int i = 0; i < line.points().size(); i++) pts.add(line.points().getInt(i));
+				for (int i = 0; i < line.size(); i++) {
+					pts.add(line.x(i));
+					pts.add(line.z(i));
+				}
 				o.add("points", pts);
 				lines.add(o);
 			}
@@ -224,9 +308,9 @@ public final class Trails {
 				Identifier dimension = Identifier.tryParse(o.get("dimension").getAsString());
 				JsonArray pts = o.getAsJsonArray("points");
 				if (dimension == null || pts.size() % 2 != 0) continue;
-				IntArrayList points = new IntArrayList(pts.size());
-				for (JsonElement p : pts) points.add(p.getAsInt());
-				trip.lines().add(new Line(dimension, points));
+				Line line = new Line(dimension);
+				for (int i = 0; i < pts.size(); i += 2) line.add(pts.get(i).getAsInt(), pts.get(i + 1).getAsInt());
+				trip.lines().add(line);
 			}
 			if (!trip.lines().isEmpty()) trails.trips.add(trip);
 		}

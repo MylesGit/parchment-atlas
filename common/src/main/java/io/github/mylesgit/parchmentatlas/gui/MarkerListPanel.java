@@ -261,7 +261,11 @@ final class MarkerListPanel {
 				if (shown == Tab.TODO && !m.isTodo()) continue;
 				if (matches(m, query)) here.add(m);
 			}
-			Comparator<Marker> byDistance = Comparator.comparingDouble(m -> Math.hypot(m.x() - origin[0], m.z() - origin[1]));
+			// By the square of the distance, which gives the same order: this sorts every frame, and roots are slow.
+			Comparator<Marker> byDistance = Comparator.comparingDouble(m -> {
+				double dx = m.x() - origin[0], dz = m.z() - origin[1];
+				return dx * dx + dz * dz;
+			});
 			Comparator<Marker> openFirst = Comparator.comparingInt(m -> m.task() == Marker.Task.DONE ? 1 : 0);
 			// To-dos: open ones first, nearest first; done ones after.
 			here.sort(shown == Tab.TODO ? openFirst.thenComparing(byDistance) : byDistance);
