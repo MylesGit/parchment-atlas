@@ -44,37 +44,45 @@ public final class BiomeColors {
 			inkOf[t] = PaperInk.ink(color, paperOf[t], tile.surface(), dark);
 		}
 		PixelOwners owners = PixelOwners.of(outlineMask, pixels, tiles);
-		Corners corners = new Corners(tiles, radius == 0, step);
-		for (int y = 0; y < TILES * PX; y++) {
-			for (int x = 0; x < TILES * PX; x++) {
-				int i = y * TILES * PX + x;
-				int pixel = pixels[i], alpha = pixel >>> 24;
-				int own = PixelOwners.tileOf(x, y), tile = owners.tile(i);
-				// No color (the void, unexplored), beyond the map's ragged edge, or out in the void: as in the plain style.
-				if (!tiles[own].colored() || tile < 0) {
-					int bleed = tornEdge && !tiles[own].explored() ? corners.edgePaper(x, y, paperOf) : 0;
-					if (bleed != 0) pixels[i] = 0xFF000000 | bleed;
-					else if (dark && alpha != 0) pixels[i] = Theme.ink(pixel);
+		Corners corners = new Corners(tiles, paperOf, inkOf, radius == 0, step);
+		// A quarter of a tile at a time: its pixels share the four tile centers round them.
+		int n = TILES * PX, sub = PX / 2;
+		for (int top = 0; top < n; top += sub) {
+			for (int left = 0; left < n; left += sub) {
+				Ground own = tiles[PixelOwners.tileOf(left, top)];
+				if (own.colored()) {
+					corners.moveTo(left, top);
+					for (int y = top; y < top + sub; y++) {
+						for (int x = left; x < left + sub; x++) {
+							int i = y * n + x, tile = owners.tile(i);
+							if (tile >= 0) pixels[i] = corners.color(pixels[i], x, y, tile, dark);
+							else if (dark) pixels[i] = plain(pixels[i], true);
+						}
+					}
 					continue;
 				}
-				boolean mixed = corners.weigh(x, y, tiles[tile].surface());
-				int paper = mixed ? corners.mix(paperOf) : paperOf[tile];
-				if (alpha == 0) { // the art's paper is transparent: inside the map it takes the biome's paper
-					pixels[i] = 0xFF000000 | paper;
-					continue;
+				// No color (the void, unexplored): as in the plain style, but for the paper the torn edge will cut off.
+				Shades edge = null;
+				if (tornEdge && !own.explored()) {
+					corners.moveTo(left, top);
+					edge = corners.edge();
 				}
-				int shade;
-				if (Theme.isColorDetail(pixel)) {
-					shade = dark ? Theme.ink(pixel) & 0xFFFFFF : pixel & 0xFFFFFF;
-				} else {
-					shade = PaperInk.mix(paper, mixed ? corners.mix(inkOf) : inkOf[tile], Theme.inkAmount(pixel));
+				if (edge == null && !dark) continue;
+				for (int y = top; y < top + sub; y++) {
+					for (int x = left; x < left + sub; x++) {
+						int i = y * n + x;
+						int bleed = edge == null ? 0 : corners.edgePaper(edge, x, y);
+						pixels[i] = bleed != 0 ? 0xFF000000 | bleed : plain(pixels[i], dark);
+					}
 				}
-				// The art is one ink color at many opacities: the soft shading in trees, waves and mountains is
-				// see-through ink. Lay it over the biome's paper so the page never shows through inside the map.
-				pixels[i] = 0xFF000000 | (alpha == 255 ? shade : PaperInk.mix(paper, shade, alpha / 255F));
 			}
 		}
 		castShadows(pixels, owners, tiles);
+	}
+
+	/** A pixel of art that takes no biome color, as the plain map style draws it. */
+	private static int plain(int pixel, boolean dark) {
+		return dark && pixel >>> 24 != 0 ? ArtColor.of(pixel).night() : pixel;
 	}
 
 	/**
@@ -105,16 +113,59 @@ public final class BiomeColors {
 		return 0xFF000000 | Math.round(r / total) << 16 | Math.round(g / total) << 8 | Math.round(b / total);
 	}
 
+	/** A color at each of the four tiles round a pixel, by channel, ready to be mixed. */
+	private static final class Mix {
+		private final float[] r = new float[4], g = new float[4], b = new float[4];
+		/** Whether the tiles that count all have one color, {@link #rgb}: open sea, flat plains. Then there's nothing to mix. */
+		private boolean even;
+		private int rgb;
+
+		/** Takes the color of each of the four tiles that counts. */
+		void set(int[] corner, boolean[] counts, int[] colorOf) {
+			even = true;
+			rgb = -1;
+			for (int k = 0; k < 4; k++) {
+				int color = colorOf[corner[k]] & 0xFFFFFF;
+				set(k, color);
+				if (!counts[k]) continue;
+				if (rgb >= 0 && rgb != color) even = false;
+				rgb = color;
+			}
+		}
+
+		private void set(int corner, int rgb) {
+			r[corner] = (rgb >> 16) & 0xFF;
+			g[corner] = (rgb >> 8) & 0xFF;
+			b[corner] = rgb & 0xFF;
+		}
+
+		/** The average color, each tile weighing this much. */
+		int at(float w0, float w1, float w2, float w3) {
+			if (even) return rgb;
+			float total = w0 + w1 + w2 + w3;
+			float red = w0 * r[0] + w1 * r[1] + w2 * r[2] + w3 * r[3];
+			float green = w0 * g[0] + w1 * g[1] + w2 * g[2] + w3 * g[3];
+			float blue = w0 * b[0] + w1 * b[1] + w2 * b[2] + w3 * b[3];
+			return PaperInk.round(red / total) << 16 | PaperInk.round(green / total) << 8 | PaperInk.round(blue / total);
+		}
+	}
+
+	/** The paper and ink of those of the four tiles round a pixel that are one surface; the others don't count. */
+	private static final class Shades {
+		private final boolean[] counts = new boolean[4];
+		private final Mix paper = new Mix(), ink = new Mix();
+		/** Which quarter-tile this was last worked out for ({@link Corners#quarter}). */
+		private int quarter;
+	}
+
 	/**
-	 * The four tiles whose centers are nearest round a pixel, and how much each counts in the pixel's color. One is
-	 * reused for a whole region, so painting makes no garbage per pixel.
+	 * The four tiles whose centers are nearest round the pixels of a quarter-tile, and how much each counts in a
+	 * pixel's color. One is reused for a whole region, so painting makes no garbage per pixel.
 	 */
 	private static final class Corners {
 		private final Ground[] tiles;
+		private final int[] paperOf, inkOf;
 		private final boolean blendOff;
-		private final int step;
-		/** Per pixel column or row: the nearer tile center before it, as an index into the ringed layout. */
-		private final int[] near = new int[TILES * PX];
 		/**
 		 * Per pixel column or row: how far toward the next tile center the color is. Without blending it holds flat
 		 * across most of a tile; with it, it glides from center to center.
@@ -125,88 +176,96 @@ public final class BiomeColors {
 		 * hill rises smoothly instead of in flat terraces, even with blending off.
 		 */
 		private final float[] glide = new float[TILES * PX];
+		/**
+		 * The same between Nether biomes with Biome Blend off: they meet at a line, as in the game, so the colors
+		 * change over a few blocks only. With it on they blend like any other biomes.
+		 */
+		private final float[] crisp = new float[TILES * PX];
 		private final int[] corner = new int[4];
-		private final float[] w = new float[4];
-		private float total;
+		private final Shades[] shades = {new Shades(), new Shades(), new Shades()};
+		/** Counts the quarter-tiles visited, so {@link #shades} knows when to look again. */
+		private int quarter;
+		/** The weights in use for this quarter-tile: {@link #weight}, {@link #glide} or {@link #crisp}. */
+		private float[] across = weight;
 
-		Corners(Ground[] tiles, boolean blendOff, int step) {
+		Corners(Ground[] tiles, int[] paperOf, int[] inkOf, boolean blendOff, int step) {
 			this.tiles = tiles;
+			this.paperOf = paperOf;
+			this.inkOf = inkOf;
 			this.blendOff = blendOff;
-			this.step = step;
-			for (int p = 0; p < near.length; p++) {
+			for (int p = 0; p < weight.length; p++) {
 				float u = (p + 0.5F) / PX - 0.5F; // in tiles, 0 = center of the first tile
-				int t0 = (int) Math.floor(u);
-				near[p] = t0 + 1;
-				weight[p] = blendOff ? smooth(u - t0) : u - t0;
-				glide[p] = u - t0;
+				float past = u - (int) Math.floor(u);
+				weight[p] = blendOff ? smooth(past) : past;
+				glide[p] = past;
+				crisp[p] = BiomeColors.crisp(past, step);
 			}
 		}
 
-		/**
-		 * Weighs the four tiles round a pixel; tiles of another surface (water, land, lava) don't count. False if
-		 * none does.
-		 */
-		boolean weigh(int x, int y, Surface surface) {
-			find(x, y);
-			if (blendOff && oneBiome()) spread(glide[x], glide[y]);
-			// With Biome Blend off, Nether biomes meet at a line, as in the game: the colors change over a few blocks
-			// only. With it on they blend like any other biomes.
-			else if (blendOff && crispBetween()) spread(crisp(glide[x], step), crisp(glide[y], step));
-			else spread(weight[x], weight[y]);
-			total = 0;
-			for (int k = 0; k < 4; k++) {
-				Ground tile = tiles[corner[k]];
-				if (!tile.colored() || tile.surface() != surface) w[k] = 0;
-				total += w[k];
-			}
-			return total != 0;
-		}
-
-		/** The average of a per-tile color over the four tiles, as last weighed. */
-		int mix(int[] colorOf) {
-			float r = 0, g = 0, b = 0;
-			for (int k = 0; k < 4; k++) {
-				if (w[k] == 0) continue;
-				int c = colorOf[corner[k]];
-				r += w[k] * ((c >> 16) & 0xFF);
-				g += w[k] * ((c >> 8) & 0xFF);
-				b += w[k] * (c & 0xFF);
-			}
-			return Math.round(r / total) << 16 | Math.round(g / total) << 8 | Math.round(b / total);
-		}
-
-		/**
-		 * For unexplored ground beside colored tiles: the paper color of the colored tiles among the four round this
-		 * pixel, weighted by nearness (land preferred, then water), or 0 if none of them is colored. Lava gives none:
-		 * its color stays inside its art's rim.
-		 */
-		int edgePaper(int x, int y, int[] paperOf) {
-			find(x, y);
-			for (Surface want : EDGE_SURFACES) {
-				spread(weight[x], weight[y]);
-				total = 0;
-				for (int k = 0; k < 4; k++) {
-					Ground tile = tiles[corner[k]];
-					w[k] = tile.colored() && tile.surface() == want ? Math.max(w[k], 0.001F) : 0;
-					total += w[k];
-				}
-				if (total > 0) return mix(paperOf);
-			}
-			return 0;
-		}
-
-		private void find(int x, int y) {
-			corner[0] = near[y] * SIDE + near[x];
+		/** Moves to the quarter-tile whose top-left pixel this is. */
+		void moveTo(int x, int y) {
+			int half = PX / 2;
+			corner[0] = (y + half) / PX * SIDE + (x + half) / PX;
 			corner[1] = corner[0] + 1;
 			corner[2] = corner[0] + SIDE;
 			corner[3] = corner[2] + 1;
+			quarter++;
+			across = !blendOff ? weight : oneBiome() ? glide : crispBetween() ? crisp : weight;
 		}
 
-		private void spread(float wx, float wz) {
-			w[0] = (1 - wx) * (1 - wz);
-			w[1] = wx * (1 - wz);
-			w[2] = (1 - wx) * wz;
-			w[3] = wx * wz;
+		/** The colors of the four tiles that are this surface (water, land, lava); tiles of another don't count. */
+		Shades shades(Surface surface) {
+			Shades of = shades[surface.ordinal()];
+			if (of.quarter == quarter) return of;
+			of.quarter = quarter;
+			for (int k = 0; k < 4; k++) {
+				Ground tile = tiles[corner[k]];
+				of.counts[k] = tile.colored() && tile.surface() == surface;
+			}
+			of.paper.set(corner, of.counts, paperOf);
+			of.ink.set(corner, of.counts, inkOf);
+			return of;
+		}
+
+		/**
+		 * A pixel of art in the colors round it. It belongs to {@code tile}, whose own colors it takes if none of the
+		 * four counts.
+		 */
+		int color(int pixel, int x, int y, int tile, boolean dark) {
+			Shades of = shades(tiles[tile].surface());
+			boolean[] counts = of.counts;
+			float wx = across[x], wz = across[y];
+			float w0 = counts[0] ? (1 - wx) * (1 - wz) : 0, w1 = counts[1] ? wx * (1 - wz) : 0;
+			float w2 = counts[2] ? (1 - wx) * wz : 0, w3 = counts[3] ? wx * wz : 0;
+			boolean mixed = w0 + w1 + w2 + w3 != 0;
+			int paper = mixed ? of.paper.at(w0, w1, w2, w3) : paperOf[tile] & 0xFFFFFF, alpha = pixel >>> 24;
+			if (alpha == 0) return 0xFF000000 | paper; // the art's paper is transparent: inside the map it takes the biome's paper
+			ArtColor art = ArtColor.of(pixel);
+			int shade = art.detail() ? (dark ? art.night() : pixel) & 0xFFFFFF
+				: PaperInk.mix(paper, mixed ? of.ink.at(w0, w1, w2, w3) : inkOf[tile], art.ink());
+			// The art is one ink color at many opacities: the soft shading in trees, waves and mountains is
+			// see-through ink. Lay it over the biome's paper so the page never shows through inside the map.
+			return 0xFF000000 | (alpha == 255 ? shade : PaperInk.mix(paper, shade, alpha / 255F));
+		}
+
+		/**
+		 * For unexplored ground: the colored tiles among the four whose paper reaches onto it (land preferred, then
+		 * water), or null if there are none. Lava gives none: its color stays inside its art's rim.
+		 */
+		@Nullable Shades edge() {
+			for (Surface want : EDGE_SURFACES) {
+				Shades of = shades(want);
+				for (boolean counts : of.counts) if (counts) return of;
+			}
+			return null;
+		}
+
+		/** The paper color of the {@link #edge} tiles at a pixel, weighted by nearness. */
+		int edgePaper(Shades edge, int x, int y) {
+			boolean[] counts = edge.counts;
+			float wx = weight[x], wz = weight[y];
+			return edge.paper.at(counts[0] ? Math.max((1 - wx) * (1 - wz), 0.001F) : 0, counts[1] ? Math.max(wx * (1 - wz), 0.001F) : 0,
+				counts[2] ? Math.max((1 - wx) * wz, 0.001F) : 0, counts[3] ? Math.max(wx * wz, 0.001F) : 0);
 		}
 
 		private boolean oneBiome() {

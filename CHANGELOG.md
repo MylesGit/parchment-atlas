@@ -27,6 +27,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - With Biome Blend off, a border between Nether biomes no longer leaves faint streaks in the colors farther along its row.
 - The ruler shows the same distance on the line as in the strip below the map. They could differ by a block.
 - Right-clicking a marker or a list row no longer leaves its tooltip on top of the menu's first items.
+- The map fills in much faster when you open it, zoom or explore: each part is painted several times quicker, and a few are painted at once. *Export Map* gains the same.
+- The minimap, trails and grouped markers take less time each frame, most of all with long trails or many markers. Everything looks the same as before.
 
 ## 1.5.0
 

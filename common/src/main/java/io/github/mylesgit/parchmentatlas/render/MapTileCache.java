@@ -10,8 +10,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -20,7 +18,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * Keeps the map as pre-rendered region textures (16x16 tiles each) so a frame draws one quad per region instead of
  * four per tile.
  * <ul>
- * <li>Regions are painted on a background thread from a snapshot of their tiles ({@link TileGrid}); the main thread
+ * <li>Regions are painted on background threads from a snapshot of their tiles ({@link TileGrid}); the main thread
  *     only takes the snapshot and uploads the finished image, within a small time budget per frame.</li>
  * <li>When chunks change, only the regions touching them are repainted. {@link RegionImages} keeps track of which.</li>
  * <li>The cache lives until you leave the world or change dimension, so reopening the atlas is instant.</li>
@@ -49,7 +47,12 @@ public final class MapTileCache implements AutoCloseable {
 	private record Painted(Identifier texture, int @Nullable [] pixels) {
 	}
 
-	private record Result(RegionImages.Paint paint, byte @Nullable [] png, int @Nullable [] pixels) {
+	/** A finished paint: the region's pixels and the image made from them, or null for both if there's nothing to show. */
+	private record Result(RegionImages.Paint paint, @Nullable NativeImage image, int @Nullable [] pixels) {
+		/** Frees the image of a result nobody wants. Images live outside Java's memory, so nothing else would. */
+		void discard() {
+			if (image != null) image.close();
+		}
 	}
 
 	/**
@@ -65,6 +68,7 @@ public final class MapTileCache implements AutoCloseable {
 	/** The regions that keep their pixels, least recently asked for first. */
 	private final LinkedHashMap<RegionImages.Key, Boolean> keptPixels = new LinkedHashMap<>(32, 0.75F, true);
 	private Look look = Look.current();
+	private volatile boolean closed;
 	private int submitsThisFrame;
 	private long submitDeadline;
 
@@ -134,17 +138,23 @@ public final class MapTileCache implements AutoCloseable {
 			if (regions.accept(paint)) regions.put(key, null);
 			return;
 		}
-		BackgroundWork.PAINTER.execute(() -> {
-			byte[] png = null;
+		BackgroundWork.PAINTERS.execute(() -> {
+			if (closed) return;
+			NativeImage image = null;
 			int[] pixels = null;
 			try {
 				pixels = job.paint();
-				if (pixels != null) png = PngEncoder.encode(pixels, RegionPainter.REGION_PX, RegionPainter.REGION_PX);
+				if (pixels != null) image = Pixels.image(pixels, RegionPainter.REGION_PX, RegionPainter.REGION_PX);
 			} catch (Throwable t) {
 				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't paint map region {}", key, t);
 			}
-			results.add(new Result(paint, png, png == null ? null : pixels));
+			results.add(new Result(paint, image, image == null ? null : pixels));
+			if (closed) discardResults(); // closed while this was painting: nobody will come for it
 		});
+	}
+
+	private void discardResults() {
+		for (Result result = results.poll(); result != null; result = results.poll()) result.discard();
 	}
 
 	private void uploadFinished() {
@@ -152,19 +162,21 @@ public final class MapTileCache implements AutoCloseable {
 		boolean first = true;
 		Result result;
 		while ((first || System.nanoTime() < deadline) && (result = results.poll()) != null) {
-			if (!regions.accept(result.paint())) continue;
+			if (!regions.accept(result.paint())) {
+				result.discard();
+				continue;
+			}
 			first = false;
 			RegionImages.Key key = result.paint().key();
-			if (result.png() == null) {
+			if (result.image() == null) {
 				regions.put(key, null);
 				continue;
 			}
-			try (InputStream png = new ByteArrayInputStream(result.png())) {
-				NativeImage image = NativeImage.read(png);
+			try {
 				Painted previous = regions.peekImage(key);
 				Identifier id = previous != null ? previous.texture() : ParchmentAtlas.id("map_region/" + nextTextureId++);
 				// Registering under an existing id replaces (and frees) the previous texture.
-				GuiTexture.register(id, image);
+				GuiTexture.register(id, result.image());
 				regions.put(key, new Painted(id, keptPixels.containsKey(key) ? result.pixels() : null));
 			} catch (Exception e) {
 				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't upload map region {}", key, e);
@@ -183,6 +195,8 @@ public final class MapTileCache implements AutoCloseable {
 
 	@Override
 	public void close() {
+		closed = true;
+		discardResults();
 		changes.close();
 		regions.clear();
 		keptPixels.clear();

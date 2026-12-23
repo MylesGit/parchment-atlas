@@ -71,8 +71,9 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
 | `RegionArtTest` | a whole region painted in each map style, in the order the atlas, minimap and export share |
 | `RegionImagesTest` | which map regions are painted again when chunks, colors or the map style change, also with two maps of one dimension |
+| `TornEdgeTest`, `BitPlaneTest` | the torn edge: only near the explored border, the same from region to region; and the packed pixel shapes it's made with |
 | `ThemeTest` | the binder shading laid over the colored map |
-| `MarkerLookTest`, `TrailsTest` | how a marker looks (to-do dimming and checkbox) and which trail lines a map shows and how strongly, shared by the atlas, minimap and export |
+| `MarkerLookTest`, `TrailsTest` | how a marker looks (to-do dimming and checkbox) and which trail lines a map shows and how strongly, shared by the atlas, minimap and export; finding the part of a long trail that's in view |
 | `DeathWatcherTest` | death markers from the death location the game reports: an old death on opening gets none, *Latest death only* keeps one |
 | `SettingsTest` | each setting's range, stepping, per-tab reset and the repair of a hand-edited config file |
 | `MarkerJsonTest`, `MarkerShareTest` | the marker JSON layout that markers.json and shared marker files use; shared marker text and files round-tripping (heights kept, death markers left out, importing twice adds nothing) |
@@ -82,6 +83,7 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `LegendTest` | the marker editor's icon list: its sections and search, stepping through it, scrolling, and which icon is at a spot |
 | `NoticeTest`, `NoticeBoardTest` | how long a notice at the bottom of the atlas shows, and which one shows when several came: an undo waits behind a plain notice and comes back |
 | `TeleportTest` | the command *Teleport here* sends: `/tp` to a marker's height, onto the surface, or `/spreadplayers` in the Nether and End |
+| `MinimapTest`, `MinimapCanvasTest` | the minimap: every pixel of a round, square or turned one, the rim meeting the map, and which far markers sit on the rim and where |
 | `MapTextTest` | the map's words and numbers: zoom labels, the scale bar, block counts, facing and direction arrows, edge tick steps, markers on the minimap rim |
 | `MapCameraTest`, `MapViewTest` | panning and zooming the atlas (zoom about the cursor, zoom limits), and placing the world, its regions and chunks on the page |
 
@@ -105,14 +107,15 @@ from the code, such as staying client-side only; read the one that covers what y
 | `Platform` | what differs per loader (folders, bound keys); implemented in `fabric/` and `neoforge/` |
 | `data` | what gets saved: `AtlasStorage` (per world), `DimensionAtlas` (explored chunks), `Marker`, `SurfaceColors` (measured biome colors), `Trails` (where you've walked), `BiomeFinder` (explored biomes split into areas, for the list's Biomes tab), `Markers` (a world's markers and every change to them, with undo and redo), `ChunkScanner` (biome, height and lava of a chunk), `WorldIdentity` (who the world is: address, seed, save folder), `WorldMatcher` and `WorldAtlases` (which atlas folder a world uses, and the World Atlases list), `WorldInfo` (each atlas folder's `world.json`) |
 | `tiles` | the Antique Atlas tiling: tile sheets and their rules, the biome → tiles mapping, autotiling, and `BiomeLookalike` for modded biomes |
-| `render` | the map image: `RegionArt` paints a region in the current map style (tiles, biome colors or night ink, torn edge) for the atlas, minimap and export alike, `RegionPainter` paints 16×16-tile regions, `MapTileCache` paints them in the background and uploads them, `RegionImages` knows which of them are out of date, `BiomeColors` does the colored style (`PaperInk` picks each biome's paper and ink color, `PixelOwners` with `SheetMasks` says which tile a pixel takes them from), `BlockColorSampler` measures block colors, `MapExporter` writes PNGs |
-| `gui` | the atlas screen and the pieces it's split into: `MapView` (where the world sits on the page this frame), `MapArt` (map tiles, portal overlay, biome shading, trails), `MapFurniture` (compass, edge ticks, scale bar), `MarkerLayout` (where markers and groups go each frame, and what's at a spot, for mouse and keys alike), `KeyboardAim` (the keyboard crosshair), `MarkerDraft` (a marker while the editor is writing it, and what it's saved as), `MarkerListPanel`, `ContextMenu`, `HelpOverlay`, `MatchPrompt` ("Use that atlas?"), `Ruler`, `DimensionTabs`, `Bookmark`, `Notice` with `NoticeBoard` (which notice shows) and `NoticeStrip` (drawing it). Also the marker editor with its icon list (`Legend`, drawn by `LegendPanel`), settings screen, `Ink` (writing and small shapes on the pages), book drawing, `Theme` (night theme, binder shading), `CoordinateQuery` (reading "x z" typed in search), `MarkerGroups` (which markers overlap on screen), and `PortalOverlay` (the 8:1 scale math for the portal planning overlay; the overlay keeps its own `MapTileCache` so toggling it never repaints the main map) |
+| `render` | the map image: `RegionArt` paints a region in the current map style (tiles, biome colors or night ink, torn edge) for the atlas, minimap and export alike, `RegionPainter` paints 16×16-tile regions, `MapTileCache` paints them in the background and uploads them, `RegionImages` knows which of them are out of date, `BiomeColors` does the colored style (`PaperInk` picks each biome's paper and ink color, `PixelOwners` with `SheetMasks` says which tile a pixel takes them from), `TornEdge` draws the torn edge (`BitPlane` holds the shapes it works with), `ArtColor` remembers what the styles need to know about each color of the art, `Pixels` turns painted pixels into the game's images, `BlockColorSampler` measures block colors, `MapExporter` writes PNGs |
+| `gui` | the atlas screen and the pieces it's split into: `MapView` (where the world sits on the page this frame), `MapArt` (map tiles, portal overlay, biome shading, trails), `MapFurniture` (compass, edge ticks, scale bar), `MarkerLayout` (where markers and groups go each frame, and what's at a spot, for mouse and keys alike), `KeyboardAim` (the keyboard crosshair), `MarkerDraft` (a marker while the editor is writing it, and what it's saved as), `MarkerListPanel`, `ContextMenu`, `HelpOverlay`, `MatchPrompt` ("Use that atlas?"), `TrailStrokes` (where trails' dashes and arrowheads go), `Ruler`, `DimensionTabs`, `Bookmark`, `Notice` with `NoticeBoard` (which notice shows) and `NoticeStrip` (drawing it). Also the minimap (`Minimap`, with `MinimapCanvas` for a round or see-through one's map and `MinimapRim` for the round leather rim), the marker editor with its icon list (`Legend`, drawn by `LegendPanel`), settings screen, `Ink` (writing and small shapes on the pages), book drawing, `Theme` (night theme, binder shading), `CoordinateQuery` (reading "x z" typed in search), `MarkerGroups` (which markers overlap on screen), and `PortalOverlay` (the 8:1 scale math for the portal planning overlay; the overlay keeps its own `MapTileCache` so toggling it never repaints the main map) |
 | `marker` | marker icons |
 | `compat` (in `fabric/`) | Mod Menu integration |
 
 The map is drawn from cached region textures. A region's tiles are copied on the main thread (`TileGrid`, one `Ground`
-per tile, which is quick), painted on a background thread (`RegionPainter`, then `BiomeColors` for the colored style),
-encoded to PNG and uploaded under a per-frame time budget. When chunks change, only the regions touching them repaint.
+per tile, which is quick), painted on a few background threads (`RegionPainter`, then `BiomeColors` for the colored
+style; `BackgroundWork.PAINTERS`), and uploaded under a per-frame time budget. When chunks change, only the regions
+touching them repaint. Code that paints runs for several regions at once, so anything it shares must be safe for that.
 
 ## Save files
 
@@ -160,6 +163,7 @@ those sources, so look at them first if `compileJava` complains:
 - `BiomeTileProviders.lookalikeFor`: `Holder.tags()`, `TagKey.location()`. Biome temperature and rainfall
   (`Biome.climateSettings`) are read by reflection; if that fails, matching uses names and tags only.
 - `MapTileCache`: `TextureManager.release(Identifier)`, `Minecraft.getResourceManager()`, `Minecraft.isSameThread()`
+- `Pixels`: `NativeImage.getPixelBytes()`, whose bytes are red, green, blue, alpha
 - `ParchmentAtlas.checkForDeath`: `Player.getLastDeathLocation()`, `GlobalPos.dimension()` / `pos()`
 - `MapExporter`: `Minecraft.execute(Runnable)`
 - `ConfigScreen`: `CommonComponents.OPTION_ON` / `OPTION_OFF`, `Button.setMessage`

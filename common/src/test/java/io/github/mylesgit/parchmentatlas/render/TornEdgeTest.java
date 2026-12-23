@@ -86,15 +86,4 @@ class TornEdgeTest {
 		assertArrayEquals(a, b, "painting is deterministic");
 		assertNotEquals(TornEdge.noise(10, 10), TornEdge.noise(40, 10));
 	}
-
-	@Test
-	void distancesCountSteps() {
-		boolean[] inside = new boolean[5 * 5];
-		inside[12] = true; // the middle
-		int[] d = TornEdge.distances(inside, 5, false, 9);
-		assertEquals(0, d[12]);
-		assertEquals(1, d[11]);
-		assertEquals(1, d[6]);
-		assertEquals(2, d[0]);
-	}
 }

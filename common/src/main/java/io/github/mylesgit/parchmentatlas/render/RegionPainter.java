@@ -7,6 +7,8 @@ import io.github.mylesgit.parchmentatlas.tiles.TileTexture;
 import io.github.mylesgit.parchmentatlas.tiles.TileTextures;
 import org.jspecify.annotations.Nullable;
 
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -47,6 +49,7 @@ public final class RegionPainter {
 		int maxChunkX = minChunkX + (REGION_TILES - 1) * step;
 		int maxChunkZ = minChunkZ + (REGION_TILES - 1) * step;
 		int[] pixels = null;
+		Map<TileTexture, Sheet> loaded = new IdentityHashMap<>();
 		int subtilesPerSide = REGION_TILES * 2;
 		// The iterator only learns a tile's left/upper neighbors after walking past them, and with step > 1 it stops
 		// before the last tile's right half. Walk two extra tiles before the region and one after, then crop, so
@@ -74,30 +77,32 @@ public final class RegionPainter {
 					s.texture = sub.texture;
 					s.shape = SubTile.Shape.FULL;
 				}
-				int[] sheet = sheets.apply(s.texture);
-				if (sheet == null) continue;
+				Sheet sheet = loaded.computeIfAbsent(s.texture, t -> Sheet.of(t, sheets.apply(t), outlineMask != null));
+				if (sheet.pixels() == null) continue;
 				if (pixels == null) pixels = new int[REGION_PX * REGION_PX];
 				int srcX = s.getTextureU() * SUB, srcY = s.getTextureV() * SUB;
 				int dstX = sx * SUB, dstY = sy * SUB;
 				for (int row = 0; row < SUB; row++) {
-					System.arraycopy(sheet, (srcY + row) * TileTexture.SHEET_WIDTH + srcX, pixels, (dstY + row) * REGION_PX + dstX, SUB);
-				}
-				if (outlineMask != null) {
-					byte[] mask = SheetMasks.of(sheet);
-					boolean shore = SheetMasks.isShore(s.texture);
-					for (int row = 0; row < SUB; row++) {
-						int from = (srcY + row) * TileTexture.SHEET_WIDTH + srcX, to = (dstY + row) * REGION_PX + dstX;
-						for (int col = 0; col < SUB; col++) {
-							byte m = mask[from + col];
-							// Only shore art draws water; elsewhere light marks past an outline are just shading.
-							if (!shore) m &= SheetMasks.BLANK | SheetMasks.PAST_RIM;
-							outlineMask[to + col] = m;
-						}
-					}
+					int from = (srcY + row) * TileTexture.SHEET_WIDTH + srcX, to = (dstY + row) * REGION_PX + dstX;
+					System.arraycopy(sheet.pixels(), from, pixels, to, SUB);
+					if (outlineMask != null) System.arraycopy(sheet.mask(), from, outlineMask, to, SUB);
 				}
 			}
 		}
 		return pixels;
+	}
+
+	/** A tile sheet as this region uses it: its pixels (null if they couldn't be loaded) and, if asked for, its outline flags. */
+	private record Sheet(int @Nullable [] pixels, byte @Nullable [] mask) {
+		static Sheet of(TileTexture texture, int @Nullable [] pixels, boolean masked) {
+			if (pixels == null || !masked) return new Sheet(pixels, null);
+			byte[] mask = SheetMasks.of(pixels);
+			if (SheetMasks.isShore(texture)) return new Sheet(pixels, mask);
+			// Only shore art draws water; elsewhere light marks past an outline are just shading.
+			byte[] shading = mask.clone();
+			for (int i = 0; i < shading.length; i++) shading[i] &= SheetMasks.BLANK | SheetMasks.PAST_RIM;
+			return new Sheet(pixels, shading);
+		}
 	}
 
 	/** Whether any of the 8 tiles round this one is unexplored. */

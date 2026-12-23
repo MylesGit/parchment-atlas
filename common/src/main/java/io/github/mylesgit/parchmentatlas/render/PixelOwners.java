@@ -2,6 +2,11 @@ package io.github.mylesgit.parchmentatlas.render;
 
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Predicate;
+
 /**
  * Whose color each pixel of a painted region takes. Mostly its own tile's; but tile art draws its coast inside the
  * tile, so pixels past an outline (see {@link SheetMasks}) belong to what lies beyond it. For a water tile next to
@@ -24,10 +29,20 @@ final class PixelOwners {
 	private final Ground[] tiles;
 	/** Per pixel: the index in {@link #tiles} of the tile it belongs to, or {@link #OUTSIDE} or {@link #VOID}. */
 	private final int[] owner = new int[N * N];
+	/** Per tile: whether water owns any pixel in it, and whether any isn't colored ground. Other tiles can be passed over. */
+	private final boolean[] holdsWater, holdsBare;
 
 	private PixelOwners(Ground[] tiles) {
 		this.tiles = tiles;
-		for (int i = 0; i < owner.length; i++) owner[i] = tileOf(i % N, i / N);
+		holdsWater = new boolean[tiles.length];
+		holdsBare = new boolean[tiles.length];
+		for (int t = 0; t < tiles.length; t++) {
+			holdsWater[t] = tiles[t].surface() == Surface.WATER;
+			holdsBare[t] = !tiles[t].colored();
+		}
+		for (int y = 0; y < N; y++) {
+			for (int x = 0; x < N; x += PX) Arrays.fill(owner, y * N + x, y * N + x + PX, tileOf(x, y));
+		}
 	}
 
 	/**
@@ -41,7 +56,11 @@ final class PixelOwners {
 		owners.followOutlines(mask, pixels);
 		owners.adoptLoneShorePixels(pixels);
 		owners.dropLoneSpecksOutside();
-		owners.dropLavaFlecks();
+		for (Ground tile : tiles) {
+			if (tile.surface() != Surface.LAVA) continue;
+			owners.dropLavaFlecks();
+			break;
+		}
 		return owners;
 	}
 
@@ -65,6 +84,48 @@ final class PixelOwners {
 		if (x < 0 || y < 0 || x >= N || y >= N) return false;
 		int o = owner[y * N + x];
 		return o >= 0 && tiles[o].colored();
+	}
+
+	/** Hands a pixel, in tile {@code in}, to another tile, {@link #OUTSIDE} or {@link #VOID}. */
+	private void give(int i, int in, int to) {
+		owner[i] = to;
+		if (to < 0 || !tiles[to].colored()) holdsBare[in] = true;
+		if (to >= 0 && tiles[to].surface() == Surface.WATER) holdsWater[in] = true;
+	}
+
+	/** Whether a tile or one of the 8 round it is marked. */
+	private static boolean near(boolean[] marked, int tile) {
+		for (int row = tile - SIDE; row <= tile + SIDE; row += SIDE) {
+			if (marked[row - 1] || marked[row] || marked[row + 1]) return true;
+		}
+		return false;
+	}
+
+	/** One pass over the region's pixels, all judged as they were before it: what each should be given to, if anything. */
+	@FunctionalInterface
+	private interface Judge {
+		/** The new owner of the pixel at ({@code x}, {@code y}), index {@code i}, of tile {@code own}; {@code own} to leave it. */
+		int owner(int x, int y, int i, int own);
+	}
+
+	/** Runs one pass over the tiles that are, or lie next to, a {@code marked} one, leaving out the region's outermost pixels. */
+	private void judge(boolean[] marked, Predicate<Ground> which, Judge judge) {
+		List<int[]> given = new ArrayList<>();
+		for (int tz = 0; tz < N; tz += PX) {
+			for (int tx = 0; tx < N; tx += PX) {
+				int own = tileOf(tx, tz);
+				if (!which.test(tiles[own]) || !near(marked, own)) continue;
+				for (int y = Math.max(1, tz); y < Math.min(N - 1, tz + PX); y++) {
+					for (int x = Math.max(1, tx); x < Math.min(N - 1, tx + PX); x++) {
+						int i = y * N + x;
+						if (owner[i] != own) continue;
+						int to = judge.owner(x, y, i, own);
+						if (to != own) given.add(new int[]{i, own, to});
+					}
+				}
+			}
+		}
+		for (int[] g : given) give(g[0], g[1], g[2]);
 	}
 
 	/** Hands the pixels past an outline to what's beyond it, one quarter-tile at a time. */
@@ -98,7 +159,7 @@ final class PixelOwners {
 						boolean past = (m & SheetMasks.BLANK) != 0 && pixels[i] >>> 24 == 0;
 						// Land hands water the ripples it drew; anything else only gives away blank space.
 						boolean ripples = to >= 0 && surface == Surface.LAND;
-						if (lava || (ripples ? (m & (SheetMasks.DRAWN | SheetMasks.ALL_WATER)) != 0 : past)) owner[i] = to;
+						if (lava || (ripples ? (m & (SheetMasks.DRAWN | SheetMasks.ALL_WATER)) != 0 : past)) give(i, own, to);
 					}
 				}
 			}
@@ -134,24 +195,19 @@ final class PixelOwners {
 	 */
 	private void adoptLoneShorePixels(int[] pixels) {
 		for (int pass = 0; pass < 2; pass++) {
-			int[] next = owner.clone();
-			for (int y = 1; y < N - 1; y++) {
-				for (int x = 1; x < N - 1; x++) {
-					int i = y * N + x, own = tileOf(x, y);
-					if (owner[i] != own || pixels[i] >>> 24 == 0 || tiles[own].surface().liquid()) continue;
-					int waterNeighbors = 0, waterInk = 0, water = own;
-					for (int dy = -1; dy <= 1; dy++) {
-						for (int dx = -1; dx <= 1; dx++) {
-							int j = i + dy * N + dx;
-							if (j == i || !ownedBy(j, Surface.WATER)) continue;
-							if (waterNeighbors++ == 0) water = owner[j];
-							if (pixels[j] >>> 24 != 0) waterInk++;
-						}
+			judge(holdsWater, tile -> !tile.surface().liquid(), (x, y, i, own) -> {
+				if (pixels[i] >>> 24 == 0) return own;
+				int waterNeighbors = 0, waterInk = 0, water = own;
+				for (int dy = -1; dy <= 1; dy++) {
+					for (int dx = -1; dx <= 1; dx++) {
+						int j = i + dy * N + dx;
+						if (j == i || !ownedBy(j, Surface.WATER)) continue;
+						if (waterNeighbors++ == 0) water = owner[j];
+						if (pixels[j] >>> 24 != 0) waterInk++;
 					}
-					if (waterNeighbors >= 4 && waterInk >= 2) next[i] = water;
 				}
-			}
-			System.arraycopy(next, 0, owner, 0, owner.length);
+				return waterNeighbors >= 4 && waterInk >= 2 ? water : own;
+			});
 		}
 	}
 
@@ -160,21 +216,15 @@ final class PixelOwners {
 	 * reach) with uncolored space all round joins that space, instead of showing as a dot of the island's color.
 	 */
 	private void dropLoneSpecksOutside() {
-		int[] next = owner.clone();
-		for (int y = 1; y < N - 1; y++) {
-			for (int x = 1; x < N - 1; x++) {
-				int i = y * N + x, own = tileOf(x, y);
-				if (owner[i] != own || !tiles[own].colored()) continue;
-				int empty = 0;
-				for (int dy = -1; dy <= 1; dy++) {
-					for (int dx = -1; dx <= 1; dx++) {
-						if (!isGround(x + dx, y + dy)) empty++;
-					}
+		judge(holdsBare, Ground::colored, (x, y, i, own) -> {
+			int empty = 0;
+			for (int dy = -1; dy <= 1; dy++) {
+				for (int dx = -1; dx <= 1; dx++) {
+					if (!isGround(x + dx, y + dy)) empty++;
 				}
-				if (empty >= 6) next[i] = VOID;
 			}
-		}
-		System.arraycopy(next, 0, owner, 0, owner.length);
+			return empty >= 6 ? VOID : own;
+		});
 	}
 
 	/**

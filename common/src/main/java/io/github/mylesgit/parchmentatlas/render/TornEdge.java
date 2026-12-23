@@ -2,6 +2,8 @@ package io.github.mylesgit.parchmentatlas.render;
 
 import org.jspecify.annotations.Nullable;
 
+import java.util.Arrays;
+
 /**
  * Makes the edge of the explored map look like torn paper: a wavy line where exploration stops, a light rim just
  * inside it and a soft shadow on the bare page outside.
@@ -60,42 +62,78 @@ public final class TornEdge {
 		}
 		if (!any || all) return; // no edge anywhere near: leave the region as painted
 
-		int side = PX + 2 * MARGIN;
-		boolean[] inside = new boolean[side * side];
-		int worldX0 = tileX0 * TILE - MARGIN, worldY0 = tileZ0 * TILE - MARGIN;
-		for (int y = 0; y < side; y++) {
-			for (int x = 0; x < side; x++) {
-				int wx = worldX0 + x, wy = worldY0 + y;
-				float f = field(known, span, tileX0 - 2, tileZ0 - 2, wx, wy);
-				if (f <= 0.0F) continue;
-				if (f >= 1.0F) {
-					inside[y * side + x] = true;
-					continue;
-				}
-				inside[y * side + x] = f + AMPLITUDE * noise(wx, wy) > 0.5F;
-			}
-		}
-		int[] toInside = distances(inside, side, false, SHADOW + 1);
-		int[] toOutside = distances(inside, side, true, 2);
-
+		BitPlane inside = inside(known, span, tileX0 * TILE, tileZ0 * TILE);
 		// Night paper is already dark, so the shadow there is deeper and the rim brighter to keep the tear visible.
 		int rim = dark ? 0x58E8DAC0 : 0x70FFF6E0;
 		int line = dark ? 0xB0CBBBA0 : 0xA05E4127;
-		for (int y = 0; y < PX; y++) {
-			for (int x = 0; x < PX; x++) {
-				int m = (y + MARGIN) * side + x + MARGIN;
-				int i = y * PX + x;
-				if (inside[m]) {
-					if (toOutside[m] == 1) pixels[i] = over(pixels[i], rim);
-					continue;
+		inside.and(inside.inverted().grown()).forEachRun(inRegion((from, to) -> {
+			for (int i = from; i < to; i++) pixels[i] = over(pixels[i], rim);
+		}));
+		// Past the tear: the page shows through, with the line and then a fading shadow, one pixel farther out each time.
+		BitPlane covered = inside;
+		for (int d = 1; d <= SHADOW; d++) {
+			BitPlane wider = covered.grown();
+			int color = d == 1 ? line : (int) ((dark ? 0xB0 : 0x48) * (1.0F - (d - 2) / (float) SHADOW)) << 24;
+			wider.minus(covered).forEachRun(inRegion((from, to) -> Arrays.fill(pixels, from, to, color)));
+			covered = wider;
+		}
+		covered.inverted().forEachRun(inRegion((from, to) -> Arrays.fill(pixels, from, to, 0)));
+	}
+
+	/** Pixels of the region's image from one index up to, not including, another. */
+	@FunctionalInterface
+	private interface Span {
+		void at(int from, int to);
+	}
+
+	/** Passes on the part of each run that lies inside the region, without its {@link #MARGIN}. */
+	private static BitPlane.Run inRegion(Span span) {
+		return (from, to, y) -> {
+			int row = y - MARGIN, first = Math.max(0, from - MARGIN), end = Math.min(PX, to - MARGIN);
+			if (row >= 0 && row < PX && first < end) span.at(row * PX + first, row * PX + end);
+		};
+	}
+
+	/**
+	 * The pixels on the explored side of the tear, in the region and {@link #MARGIN} round it. Taken in squares between
+	 * four tiles' middles: only where those tiles differ does the tear pass through, so the rest is filled at once.
+	 *
+	 * @param known  which tiles are explored, {@code span} to a row, from two before the region's first
+	 * @param worldX the map pixel of the region's left edge
+	 * @param worldY the map pixel of its top edge
+	 */
+	private static BitPlane inside(boolean[] known, int span, int worldX, int worldY) {
+		BitPlane inside = new BitPlane(PX + 2 * MARGIN);
+		for (int cz = -1; cz < RegionPainter.REGION_TILES; cz++) {
+			int top = cz * TILE + TILE / 2, minY = Math.max(-MARGIN, top), maxY = Math.min(PX + MARGIN, top + TILE);
+			for (int cx = -1; cx < RegionPainter.REGION_TILES; cx++) {
+				int left = cx * TILE + TILE / 2, minX = Math.max(-MARGIN, left), maxX = Math.min(PX + MARGIN, left + TILE);
+				int i = (cz + 2) * span + cx + 2;
+				boolean a = known[i], b = known[i + 1], c = known[i + span], d = known[i + span + 1];
+				if (!a && !b && !c && !d) continue;
+				boolean whole = a && b && c && d;
+				for (int y = minY; y < maxY; y++) {
+					if (whole) {
+						inside.set(minX + MARGIN, maxX + MARGIN, y + MARGIN);
+						continue;
+					}
+					float ay = (y - top) / (float) TILE;
+					for (int x = minX; x < maxX; x++) {
+						float f = field(a, b, c, d, (x - left) / (float) TILE, ay);
+						if (tornInside(f, worldX + x, worldY + y)) inside.set(x + MARGIN, y + MARGIN);
+					}
 				}
-				// Past the tear: the page shows through, with the line and then a fading shadow.
-				int d = toInside[m];
-				if (d == 1) pixels[i] = line;
-				else if (d <= SHADOW) pixels[i] = (int) ((dark ? 0xB0 : 0x48) * (1.0F - (d - 2) / (float) SHADOW)) << 24;
-				else pixels[i] = 0;
 			}
 		}
+		return inside;
+	}
+
+	/** Whether a map pixel this explored ({@link #field}) is on the explored side of the tear. */
+	private static boolean tornInside(float f, int wx, int wy) {
+		// The noise stays within half a step either way (and a hair of rounding), so far from the border it can't matter.
+		float most = AMPLITUDE * 0.51F;
+		if (f <= 0.5F - most) return false;
+		return f > 0.5F + most || f + AMPLITUDE * noise(wx, wy) > 0.5F;
 	}
 
 	/** Which tiles are explored, by tile index at the region's zoom. */
@@ -107,19 +145,13 @@ public final class TornEdge {
 	/**
 	 * How explored a map pixel is: 1 at the middle of an explored tile, 0 at the middle of an unexplored one,
 	 * blended in between, so 0.5 falls on the border between the two.
+	 *
+	 * @param a  whether the tile up and left of the pixel is explored; {@code b} up right, {@code c} down left, {@code d} down right
+	 * @param ax how far the pixel is from the left tiles' middle to the right ones', 0 to 1; {@code ay} the same downward
 	 */
-	static float field(boolean[] known, int span, int originTileX, int originTileZ, int wx, int wy) {
-		float fx = (wx - TILE / 2.0F) / TILE - originTileX, fy = (wy - TILE / 2.0F) / TILE - originTileZ;
-		int ix = (int) Math.floor(fx), iy = (int) Math.floor(fy);
-		float ax = fx - ix, ay = fy - iy;
-		float a = at(known, span, ix, iy), b = at(known, span, ix + 1, iy);
-		float c = at(known, span, ix, iy + 1), d = at(known, span, ix + 1, iy + 1);
-		return (a + (b - a) * ax) * (1 - ay) + (c + (d - c) * ax) * ay;
-	}
-
-	private static float at(boolean[] known, int span, int x, int z) {
-		if (x < 0 || z < 0 || x >= span || z >= span) return 0;
-		return known[z * span + x] ? 1 : 0;
+	private static float field(boolean a, boolean b, boolean c, boolean d, float ax, float ay) {
+		float fa = a ? 1 : 0, fb = b ? 1 : 0, fc = c ? 1 : 0, fd = d ? 1 : 0;
+		return (fa + (fb - fa) * ax) * (1 - ay) + (fc + (fd - fc) * ax) * ay;
 	}
 
 	/** Smooth noise in about -0.5..0.5: a coarse wave for the tear's shape plus a fine one for ragged fibres. */
@@ -144,45 +176,6 @@ public final class TornEdge {
 		h *= 0x2C1B3C6D;
 		h ^= h >>> 12;
 		return (h & 0xFFFF) / 65535.0F;
-	}
-
-	/**
-	 * Distance (8-neighbour steps, capped at {@code cap}) from each pixel to the nearest pixel on the other side:
-	 * from outside pixels to the explored area, or with {@code fromInside} from explored pixels to the outside.
-	 * Two sweeps over the image.
-	 */
-	static int[] distances(boolean[] inside, int side, boolean fromInside, int cap) {
-		int[] d = new int[inside.length];
-		for (int i = 0; i < d.length; i++) d[i] = inside[i] == fromInside ? cap : 0;
-		for (int y = 0; y < side; y++) {
-			for (int x = 0; x < side; x++) {
-				int i = y * side + x;
-				if (d[i] == 0) continue;
-				int best = d[i];
-				if (x > 0) best = Math.min(best, d[i - 1] + 1);
-				if (y > 0) {
-					best = Math.min(best, d[i - side] + 1);
-					if (x > 0) best = Math.min(best, d[i - side - 1] + 1);
-					if (x < side - 1) best = Math.min(best, d[i - side + 1] + 1);
-				}
-				d[i] = best;
-			}
-		}
-		for (int y = side - 1; y >= 0; y--) {
-			for (int x = side - 1; x >= 0; x--) {
-				int i = y * side + x;
-				if (d[i] == 0) continue;
-				int best = d[i];
-				if (x < side - 1) best = Math.min(best, d[i + 1] + 1);
-				if (y < side - 1) {
-					best = Math.min(best, d[i + side] + 1);
-					if (x < side - 1) best = Math.min(best, d[i + side + 1] + 1);
-					if (x > 0) best = Math.min(best, d[i + side - 1] + 1);
-				}
-				d[i] = best;
-			}
-		}
-		return d;
 	}
 
 	/** {@code top} (ARGB, straight alpha) laid over {@code base}. */
