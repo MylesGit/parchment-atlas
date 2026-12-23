@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -40,11 +41,17 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 		int originX = (regionX * RegionPainter.REGION_TILES - BORDER) * step;
 		int originZ = (regionZ * RegionPainter.REGION_TILES - BORDER) * step;
 		Ground[] tiles = new Ground[size * size];
+		// A region has a few hundred tiles but only a handful of kinds: each kind's ground is worked out once.
+		Map<TileKey, Ground> kinds = new IdentityHashMap<>();
 		for (int i = 0; i < tiles.length; i++) {
-			int chunkX = originX + (i % size) * step, chunkZ = originZ + (i / size) * step;
-			TileTexture art = atlas.getTileTexture(chunkX, chunkZ, step);
-			TileKey key = art == null ? null : atlas.getTileKey(chunkX, chunkZ, step);
-			tiles[i] = key == null ? Ground.plain(art) : Ground.of(art, key, atlas.surfaceColors(), withColors);
+			DimensionAtlas.Tile tile = atlas.tile(originX + (i % size) * step, originZ + (i / size) * step, step);
+			if (tile == null || tile.art() == null) {
+				tiles[i] = Ground.NONE;
+				continue;
+			}
+			Ground kind = kinds.get(tile.key());
+			if (kind == null) kinds.put(tile.key(), kind = Ground.of(tile.art(), tile.key(), atlas.surfaceColors(), withColors));
+			tiles[i] = kind.with(tile.art());
 		}
 		bridgeDiagonalWater(tiles, size, originX / step, originZ / step);
 		return new TileGrid(originX, originZ, step, size, tiles, withColors);

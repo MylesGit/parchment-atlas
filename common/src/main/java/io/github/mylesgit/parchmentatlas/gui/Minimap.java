@@ -21,7 +21,6 @@ import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -168,13 +167,9 @@ public final class Minimap {
 			return map().worldToBookY(worldZ);
 		}
 
-		/** Where a world point is on screen, with the map's turn: {x, y}. ({@link #screenX} and Y leave the turn out.) */
-		double[] toScreen(double worldX, double worldZ) {
-			MapView map = map();
-			double dx = map.worldToBookX(worldX) - cx(), dz = map.worldToBookY(worldZ) - cy();
-			if (turn == 0) return new double[]{cx() + dx, cy() + dz};
-			double cos = Math.cos(turn), sin = Math.sin(turn);
-			return new double[]{cx() + dx * cos - dz * sin, cy() + dx * sin + dz * cos};
+		/** Finds where world points are on screen, with the map's turn. ({@link #screenX} and Y leave the turn out.) */
+		Turned turned() {
+			return new Turned(map(), cx(), cy(), Math.cos(turn), Math.sin(turn));
 		}
 
 		/** Whether a point is inside the map, at least {@code inset} pixels from its edge. */
@@ -195,6 +190,15 @@ public final class Minimap {
 			double hw = Math.sqrt(r * r - dy * dy);
 			int left = (int) Math.round(cx() - hw), right = (int) Math.round(cx() + hw);
 			return right > left ? new int[] {left, right} : null;
+		}
+	}
+
+	/** The map turned round its middle ({@code cx}, {@code cy}), worked out once for all the points of a frame. */
+	record Turned(MapView map, double cx, double cy, double cos, double sin) {
+		/** Where a world point is on screen: {x, y}. */
+		double[] toScreen(double worldX, double worldZ) {
+			double dx = map.worldToBookX(worldX) - cx, dz = map.worldToBookY(worldZ) - cy;
+			return new double[]{cx + dx * cos - dz * sin, cy + dx * sin + dz * cos};
 		}
 	}
 
@@ -319,23 +323,23 @@ public final class Minimap {
 	 */
 	private static void drawMarkers(GuiGraphicsExtractor g, View v, AtlasStorage storage, Identifier dimension) {
 		float scale = MARKER_SCALE * AtlasConfig.get().markerSize.factor;
-		List<Marker> far = new ArrayList<>();
+		Turned turned = v.turned();
+		List<Marker> past = new ArrayList<>();
 		for (Marker m : storage.markers().in(dimension)) {
-			double[] at = v.toScreen(m.x() + 0.5, m.z() + 0.5);
+			double[] at = turned.toScreen(m.x() + 0.5, m.z() + 0.5);
 			double sx = at[0], sy = at[1];
 			if (!v.contains(sx, sy, 4)) {
-				far.add(m);
+				past.add(m);
 				continue;
 			}
 			MarkerTextures.get(m.icon()).draw(g, (float) sx, (float) sy, scale, m.colored(), MarkerLook.of(m, false).brightness());
 		}
-		far.sort(Comparator.comparingDouble(m -> Math.hypot(m.x() + 0.5 - v.centerX(), m.z() + 0.5 - v.centerZ())));
+		List<Marker> far = nearest(past, v.centerX(), v.centerZ(), RIM_MARKERS);
 		int halo = Theme.halo(), ink = Theme.ink();
 		double reach = v.radius() - RIM_INSET;
 		List<Double> placed = new ArrayList<>();
-		for (int i = 0; i < Math.min(RIM_MARKERS, far.size()); i++) {
-			Marker m = far.get(i);
-			double[] on = v.toScreen(m.x() + 0.5, m.z() + 0.5);
+		for (Marker m : far) {
+			double[] on = turned.toScreen(m.x() + 0.5, m.z() + 0.5);
 			double angle = spread(Math.atan2(on[1] - v.cy(), on[0] - v.cx()), placed, RIM_SPACING / reach);
 			placed.add(angle);
 			double dx = Math.cos(angle), dy = Math.sin(angle);
@@ -357,6 +361,25 @@ public final class Minimap {
 			String height = MarkerHeight.arrow(m, dimension).trim();
 			if (!height.isEmpty()) drawHeightMark(g, Math.round(ix - (float) dx * 7), Math.round(iy - (float) dy * 7), height.equals("↑"), ink, halo);
 		}
+	}
+
+	/** The {@code count} markers nearest to a spot, nearest first; of two just as far, the one listed first. */
+	static List<Marker> nearest(List<Marker> markers, double x, double z, int count) {
+		List<Marker> nearest = new ArrayList<>();
+		for (Marker m : markers) {
+			double distance = squaredDistance(m, x, z);
+			int at = nearest.size();
+			while (at > 0 && squaredDistance(nearest.get(at - 1), x, z) > distance) at--;
+			if (at == count) continue;
+			nearest.add(at, m);
+			if (nearest.size() > count) nearest.removeLast();
+		}
+		return nearest;
+	}
+
+	private static double squaredDistance(Marker m, double x, double z) {
+		double dx = m.x() + 0.5 - x, dz = m.z() + 0.5 - z;
+		return dx * dx + dz * dz;
 	}
 
 	/**
@@ -393,8 +416,7 @@ public final class Minimap {
 	/**
 	 * The leather rim, drawn before the paper (the paper and the map cover its middle): dark edge, light leather,
 	 * leather, a tooled line, dark inner edge, as bands that don't overlap, so a see-through rim is still the same
-	 * leather. A round map gets concentric rings in whole GUI pixels, cut from the same {@link View#chord}s as the
-	 * paper and the map, so they meet without gaps.
+	 * leather. A round map's is {@link MinimapRim}.
 	 */
 	private static void drawRim(GuiGraphicsExtractor g, View v, int alpha) {
 		if (alpha == 0) return;
@@ -413,22 +435,7 @@ public final class Minimap {
 			}
 			return;
 		}
-		for (int i = 0; i < colors.length; i++) fillRing(g, v, v.radius() + RIM - i, v.radius() + RIM - i - 1, fade(colors[i], alpha));
-	}
-
-	/** The ring between radius {@code inner} and {@code outer} round the map's middle, one or two fills per row. */
-	private static void fillRing(GuiGraphicsExtractor g, View v, double outer, double inner, int color) {
-		for (int y = (int) Math.floor(v.cy() - outer) - 1; y <= (int) Math.ceil(v.cy() + outer); y++) {
-			int[] c = v.chord(outer, y);
-			if (c == null) continue;
-			int[] in = v.chord(inner, y);
-			if (in == null) {
-				g.fill(c[0], y, c[1], y + 1, color);
-			} else {
-				g.fill(c[0], y, in[0], y + 1, color);
-				g.fill(in[1], y, c[1], y + 1, color);
-			}
-		}
+		MinimapRim.draw(g, v, colors, alpha);
 	}
 
 	/**

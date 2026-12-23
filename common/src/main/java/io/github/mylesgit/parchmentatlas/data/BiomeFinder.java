@@ -1,14 +1,13 @@
 package io.github.mylesgit.parchmentatlas.data;
 
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.resources.Identifier;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -98,23 +97,22 @@ public final class BiomeFinder {
 
 	/** Flood fill over chunks within {@link #JOIN_GAP} of each other. */
 	private static List<Area> split(LongArrayList chunks) {
-		Set<Long> remaining = new HashSet<>(chunks.size() * 2);
-		for (int i = 0; i < chunks.size(); i++) remaining.add(chunks.getLong(i));
+		LongOpenHashSet remaining = new LongOpenHashSet(chunks);
 		List<Area> out = new ArrayList<>();
-		ArrayDeque<Long> queue = new ArrayDeque<>();
+		LongArrayList area = new LongArrayList();
 		for (int i = 0; i < chunks.size(); i++) {
 			long start = chunks.getLong(i);
 			if (!remaining.remove(start)) continue;
-			LongArrayList area = new LongArrayList();
-			queue.add(start);
-			while (!queue.isEmpty()) {
-				long c = queue.poll();
-				area.add(c);
+			// The area found so far; those from "at" on still have to look round them.
+			area.clear();
+			area.add(start);
+			for (int at = 0; at < area.size(); at++) {
+				long c = area.getLong(at);
 				int cx = (int) (c >> 32), cz = (int) c;
 				for (int dx = -JOIN_GAP; dx <= JOIN_GAP; dx++) {
 					for (int dz = -JOIN_GAP; dz <= JOIN_GAP; dz++) {
 						long n = DimensionAtlas.pack(cx + dx, cz + dz);
-						if ((dx != 0 || dz != 0) && remaining.remove(n)) queue.add(n);
+						if (remaining.remove(n)) area.add(n);
 					}
 				}
 			}

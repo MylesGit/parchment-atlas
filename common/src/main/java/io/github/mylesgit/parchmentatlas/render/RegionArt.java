@@ -71,7 +71,7 @@ public final class RegionArt {
 		if (pixels != null) {
 			Cliffs.draw(pixels, grid, regionX, regionZ, step);
 			if (colored) BiomeColors.apply(pixels, outline, grid, regionX, regionZ, step, style.dark(), style.blend(), style.torn());
-			else if (style.dark()) for (int i = 0; i < pixels.length; i++) pixels[i] = Theme.ink(pixels[i]);
+			else if (style.dark()) for (int i = 0; i < pixels.length; i++) if (pixels[i] >>> 24 != 0) pixels[i] = ArtColor.of(pixels[i]).night();
 		}
 		if (style.torn()) pixels = TornEdge.apply(pixels, grid, regionX, regionZ, step, style.dark());
 		return pixels;

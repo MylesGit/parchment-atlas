@@ -2,6 +2,7 @@ package io.github.mylesgit.parchmentatlas.gui;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
+import io.github.mylesgit.parchmentatlas.render.Pixels;
 import io.github.mylesgit.parchmentatlas.render.RegionPainter;
 import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -25,6 +26,8 @@ final class MinimapCanvas {
 	private static @Nullable NativeImage image;
 	private static @Nullable GuiTexture texture;
 	private static int imageSize;
+	/** Where the image is put together, kept because a moving map needs it every frame. */
+	private static int[] pixels = {};
 	/** What the image shows now; it is only put together again when one of these changes. */
 	private static int lastOriginX, lastOriginY, lastPaper, lastScale, lastGuiScale, lastMapSize;
 	private static boolean lastRound;
@@ -57,11 +60,13 @@ final class MinimapCanvas {
 			image = img;
 			texture = tex;
 			imageSize = size;
+			pixels = new int[size * size];
 			lastRegions = null;
 		}
 		if (lastRegions == null || turn != lastTurn || originX != lastOriginX || originY != lastOriginY || paper != lastPaper || scale != lastScale
 			|| gs != lastGuiScale || v.size() != lastMapSize || v.round() != lastRound || !Arrays.equals(regions, lastRegions)) {
-			paint(img, v, regions, columns, originX, originY, scale, paper, turn);
+			paint(pixels, v, regions, columns, originX, originY, scale, paper, turn);
+			Pixels.write(img, pixels);
 			lastTurn = turn;
 			tex.upload();
 			lastRegions = regions.clone();
@@ -76,35 +81,84 @@ final class MinimapCanvas {
 		GuiTexture.blit(g, ID, v.x0(), v.y0(), 0.0F, 0.0F, v.size(), v.size(), v.size(), v.size(), alpha << 24 | 0xFFFFFF);
 	}
 
-	private static void paint(NativeImage image, Minimap.View v, int[] @Nullable [] regions, int columns, int originX, int originY, int scale, int paper,
+	/**
+	 * Works out the image's pixels, in its own order (see {@link Pixels#swap}). The other parameters are {@link #draw}'s.
+	 *
+	 * @param pixels every pixel of the image; what was in it doesn't matter
+	 */
+	static void paint(int[] pixels, Minimap.View v, int[] @Nullable [] regions, int columns, int originX, int originY, int scale, int paper,
 		double turn) {
-		int gs = v.gs(), size = v.size() * gs, region = RegionPainter.REGION_PX, regionSpan = region * scale;
-		int rows = regions.length / columns;
-		// A turned map: each screen pixel's middle is turned back by the same angle to find the map pixel under it.
+		int gs = v.gs(), size = v.size() * gs;
+		// Turned, a corner of the square looks at the map up to half its diagonal from the middle.
+		int beyond = turn == 0 ? 0 : size / 2 + 2, rows = regions.length / columns;
+		Axis across = Axis.of(originX, scale, beyond, size), down = Axis.of(originY, scale, beyond, size);
+		int[] art = art(regions, columns, rows, across, down, paper);
+		Arrays.fill(pixels, 0); // see-through where the map isn't
 		double cos = Math.cos(turn), sin = Math.sin(turn), half = size / 2.0;
+		int[] line = new int[size];
+		int lineStart = -1; // where in art the row that line shows starts
 		for (int guiRow = 0; guiRow < v.size(); guiRow++) {
 			// A square map (drawn here when it's see-through) fills every row; a round one only its chord.
 			int[] c = v.round() ? v.chord(v.radius(), v.y0() + guiRow) : new int[] {v.x0(), v.x0() + v.size()};
-			int from = c == null ? 0 : (c[0] - v.x0()) * gs, to = c == null ? 0 : (c[1] - v.x0()) * gs;
+			if (c == null) continue;
+			int from = Math.max(0, (c[0] - v.x0()) * gs), to = Math.min(size, (c[1] - v.x0()) * gs);
 			for (int y = guiRow * gs; y < (guiRow + 1) * gs; y++) {
-				for (int x = 0; x < from; x++) image.setPixel(x, y, 0);
-				for (int x = Math.max(0, to); x < size; x++) image.setPixel(x, y, 0);
-				for (int x = Math.max(0, from); x < Math.min(size, to); x++) {
-					int mx = x, my = y;
-					if (turn != 0) {
-						double dx = x + 0.5 - half, dy = y + 0.5 - half;
-						mx = (int) Math.floor(half + dx * cos + dy * sin);
-						my = (int) Math.floor(half - dx * sin + dy * cos);
+				if (turn == 0) {
+					// Screen rows that cut through the same map pixels are the same.
+					int start = down.texels[y] * across.count;
+					if (start != lineStart) {
+						lineStart = start;
+						for (int x = 0; x < size; x++) line[x] = art[start + across.texels[x]];
 					}
-					int tx = mx - originX, ty = my - originY;
-					int rx = Math.floorDiv(tx, regionSpan), ry = Math.floorDiv(ty, regionSpan);
-					int[] pixels = rx >= 0 && rx < columns && ry >= 0 && ry < rows ? regions[ry * columns + rx] : null;
-					int color = paper;
-					if (pixels != null) color = over(pixels[(ty - ry * regionSpan) / scale * region + (tx - rx * regionSpan) / scale], paper);
-					image.setPixel(x, y, color);
+					System.arraycopy(line, from, pixels, y * size + from, to - from);
+					continue;
+				}
+				// Each screen pixel's middle is turned back by the same angle to find the map pixel under it.
+				double dy = y + 0.5 - half, acrossY = dy * sin, downY = dy * cos;
+				for (int x = from; x < to; x++) {
+					double dx = x + 0.5 - half;
+					int mx = (int) Math.floor(half + dx * cos + acrossY), my = (int) Math.floor(half - dx * sin + downY);
+					pixels[y * size + x] = art[down.texels[my + beyond] * across.count + across.texels[mx + beyond]];
 				}
 			}
 		}
+	}
+
+	/**
+	 * The map pixels in view along one direction.
+	 *
+	 * @param first  the first one in view, counted from the first region's edge
+	 * @param count  how many are in view
+	 * @param texels which of those each screen pixel lands on, from {@code beyond} screen pixels before the map's edge
+	 *               to as far past the other one
+	 */
+	private record Axis(int first, int count, int[] texels) {
+		static Axis of(int origin, int scale, int beyond, int size) {
+			int first = Math.floorDiv(-beyond - origin, scale);
+			int[] texels = new int[size + 2 * beyond];
+			for (int i = 0; i < texels.length; i++) texels[i] = Math.floorDiv(i - beyond - origin, scale) - first;
+			return new Axis(first, texels[texels.length - 1] + 1, texels);
+		}
+	}
+
+	/** The map pixels in view, row by row, laid on paper and in the image's own order (see {@link Pixels#swap}). */
+	private static int[] art(int[] @Nullable [] regions, int columns, int rows, Axis across, Axis down, int paper) {
+		int region = RegionPainter.REGION_PX;
+		int[] art = new int[across.count * down.count];
+		Arrays.fill(art, Pixels.swap(paper));
+		int fromX = Math.max(0, across.first), toX = Math.min(columns * region, across.first + across.count);
+		int fromY = Math.max(0, down.first), toY = Math.min(rows * region, down.first + down.count);
+		for (int y = fromY; y < toY; y++) {
+			int out = (y - down.first) * across.count - across.first;
+			for (int x = fromX, end; x < toX; x = end) {
+				end = Math.min(toX, (x / region + 1) * region);
+				int[] pixels = regions[y / region * columns + x / region];
+				if (pixels == null) continue;
+				int in = y % region * region - x / region * region;
+				for (int i = x; i < end; i++) art[out + i] = Pixels.swap(over(pixels[in + i], paper));
+			}
+		}
+		return art;
 	}
 
 	/** An ARGB color laid over an opaque one. */

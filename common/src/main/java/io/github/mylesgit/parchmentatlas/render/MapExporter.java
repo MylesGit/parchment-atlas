@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Future;
 import java.util.function.Consumer;
 
 /**
@@ -46,6 +47,8 @@ import java.util.function.Consumer;
 public final class MapExporter {
 	public static final int MAX_SIDE = 4096;
 	private static final int MARGIN = 24;
+	/** Regions painted side by side before they're put into the image, 256 KiB each. */
+	private static final int PAINTED_AT_ONCE = 16;
 	private static final float MARKER_SCALE = 1.0F;
 	private static final Identifier PLAYER = ParchmentAtlas.id("textures/gui/player_ink.png");
 	private static final Identifier PLAYER_HALO = ParchmentAtlas.id("textures/gui/player_halo.png");
@@ -120,7 +123,7 @@ public final class MapExporter {
 		int border = Theme.ink();
 		int badgePaper = BookRenderer.plainPaper();
 
-		BackgroundWork.PAINTER.execute(() -> {
+		BackgroundWork.EXPORTER.execute(() -> {
 			Result result;
 			try {
 				// Crop the region grid to the explored area plus a margin.
@@ -135,12 +138,18 @@ public final class MapExporter {
 				g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 				drawParchment(g, sky ? null : parchment, width, height, dark, border, sky);
 
-				for (RegionArt.Job job : regions) {
-					int[] pixels = job.paint();
-					if (pixels == null) continue;
-					BufferedImage region = new BufferedImage(RegionPainter.REGION_PX, RegionPainter.REGION_PX, BufferedImage.TYPE_INT_ARGB);
-					region.setRGB(0, 0, RegionPainter.REGION_PX, RegionPainter.REGION_PX, pixels, 0, RegionPainter.REGION_PX);
-					g.drawImage(region, (job.regionX() - minRX) * RegionPainter.REGION_PX - cropX, (job.regionZ() - minRZ) * RegionPainter.REGION_PX - cropZ, null);
+				for (int from = 0; from < regions.size(); from += PAINTED_AT_ONCE) {
+					List<RegionArt.Job> batch = regions.subList(from, Math.min(regions.size(), from + PAINTED_AT_ONCE));
+					List<Future<int[]>> painted = new ArrayList<>();
+					for (RegionArt.Job job : batch) painted.add(BackgroundWork.PAINTERS.submit(job::paint));
+					for (int i = 0; i < batch.size(); i++) {
+						RegionArt.Job job = batch.get(i);
+						int[] pixels = painted.get(i).get();
+						if (pixels == null) continue;
+						BufferedImage region = new BufferedImage(RegionPainter.REGION_PX, RegionPainter.REGION_PX, BufferedImage.TYPE_INT_ARGB);
+						region.setRGB(0, 0, RegionPainter.REGION_PX, RegionPainter.REGION_PX, pixels, 0, RegionPainter.REGION_PX);
+						g.drawImage(region, (job.regionX() - minRX) * RegionPainter.REGION_PX - cropX, (job.regionZ() - minRZ) * RegionPainter.REGION_PX - cropZ, null);
+					}
 				}
 
 				// Trails under the markers, as on the atlas.

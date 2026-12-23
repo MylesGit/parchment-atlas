@@ -10,6 +10,7 @@ import io.github.mylesgit.parchmentatlas.data.Trails;
 import io.github.mylesgit.parchmentatlas.render.MapTileCache;
 import io.github.mylesgit.parchmentatlas.render.RegionPainter;
 import io.github.mylesgit.parchmentatlas.version.GuiTexture;
+import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
@@ -166,31 +167,39 @@ final class MapArt {
 		return order;
 	}
 
+	/** The most tiles {@link #drawBiomeHighlight} shades. */
+	private static final int MAX_SHADED = 8000;
+
 	/** Shades every explored chunk (or zoomed-out tile) of a biome, for the hovered row in the biome list. */
 	static void drawBiomeHighlight(GuiGraphicsExtractor g, MapView view, BiomeFinder finder, Identifier biome, int chunksPerTile) {
 		int step = chunksPerTile, shift = Integer.numberOfTrailingZeros(step);
 		MapView.Regions chunks = view.regions(16, 1, 0);
 		int minCX = chunks.minX(), maxCX = chunks.maxX(), minCZ = chunks.minZ(), maxCZ = chunks.maxZ();
 		int color = (Theme.accent() & 0xFFFFFF) | 0x70000000;
-		LongOpenHashSet drawn = new LongOpenHashSet();
-		int budget = 8000;
-		float gridX = view.gridX(), gridY = view.gridY();
-		g.pose().pushMatrix();
-		g.pose().translate(gridX, gridY);
+		LongOpenHashSet shaded = new LongOpenHashSet();
 		areas:
 		for (BiomeFinder.Area area : finder.areas(biome)) {
 			for (long c : area.chunks()) {
 				int cx = (int) (c >> 32), cz = (int) c;
 				if (cx < minCX || cx > maxCX || cz < minCZ || cz > maxCZ) continue;
-				int tx = cx >> shift, tz = cz >> shift;
-				if (!drawn.add(DimensionAtlas.pack(tx, tz))) continue;
-				int left = (int) Math.round(view.worldToBookX((double) (tx << shift) * 16) - gridX);
-				int right = (int) Math.round(view.worldToBookX((double) ((tx + 1) << shift) * 16) - gridX);
-				int top = (int) Math.round(view.worldToBookY((double) (tz << shift) * 16) - gridY);
-				int bottom = (int) Math.round(view.worldToBookY((double) ((tz + 1) << shift) * 16) - gridY);
-				g.fill(left, top, right, bottom, color);
-				if (--budget == 0) break areas;
+				shaded.add(DimensionAtlas.pack(cx >> shift, cz >> shift));
+				if (shaded.size() == MAX_SHADED) break areas;
 			}
+		}
+		float gridX = view.gridX(), gridY = view.gridY();
+		g.pose().pushMatrix();
+		g.pose().translate(gridX, gridY);
+		for (LongIterator it = shaded.iterator(); it.hasNext(); ) {
+			long tile = it.nextLong();
+			int from = (int) (tile >> 32), to = from + 1, tz = (int) tile;
+			// Tiles side by side are one fill, drawn from the leftmost.
+			if (shaded.contains(DimensionAtlas.pack(from - 1, tz))) continue;
+			while (shaded.contains(DimensionAtlas.pack(to, tz))) to++;
+			int left = (int) Math.round(view.worldToBookX((double) (from << shift) * 16) - gridX);
+			int right = (int) Math.round(view.worldToBookX((double) (to << shift) * 16) - gridX);
+			int top = (int) Math.round(view.worldToBookY((double) (tz << shift) * 16) - gridY);
+			int bottom = (int) Math.round(view.worldToBookY((double) ((tz + 1) << shift) * 16) - gridY);
+			g.fill(left, top, right, bottom, color);
 		}
 		g.pose().popMatrix();
 	}
@@ -205,10 +214,8 @@ final class MapArt {
 		int setting = AtlasConfig.get().trails;
 		if (setting == 0) return;
 		int dot = trailWidth(view);
-		TrailStrokes.View strokeView = new TrailStrokes.View(view::worldToBookX, view::worldToBookY,
-			view.left() - 4, view.top() - 4, view.right() + 4, view.bottom() + 4, dot);
 		double reach = Trails.reach(AtlasConfig.get().trailLength);
-		List<TrailStrokes.Stroke> strokes = TrailStrokes.of(storage.trails().shown(dimension, setting == 1, reach), reach, strokeView);
+		List<TrailStrokes.Stroke> strokes = TrailStrokes.of(storage.trails().shown(dimension, setting == 1, reach), reach, view, dot);
 		// Halos first, all of them, so no halo covers another line's ink where trails cross.
 		int halo = Theme.halo() & 0xFFFFFF, ink = Theme.trail() & 0xFFFFFF;
 		for (TrailStrokes.Stroke stroke : strokes) drawStroke(g, stroke, dot, true, halo | (stroke.alpha() * 0xB0 / 255) << 24);

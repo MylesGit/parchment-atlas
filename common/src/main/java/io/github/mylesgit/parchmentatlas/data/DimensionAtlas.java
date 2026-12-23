@@ -110,17 +110,47 @@ public final class DimensionAtlas {
 		}
 	}
 
-	/** The tile texture to draw for a chunk, or null if it hasn't been explored. */
-	public @Nullable TileTexture getTexture(int chunkX, int chunkZ) {
-		int index = chunks.get(pack(chunkX, chunkZ));
+	/**
+	 * An explored chunk as the map shows it.
+	 *
+	 * @param art its tile art, or null if there is none for it
+	 * @param key what it was mapped as
+	 */
+	public record Tile(@Nullable TileTexture art, TileKey key) {
+	}
+
+	/** What a map tile covering {@code step x step} chunks starting at (chunkX, chunkZ) shows, or null if none is explored. */
+	public @Nullable Tile tile(int chunkX, int chunkZ, int step) {
+		long shown = shownChunk(chunkX, chunkZ, step);
+		int index = chunks.get(shown);
 		if (index < 0) return null;
+		TileKey key = palette.get(index);
+		TerrainTileProvider provider = provider(index, key);
+		return new Tile(provider == null ? null : provider.getTexture((int) (shown >> 32), (int) shown, key.elevation()), key);
+	}
+
+	/**
+	 * The chunk ({@link #pack packed}) a map tile covering {@code step x step} chunks shows: the first explored one
+	 * among a few spread-out samples, so thin explored strips don't vanish when zoomed out. The last sample if none is.
+	 */
+	long shownChunk(int chunkX, int chunkZ, int step) {
+		int half = step / 2, last = step - 1;
+		long shown = pack(chunkX + half, chunkZ + half);
+		if (step <= 1 || chunks.containsKey(shown)) return shown;
+		if (chunks.containsKey(shown = pack(chunkX, chunkZ))) return shown;
+		if (chunks.containsKey(shown = pack(chunkX + last, chunkZ))) return shown;
+		if (chunks.containsKey(shown = pack(chunkX, chunkZ + last))) return shown;
+		return pack(chunkX + last, chunkZ + last);
+	}
+
+	/** The tiles a palette entry is drawn with, or null if there are none. */
+	private @Nullable TerrainTileProvider provider(int index, TileKey key) {
 		int generation = BiomeTileProviders.generation();
 		if (providerCache == null || providerCacheGeneration != generation || providerCache.length < palette.size()) {
 			providerCache = new TerrainTileProvider[palette.size() + 16];
 			providerCacheGeneration = generation;
 		}
 		TerrainTileProvider provider = providerCache[index];
-		TileKey key = palette.get(index);
 		if (provider == null) {
 			// Lava is drawn as lava, not as the trees or basalt of the ledges above it, so lava seas and lakes read
 			// as one body with a rim. Without lava art (a resource pack that leaves it out), the biome's own.
@@ -129,7 +159,7 @@ public final class DimensionAtlas {
 			if (provider == null) return null;
 			providerCache[index] = provider;
 		}
-		return provider.getTexture(chunkX, chunkZ, key.elevation());
+		return provider;
 	}
 
 	private void areaChanged(int chunkX, int chunkZ) {
@@ -178,38 +208,11 @@ public final class DimensionAtlas {
 		void visit(int cellX, int cellZ);
 	}
 
-	/**
-	 * The texture for a map tile covering {@code step x step} chunks starting at (chunkX, chunkZ): the first explored
-	 * chunk among a few spread-out samples, so thin explored strips don't vanish when zoomed out.
-	 */
-	/** The chunk data behind {@link #getTileTexture}: the same representative chunk, so colors match the art. */
 	private final SurfaceColors surfaceColors = new SurfaceColors();
 
 	/** Measured colors of this dimension's biomes. */
 	public SurfaceColors surfaceColors() {
 		return surfaceColors;
-	}
-
-	public @Nullable TileKey getTileKey(int chunkX, int chunkZ, int step) {
-		if (step <= 1) return get(chunkX, chunkZ);
-		int half = step / 2;
-		TileKey k = get(chunkX + half, chunkZ + half);
-		if (k == null) k = get(chunkX, chunkZ);
-		if (k == null) k = get(chunkX + step - 1, chunkZ);
-		if (k == null) k = get(chunkX, chunkZ + step - 1);
-		if (k == null) k = get(chunkX + step - 1, chunkZ + step - 1);
-		return k;
-	}
-
-	public @Nullable TileTexture getTileTexture(int chunkX, int chunkZ, int step) {
-		if (step <= 1) return getTexture(chunkX, chunkZ);
-		int half = step / 2;
-		TileTexture t = getTexture(chunkX + half, chunkZ + half);
-		if (t == null) t = getTexture(chunkX, chunkZ);
-		if (t == null) t = getTexture(chunkX + step - 1, chunkZ);
-		if (t == null) t = getTexture(chunkX, chunkZ + step - 1);
-		if (t == null) t = getTexture(chunkX + step - 1, chunkZ + step - 1);
-		return t;
 	}
 
 	public boolean isDirty() {

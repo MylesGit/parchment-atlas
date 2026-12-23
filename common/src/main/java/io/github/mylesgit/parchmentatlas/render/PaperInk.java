@@ -82,6 +82,8 @@ final class PaperInk {
 	 * {@link #MIN_INK_CONTRAST}:1, so the tile art always reads.
 	 */
 	static int paperFor(int wash) {
+		Integer known = PAPER_CACHE.get(wash & 0xFFFFFF);
+		if (known != null) return known;
 		return PAPER_CACHE.computeIfAbsent(wash & 0xFFFFFF, w -> {
 			// The game's color, softened slightly the way a map print would be. Dark ground (swamp, dark forest,
 			// deep ocean) is lifted toward a lighter shade of its own color until the ink reads on it, so a swamp
@@ -148,7 +150,14 @@ final class PaperInk {
 
 	/** Relative luminance (WCAG), 0-1. */
 	static float luminance(int rgb) {
-		return 0.2126F * linear((rgb >> 16) & 0xFF) + 0.7152F * linear((rgb >> 8) & 0xFF) + 0.0722F * linear(rgb & 0xFF);
+		return 0.2126F * LINEAR[(rgb >> 16) & 0xFF] + 0.7152F * LINEAR[(rgb >> 8) & 0xFF] + 0.0722F * LINEAR[rgb & 0xFF];
+	}
+
+	/** {@link #linear} of every channel value: finding a paper color asks for it hundreds of times. */
+	private static final float[] LINEAR = new float[256];
+
+	static {
+		for (int c = 0; c < LINEAR.length; c++) LINEAR[c] = linear(c);
 	}
 
 	private static float linear(int c) {
@@ -161,9 +170,14 @@ final class PaperInk {
 	}
 
 	static int mix(int from, int to, float t) {
-		int r = Math.round(((from >> 16) & 0xFF) + (((to >> 16) & 0xFF) - ((from >> 16) & 0xFF)) * t);
-		int g = Math.round(((from >> 8) & 0xFF) + (((to >> 8) & 0xFF) - ((from >> 8) & 0xFF)) * t);
-		int b = Math.round((from & 0xFF) + ((to & 0xFF) - (from & 0xFF)) * t);
+		int r = round(((from >> 16) & 0xFF) + (((to >> 16) & 0xFF) - ((from >> 16) & 0xFF)) * t);
+		int g = round(((from >> 8) & 0xFF) + (((to >> 8) & 0xFF) - ((from >> 8) & 0xFF)) * t);
+		int b = round((from & 0xFF) + ((to & 0xFF) - (from & 0xFF)) * t);
 		return r << 16 | g << 8 | b;
+	}
+
+	/** A color channel to the nearest whole value. {@link Math#round(float)} also handles negatives, at several times the cost. */
+	static int round(float channel) {
+		return (int) (channel + 0.5F);
 	}
 }

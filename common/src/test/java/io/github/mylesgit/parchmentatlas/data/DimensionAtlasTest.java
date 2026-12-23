@@ -101,8 +101,12 @@ class DimensionAtlasTest {
 		atlas.put(2, 2, ground);
 		atlas.put(5, 5, new TileKey(wastes, null, true));
 		// A 4x4 tile shows chunk (2, 2), its middle, which is ground: lava goes with the chunk the tile shows.
-		assertEquals(lava, atlas.getTileKey(0, 0, 1));
-		assertEquals(ground, atlas.getTileKey(0, 0, 4));
+		assertEquals(DimensionAtlas.pack(0, 0), atlas.shownChunk(0, 0, 1));
+		assertEquals(DimensionAtlas.pack(2, 2), atlas.shownChunk(0, 0, 4));
+		assertEquals(ground, atlas.get(2, 2));
+		// With its middle unexplored, a tile shows a corner that isn't.
+		assertEquals(DimensionAtlas.pack(5, 5), atlas.shownChunk(4, 4, 2));
+		assertEquals(DimensionAtlas.pack(0, 0), atlas.shownChunk(0, 0, 8));
 
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
 		try (DataOutputStream out = new DataOutputStream(bytes)) {

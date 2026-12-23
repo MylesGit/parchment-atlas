@@ -1,11 +1,10 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.Trails;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
-import io.github.mylesgit.parchmentatlas.render.PngEncoder;
+import io.github.mylesgit.parchmentatlas.render.Pixels;
 import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
@@ -14,7 +13,6 @@ import org.jspecify.annotations.Nullable;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
@@ -256,9 +254,7 @@ public final class Theme {
 					int[] pixels = image.getRGB(0, 0, w, h, null, 0, w);
 					for (int i = 0; i < pixels.length; i++) pixels[i] = kind == Kind.PAPER ? paper(pixels[i]) : ink(pixels[i]);
 					Identifier id = ParchmentAtlas.id("themed/" + nextId++);
-					try (InputStream png = new ByteArrayInputStream(PngEncoder.encode(pixels, w, h))) {
-						GuiTexture.register(id, NativeImage.read(png));
-					}
+					GuiTexture.register(id, Pixels.image(pixels, w, h));
 					result = id;
 				}
 			}
@@ -285,9 +281,7 @@ public final class Theme {
 				int[] pixels = image.getRGB(0, 0, iw, ih, null, 0, iw);
 				int[] halo = IconOutline.grow(pixels, iw, iw, ih);
 				Identifier id = ParchmentAtlas.id("outline/" + nextId++);
-				try (InputStream png = new ByteArrayInputStream(PngEncoder.encode(halo, iw + 2 * IconOutline.GROW, ih + 2 * IconOutline.GROW))) {
-					GuiTexture.register(id, NativeImage.read(png));
-				}
+				GuiTexture.register(id, Pixels.image(halo, iw + 2 * IconOutline.GROW, ih + 2 * IconOutline.GROW));
 				result = id;
 			}
 		} catch (Exception e) {
@@ -375,9 +369,7 @@ public final class Theme {
 					int[] pixels = image.getRGB(0, 0, w, h, null, 0, w);
 					int paper = shadePixels(pixels);
 					Identifier id = ParchmentAtlas.id("shade/" + nextId++);
-					try (InputStream png = new ByteArrayInputStream(PngEncoder.encode(pixels, w, h))) {
-						GuiTexture.register(id, NativeImage.read(png));
-					}
+					GuiTexture.register(id, Pixels.image(pixels, w, h));
 					result = new Shade(id, 0xFF000000 | paper);
 				}
 			}

@@ -1,9 +1,11 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.function.IntFunction;
 
 /**
@@ -81,36 +83,58 @@ final class MarkerGroups {
 			cy[i] = (boxes[i][1] + boxes[i][3]) / 2;
 			size = Math.max(size, Math.max(boxes[i][2] - boxes[i][0], boxes[i][3] - boxes[i][1]));
 		}
-		Map<Long, List<Integer>> cells = new HashMap<>();
-		for (int i = 0; i < n; i++) cells.computeIfAbsent(key(cell(cx[i], size), cell(cy[i], size)), k -> new ArrayList<>()).add(i);
-		// Bigger groups pick first, so a stray icon joins the group beside it rather than starting its own.
-		List<Integer> order = new ArrayList<>();
-		for (int i = 0; i < n; i++) order.add(i);
-		order.sort((a, b) -> Integer.compare(groups.get(b).length, groups.get(a).length));
+		// Each cell's groups as a chain: the cell has the last one, and each group the one before it.
+		Long2IntOpenHashMap lastIn = new Long2IntOpenHashMap(n);
+		lastIn.defaultReturnValue(-1);
+		int[] before = new int[n];
+		for (int i = 0; i < n; i++) before[i] = lastIn.put(key(cell(cx[i], size), cell(cy[i], size)), i);
 		boolean[] taken = new boolean[n];
 		List<int[]> result = new ArrayList<>();
-		for (int i : order) {
+		IntArrayList joined = new IntArrayList();
+		for (int i : biggestFirst(groups)) {
 			if (taken[i]) continue;
 			taken[i] = true;
-			List<Integer> members = new ArrayList<>();
-			for (int k : groups.get(i)) members.add(k);
+			joined.clear();
 			int gx = cell(cx[i], size), gy = cell(cy[i], size);
 			for (int dx = -1; dx <= 1; dx++) {
 				for (int dy = -1; dy <= 1; dy++) {
-					for (int j : cells.getOrDefault(key(gx + dx, gy + dy), List.of())) {
-						if (!taken[j] && overlap(boxes[i], boxes[j])) {
-							taken[j] = true;
-							for (int k : groups.get(j)) members.add(k);
-						}
+					for (int j = lastIn.get(key(gx + dx, gy + dy)); j >= 0; j = before[j]) {
+						if (taken[j] || !overlap(boxes[i], boxes[j])) continue;
+						taken[j] = true;
+						joined.addElements(joined.size(), groups.get(j));
 					}
 				}
 			}
-			members.sort(null);
-			result.add(members.stream().mapToInt(Integer::intValue).toArray());
+			if (joined.isEmpty()) {
+				result.add(groups.get(i));
+				continue;
+			}
+			joined.addElements(joined.size(), groups.get(i));
+			int[] members = joined.toIntArray();
+			Arrays.sort(members);
+			result.add(members);
 		}
 		// Keep groups in input order (by first member), so what is drawn doesn't depend on merge order.
 		result.sort((a, b) -> Integer.compare(a[0], b[0]));
 		return result;
+	}
+
+	/**
+	 * The order groups pick in: bigger ones first, so a stray icon joins the group beside it rather than starting its
+	 * own; the same size in input order.
+	 */
+	private static int[] biggestFirst(List<int[]> groups) {
+		List<Integer> many = new ArrayList<>();
+		IntArrayList alone = new IntArrayList(groups.size());
+		for (int i = 0; i < groups.size(); i++) {
+			if (groups.get(i).length > 1) many.add(i);
+			else alone.add(i);
+		}
+		many.sort((a, b) -> Integer.compare(groups.get(b).length, groups.get(a).length));
+		int[] order = new int[groups.size()];
+		for (int i = 0; i < many.size(); i++) order[i] = many.get(i);
+		alone.getElements(0, order, many.size(), alone.size());
+		return order;
 	}
 
 	private static int cell(double v, double size) {

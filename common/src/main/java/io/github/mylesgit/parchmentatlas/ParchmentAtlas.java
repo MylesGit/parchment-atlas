@@ -134,7 +134,7 @@ public class ParchmentAtlas {
 		ChunkPos pos = chunk.getPos();
 		try {
 			DimensionAtlas atlas = storage.getDimension(dimensionId(level));
-			TileKey key = ChunkScanner.scan(level, pos.x(), pos.z(), atlas.surfaceColors());
+			TileKey key = ChunkScanner.scan(level, chunk, atlas.surfaceColors());
 			if (key != null) atlas.put(pos.x(), pos.z(), key);
 		} catch (Exception e) {
 			LOGGER.warn("[Parchment Atlas] Couldn't map chunk {}", pos, e);

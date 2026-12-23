@@ -82,6 +82,11 @@ record Ground(@Nullable TileTexture art, Surface surface, int color, int biome, 
 		return r << 16 | g << 8 | b;
 	}
 
+	/** The same ground drawn with another of its tiles. */
+	Ground with(TileTexture other) {
+		return other == art ? this : new Ground(other, surface, color, biome, style, cliffBand);
+	}
+
 	boolean explored() {
 		return art != null;
 	}

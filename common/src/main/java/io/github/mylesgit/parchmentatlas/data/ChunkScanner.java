@@ -17,6 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.jspecify.annotations.Nullable;
 
@@ -78,10 +79,12 @@ public final class ChunkScanner {
 	static final int LAVA_SAMPLES = 8;
 
 	/**
+	 * @param chunk  the chunk, already in the level; blocks are read from it rather than looked up in the level, as a
+	 *               roofed dimension's columns are searched a block at a time
 	 * @param colors if given, also records the color of the top block at each sample (leaves, water, snow...)
 	 *               under its biome; in dimensions with a roof, the cavern floor's
 	 */
-	public static @Nullable TileKey scan(ClientLevel level, int chunkX, int chunkZ, @Nullable SurfaceColors colors) {
+	public static @Nullable TileKey scan(ClientLevel level, LevelChunk chunk, @Nullable SurfaceColors colors) {
 		int minY = level.getMinY();
 		int seaLevel = level.getSeaLevel();
 		boolean ceiling = level.dimensionType().hasCeiling();
@@ -104,20 +107,20 @@ public final class ChunkScanner {
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		for (int sx = 0; sx < 4; sx++) {
 			for (int sz = 0; sz < 4; sz++) {
-				int x = (chunkX << 4) + sx * 4 + 2;
-				int z = (chunkZ << 4) + sz * 4 + 2;
+				int x = chunk.getPos().getMinBlockX() + sx * 4 + 2;
+				int z = chunk.getPos().getMinBlockZ() + sz * 4 + 2;
 				int y;
 				TileElevation elevation = null;
 				boolean onFloor = false;
 				if (ceiling) {
-					int floor = cavernFloor(level, pos, x, z, roofTop, minY);
+					int floor = cavernFloor(level, chunk, pos, x, z, roofTop, minY);
 					onFloor = floor >= minY;
 					if (!onFloor) {
 						y = ceilingSampleY; // solid all the way down: no floor to draw
 					} else {
 						y = floor;
 						elevation = TileElevation.fromBlocksAboveSea(y - seaLevel, bandScale);
-						if (level.getFluidState(pos.set(x, y, z)).is(FluidTags.LAVA) || openLavaSea(level, pos, x, z, seaLevel, y)) lavaSamples++;
+						if (chunk.getFluidState(pos.set(x, y, z)).is(FluidTags.LAVA) || openLavaSea(level, chunk, pos, x, z, seaLevel, y)) lavaSamples++;
 					}
 				} else {
 					int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
@@ -133,7 +136,7 @@ public final class ChunkScanner {
 				if (key.isEmpty()) continue;
 				if (colors != null && onFloor) {
 					// The cavern floor, as the Overworld's top block below. Lava isn't the biome's ground.
-					BlockState floor = level.getBlockState(pos.set(x, y, z));
+					BlockState floor = chunk.getBlockState(pos.set(x, y, z));
 					if (floor.getFluidState().isEmpty()) {
 						int rgb = BlockColorSampler.colorAt(level, pos, floor);
 						if (rgb >= 0) colors.add(key.get().identifier(), rgb);
@@ -145,10 +148,10 @@ public final class ChunkScanner {
 						// Snow layers don't block movement, so the height map passes under them; but snow is what you
 						// see from above, so it's the snow that's measured, not the snowy grass or dirt beneath.
 						pos.set(x, top + 1, z);
-						BlockState surface = level.getBlockState(pos);
+						BlockState surface = chunk.getBlockState(pos);
 						if (!surface.is(Blocks.SNOW)) {
 							pos.set(x, top, z);
-							surface = level.getBlockState(pos);
+							surface = chunk.getBlockState(pos);
 						}
 						Identifier biomeId = key.get().identifier();
 						// Land biomes are colored by their land (grass, leaves, plants), not by their ponds and swamp
@@ -193,11 +196,11 @@ public final class ChunkScanner {
 	 * itself, then through the open cavern, to the first block you could stand on or a liquid. Returns its y, or a
 	 * y below the world ({@code minY - 1}) if the column has no cavern.
 	 */
-	static int cavernFloor(ClientLevel level, BlockPos.MutableBlockPos pos, int x, int z, int roofTop, int minY) {
+	static int cavernFloor(ClientLevel level, LevelChunk chunk, BlockPos.MutableBlockPos pos, int x, int z, int roofTop, int minY) {
 		int y = roofTop;
-		while (y >= minY && !isGround(level, pos.set(x, y, z))) y--; // void above a roof that ends lower
-		while (y >= minY && isGround(level, pos.set(x, y, z))) y--; // the roof
-		while (y >= minY && !isGround(level, pos.set(x, y, z))) y--; // the cavern
+		while (y >= minY && !isGround(level, chunk, pos.set(x, y, z))) y--; // void above a roof that ends lower
+		while (y >= minY && isGround(level, chunk, pos.set(x, y, z))) y--; // the roof
+		while (y >= minY && !isGround(level, chunk, pos.set(x, y, z))) y--; // the cavern
 		return y; // minY - 1 if the loops ran out of world
 	}
 
@@ -213,22 +216,23 @@ public final class ChunkScanner {
 	 * a thin ledge or bridge over the sea; the lava is still what you see there, so the colored map shows it. Thick
 	 * ground over the sea (a cliff, a soul sand valley's terraces, a delta's basalt) is drawn as that ground.
 	 */
-	static boolean openLavaSea(ClientLevel level, BlockPos.MutableBlockPos pos, int x, int z, int seaLevel, int floor) {
+	static boolean openLavaSea(ClientLevel level, LevelChunk chunk, BlockPos.MutableBlockPos pos, int x, int z, int seaLevel,
+		int floor) {
 		if (floor < seaLevel || seaLevel - 1 < level.getMinY()) return false;
-		if (!level.getFluidState(pos.set(x, seaLevel - 1, z)).is(FluidTags.LAVA)) return false;
+		if (!chunk.getFluidState(pos.set(x, seaLevel - 1, z)).is(FluidTags.LAVA)) return false;
 		for (int y = seaLevel; y < seaLevel + LAVA_SEA_HEADROOM; y++) {
-			if (isGround(level, pos.set(x, y, z))) return false;
+			if (isGround(level, chunk, pos.set(x, y, z))) return false;
 		}
 		int shelf = 0;
-		for (int y = floor; y >= seaLevel && isGround(level, pos.set(x, y, z)); y--) {
+		for (int y = floor; y >= seaLevel && isGround(level, chunk, pos.set(x, y, z)); y--) {
 			if (++shelf > LAVA_SHELF_MAX) return false;
 		}
 		return true;
 	}
 
 	/** Ground as the Overworld's height map sees it: blocks you can't walk through, and liquids. */
-	private static boolean isGround(ClientLevel level, BlockPos pos) {
-		BlockState state = level.getBlockState(pos);
-		return !state.getFluidState().isEmpty() || !state.getCollisionShape(level, pos).isEmpty();
+	private static boolean isGround(ClientLevel level, LevelChunk chunk, BlockPos pos) {
+		BlockState state = chunk.getBlockState(pos);
+		return !state.isAir() && (!state.getFluidState().isEmpty() || !state.getCollisionShape(level, pos).isEmpty());
 	}
 }
