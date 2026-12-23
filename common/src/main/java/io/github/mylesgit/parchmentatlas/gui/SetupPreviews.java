@@ -96,27 +96,25 @@ final class SetupPreviews implements AutoCloseable {
 		AtlasConfig c = AtlasConfig.get();
 		framed(g, x, y, w, h, Theme.ink(), (iw, ih) -> {
 			// The numbers along the edges keep clear of the corners, so the sample is moved to bring one into view.
-			int left = TICK - Math.min(34, iw - 70), top = TICK - 24;
+			boolean narrow = w < SetupLayout.NARROW;
+			SetupSamples.Page at = SetupSamples.page(iw, ih, narrow);
+			int left = TICK - at.tick(), top = TICK - 24;
 			MapView view = view(iw, ih, left + iw / 2.0, top + ih / 2.0, 1, x, y);
-			edge(iw, left).draw(g, view, RegionArt.Style.current());
+			edge(iw, left, narrow).draw(g, view, RegionArt.Style.current());
 			// The fold of a book whose middle is the picture's; its other shading falls outside.
 			if (c.bookCrease) BookRenderer.drawShade(g, -60, -40, iw + 120, ih + 80);
 			if (c.edgeCoordinates) MapFurniture.drawEdgeTicks(g, font, view, 0);
-			boolean narrow = iw < NARROW;
-			drawMarker(g, "custom/house", sample("home"), iw * 0.65, narrow ? 10 : 27, 1, true);
-			if (c.showPlayer) PlayerArrow.draw(g, Math.round(iw * (narrow ? 0.44F : 0.38F)), narrow ? 16 : 30, 112.5F, 1.0F, 0xFF);
-			if (c.showScaleBar) MapFurniture.drawScaleBar(g, font, view, narrow ? 5 : 8);
+			drawMarker(g, "custom/house", sample("home"), at.homeX(), at.homeY(), 1, true);
+			if (c.showPlayer) PlayerArrow.draw(g, at.arrowX(), at.arrowY(), 112.5F, 1.0F, 0xFF);
+			if (c.showScaleBar) MapFurniture.drawScaleBar(g, font, view, at.bar());
 		});
 	}
 
-	/** Below this a picture has no room for a step in the torn edge. */
-	private static final int NARROW = 130;
-
-	/** The sample mapped from the left up to about four fifths of a picture this wide, with a step in the edge. */
-	private SampleMap edge(int w, int left) {
+	/** The sample mapped from the left up to about four fifths of a picture this wide, with a step in the edge where there's room. */
+	private SampleMap edge(int w, int left, boolean narrow) {
 		if (edge == null || edgeWidth != w) {
 			if (edge != null) edge.close();
-			int last = Math.round((left + w * 0.8F) / 16), step = w < NARROW ? 0 : 1, stepZ = (TICK - 24) / 16 + 2;
+			int last = Math.round((left + w * 0.8F) / 16), step = narrow ? 0 : 1, stepZ = (TICK - 24) / 16 + 2;
 			edge = new SampleMap((cx, cz) -> cx < last + (cz >= stepZ ? step : 0));
 			edgeWidth = w;
 		}
@@ -140,22 +138,22 @@ final class SetupPreviews implements AutoCloseable {
 	void drawMarkers(GuiGraphicsExtractor g, int x, int y, int w, int h) {
 		AtlasConfig c = AtlasConfig.get();
 		framed(g, x, y, w, h, Theme.ink(), (iw, ih) -> {
-			int zoom = c.markerLabels == 1 ? 2 : 1;
-			MapView view = view(iw, ih, MARKERS_X, MARKERS_Z, zoom, x, y);
+			int zoom = c.markerLabels == 1 ? 2 : 1, spread = SetupSamples.markerSpread(iw, ih, zoom);
+			MapView view = view(iw, ih, MARKERS_X, MARKERS_Z, zoom, x, y), places = view(iw, ih, MARKERS_X, MARKERS_Z, spread, x, y);
 			RegionArt.Style style = RegionArt.Style.current();
 			country.draw(g, view, new RegionArt.Style(style.colors(), style.blend(), style.dark(), false));
-			if (c.trails != 0) MapArt.drawTrails(g, view, shownWalks(c.trails == 1), reach(c.trailLength, iw / (double) zoom));
+			if (c.trails != 0) MapArt.drawTrails(g, places, shownWalks(c.trails == 1), reach(c.trailLength, iw / (double) spread));
 			float size = c.markerSize.factor;
 			if (c.deathMarkers == AtlasConfig.DeathMarkers.ALL) {
-				drawMarker(g, "custom/skull", null, view.worldToBookX(MARKERS_X - 39), view.worldToBookY(MARKERS_Z + 7), size, false);
-				drawMarker(g, "custom/skull", null, view.worldToBookX(MARKERS_X + 38), view.worldToBookY(MARKERS_Z - 7), size, false);
+				drawMarker(g, "custom/skull", null, places.worldToBookX(MARKERS_X - 39), places.worldToBookY(MARKERS_Z + 7), size, false);
+				drawMarker(g, "custom/skull", null, places.worldToBookX(MARKERS_X + 38), places.worldToBookY(MARKERS_Z - 7), size, false);
 			}
 			if (c.deathMarkers != AtlasConfig.DeathMarkers.OFF) {
-				drawMarker(g, "custom/skull", null, view.worldToBookX(MARKERS_X), view.worldToBookY(MARKERS_Z - 7), size, false);
+				drawMarker(g, "custom/skull", null, places.worldToBookX(MARKERS_X), places.worldToBookY(MARKERS_Z - 7), size, false);
 			}
 			boolean names = c.markerLabels != 0;
-			drawMarker(g, "custom/tent", sample("camp"), view.worldToBookX(MARKERS_X - 25), view.worldToBookY(MARKERS_Z - 6), size, names);
-			drawMarker(g, "custom/pickaxe", sample("mine"), view.worldToBookX(MARKERS_X + 25), view.worldToBookY(MARKERS_Z + 1), size, names);
+			drawMarker(g, "custom/tent", sample("camp"), places.worldToBookX(MARKERS_X - 25), places.worldToBookY(MARKERS_Z - 6), size, names);
+			drawMarker(g, "custom/pickaxe", sample("mine"), places.worldToBookX(MARKERS_X + 25), places.worldToBookY(MARKERS_Z + 1), size, names);
 			String zoomed = MapText.zoomLabel(zoom);
 			int zw = font.width(zoomed);
 			g.fill(iw - zw - 4, 0, iw, 10, Theme.labelBacking());
@@ -216,7 +214,6 @@ final class SetupPreviews implements AutoCloseable {
 
 	// ---- minimap -----------------------------------------------------------------------------------------------------
 
-	private static final int[] MINIMAP_SIZES = {14, 18, 23};
 	private static final int LEATHER = 0xFF5F2513, GOLD = 0xFFE9C77B;
 	/** Which way you face in the picture: north-east, so a map that turns with you is turned. */
 	private static final float YAW = -140;
@@ -237,11 +234,10 @@ final class SetupPreviews implements AutoCloseable {
 
 	private void drawMinimap(GuiGraphicsExtractor g, int w, int h, int screenX, int screenY, AtlasConfig.MinimapShape shape) {
 		AtlasConfig c = AtlasConfig.get();
-		int plate = c.minimapCoordinates ? 5 : 0;
-		int size = Math.min(MINIMAP_SIZES[c.minimapSize], Math.min(h - 6 - plate, w - 6));
 		boolean left = c.minimapCorner == AtlasConfig.MinimapCorner.TOP_LEFT || c.minimapCorner == AtlasConfig.MinimapCorner.BOTTOM_LEFT;
 		boolean top = c.minimapCorner == AtlasConfig.MinimapCorner.TOP_LEFT || c.minimapCorner == AtlasConfig.MinimapCorner.TOP_RIGHT;
-		int x0 = left ? 3 : w - 3 - size, y0 = top ? 3 : h - 3 - plate - size;
+		SetupSamples.Spot at = SetupSamples.minimap(w, h, c.minimapSize, left, top, c.minimapCoordinates);
+		int x0 = at.x(), y0 = at.y(), size = at.size();
 		boolean round = shape == AtlasConfig.MinimapShape.CIRCLE;
 		boolean turns = c.minimapRotate && !VanillaOptions.reduceMotion();
 		int gs = Math.max(1, (int) Math.round(guiScale()));
@@ -253,11 +249,11 @@ final class SetupPreviews implements AutoCloseable {
 		}
 		minimaps.computeIfAbsent(shape, MinimapArt::new).draw(g, view, country);
 		PlayerArrow.draw(g, x0 + size / 2.0F, y0 + size / 2.0F, turns ? 180 : YAW, 0.6F, 0xFF);
-		if (plate > 0) {
+		if (c.minimapCoordinates) {
 			// The coordinates plate, too small to read: gold marks on leather.
-			int px = x0 + size / 2 - 7, py = y0 + size + 2;
-			g.fill(px, py, px + 14, py + 3, LEATHER);
-			for (int i = 0; i < 3; i++) g.fill(px + 2 + 4 * i, py + 1, px + 4 + 4 * i, py + 2, GOLD);
+			int marks = size < 12 ? 2 : 3, half = 1 + 2 * marks, px = x0 + size / 2 - half, py = y0 + size + 2;
+			g.fill(px, py, px + 2 * half, py + 3, LEATHER);
+			for (int i = 0; i < marks; i++) g.fill(px + 2 + 4 * i, py + 1, px + 4 + 4 * i, py + 2, GOLD);
 		}
 	}
 

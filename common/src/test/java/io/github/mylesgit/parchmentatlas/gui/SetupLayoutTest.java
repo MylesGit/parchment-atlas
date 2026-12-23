@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The setup guide's pages fit the open book on small windows and stay readable on big ones. */
 class SetupLayoutTest {
 	/** The writable part of the book at 1920x1080 with GUI Scale 4, and at the smallest window, 320x240. */
-	private static final int[] USUAL = {41, 26, 439, 238, 240}, SMALLEST = {28, 24, 292, 212, 160};
+	private static final int[] USUAL = {41, 26, 439, 238, 240}, SMALLEST = {39, 29, 281, 209, 160};
 	private static final int[][] AREAS = {USUAL, SMALLEST, {60, 30, 900, 480, 480}};
 
 	@Test
@@ -39,6 +39,30 @@ class SetupLayoutTest {
 		int room = SetupLayout.of(USUAL).room();
 		assertTrue(SetupLayout.share(room, 6, 90).art() > 50, "The Page");
 		assertTrue(SetupLayout.share(room, 7, 90).art() > 40, "Markers");
+	}
+
+	@Test
+	void theSmallestBookShowsAPictureOnEveryPageOnceItsRowsTakeOneLine() {
+		SetupLayout l = SetupLayout.of(SMALLEST);
+		assertTrue(l.narrow() && !SetupLayout.of(USUAL).narrow());
+		assertTrue(SetupLayout.share(l.room(), 6, l.width() / 2).art() >= 44, "The Page");
+		assertTrue(SetupLayout.share(l.room(), 7, l.width() / 2).art() > 35, "Markers");
+		assertEquals(l.shapeWidth(), SetupLayout.share(l.room() - SetupLayout.NAME_H, 7, l.maxShapeHeight()).art(), "Minimap, square");
+	}
+
+	@Test
+	void theMinimapsPicturesFillTheColumnApartFromEachOther() {
+		for (int[] area : AREAS) {
+			SetupLayout l = SetupLayout.of(area);
+			assertEquals(l.left(), l.shapeX(0));
+			assertEquals(l.left() + l.width(), l.shapeX(2) + l.shapeWidth());
+			for (int i = 0; i < 2; i++) assertTrue(l.shapeX(i + 1) - l.shapeX(i) - l.shapeWidth() >= SetupLayout.SHAPE_GAP);
+		}
+	}
+
+	@Test
+	void squareFitsUnderTheSmallestPicture() {
+		assertTrue(SetupLayout.nameRoom(SetupLayout.of(SMALLEST).shapeWidth()) >= 36);
 	}
 
 	@Test

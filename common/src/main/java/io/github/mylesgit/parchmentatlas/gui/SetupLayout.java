@@ -15,6 +15,10 @@ record SetupLayout(int left, int right, int width, int top, int bottom) {
 	private static final int OUTER = 6, INNER = 14;
 	/** On a big book the columns stop growing and stand in the middle of their pages: long rows are hard to follow. */
 	static final int MAX_WIDTH = 230;
+	/** Columns narrower than this, as in the smallest window, use shorter words. */
+	static final int NARROW = 134;
+	/** The least room between the minimap's three pictures. */
+	static final int SHAPE_GAP = 3;
 	private static final int TITLE_H = 27, FOOTER_H = 15;
 	/** Between a picture and the rows under it. */
 	static final int GAP = 8;
@@ -29,6 +33,10 @@ record SetupLayout(int left, int right, int width, int top, int bottom) {
 		int leftRoom = area[4] - INNER - (area[0] + OUTER), rightRoom = area[2] - OUTER - (area[4] + INNER);
 		int width = Math.min(MAX_WIDTH, Math.min(leftRoom, rightRoom));
 		return new SetupLayout(area[0] + OUTER + (leftRoom - width) / 2, area[4] + INNER + (rightRoom - width) / 2, width, area[1] + 1, area[3] - 3);
+	}
+
+	boolean narrow() {
+		return width < NARROW;
 	}
 
 	int leftMid() {
@@ -91,5 +99,25 @@ record SetupLayout(int left, int right, int width, int top, int bottom) {
 
 	int swatchWidth() {
 		return (width - 7) / 2;
+	}
+
+	/** The width of each of the minimap's three pictures. */
+	int shapeWidth() {
+		return (width - 2 * SHAPE_GAP) / 3;
+	}
+
+	/** The left edge of one of them, 0 to 2: spread evenly over the column. */
+	int shapeX(int i) {
+		return left + i * (width - shapeWidth()) / 2;
+	}
+
+	/** How tall the minimap's pictures may get: up to square on a narrow page, where they're small. */
+	int maxShapeHeight() {
+		return narrow() ? shapeWidth() : shapeWidth() * 3 / 4;
+	}
+
+	/** Room for the name under a picture {@code w} wide: it may use the gaps beside it. */
+	static int nameRoom(int w) {
+		return w + 2 * SHAPE_GAP;
 	}
 }

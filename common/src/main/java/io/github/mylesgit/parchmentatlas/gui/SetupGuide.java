@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.IntFunction;
 
 /**
  * The first-open setup, written across the open book's two pages like the marker editor. Three spreads: how the map
@@ -115,7 +117,7 @@ final class SetupGuide extends PageScreen {
 		addRenderableWidget(new Swatch(x2, y, w, h, colors, 1, "colors.biomes", () -> c.biomeColors, () -> Settings.BIOME_COLORS.set(c, 1),
 			(g, x, top, border) -> art.drawCoast(g, x, top, w, h, c.darkMode, true, border)));
 		y += h + SetupLayout.NAME_H + SetupLayout.GAP / 2;
-		add(new SettingRow(l.left(), y, l.width(), 1, 12, SettingText.of(Settings.BIOME_BLEND), "blend"));
+		add(new SettingRow(l.left(), y, l.width(), 1, 12, SettingText.of(Settings.BIOME_BLEND), Wording.full(new Entry("blend", Settings.BIOME_BLEND))));
 	}
 
 	/** The Page: a picture with everything on it, and a row for each. */
@@ -131,23 +133,23 @@ final class SetupGuide extends PageScreen {
 		SetupPreviews art = previews;
 		List<Entry> entries = List.of(new Entry("size", Settings.MINIMAP_SIZE), new Entry("zoom", Settings.MINIMAP_ZOOM),
 			new Entry("corner", Settings.MINIMAP_CORNER), new Entry("rotation", Settings.MINIMAP_ROTATE), new Entry("coordinates", Settings.MINIMAP_COORDINATES));
-		int gap = 3, w = (l.width() - 2 * gap) / 3;
+		int w = l.shapeWidth();
 		// The pictures' names count with the pictures.
-		SetupLayout.Share share = SetupLayout.share(l.room() - SetupLayout.NAME_H, lines(entries, l.width()), w * 3 / 4);
-		int h = Math.max(24, share.art()), y = l.contentTop();
+		Page page = page(l, entries, l.room() - SetupLayout.NAME_H, l.maxShapeHeight());
+		int h = Math.max(24, page.share().art()), y = l.contentTop();
 		SettingText on = SettingText.of(Settings.MINIMAP), shapes = SettingText.of(Settings.MINIMAP_SHAPE);
-		addRenderableWidget(new Swatch(l.left(), y, w, h, on, 0, "minimap.off", () -> !c.minimap, () -> Settings.MINIMAP.set(c, 0),
+		addRenderableWidget(new Swatch(l.shapeX(0), y, w, h, on, 0, "minimap.off", () -> !c.minimap, () -> Settings.MINIMAP.set(c, 0),
 			(g, x, top, border) -> art.drawMinimap(g, x, top, w, h, null, border)));
 		AtlasConfig.MinimapShape[] all = AtlasConfig.MinimapShape.values();
 		for (int i = 0; i < all.length; i++) {
 			AtlasConfig.MinimapShape shape = all[i];
-			addRenderableWidget(new Swatch(l.left() + l.width() - (all.length - i) * w - (all.length - 1 - i) * gap, y, w, h, shapes, i,
+			addRenderableWidget(new Swatch(l.shapeX(i + 1), y, w, h, shapes, i,
 				"minimap." + shape.name().toLowerCase(Locale.ROOT), () -> c.minimap && c.minimapShape == shape, () -> {
 					Settings.MINIMAP.set(c, 1);
 					Settings.MINIMAP_SHAPE.set(c, shape.ordinal());
 				}, (g, x, top, border) -> art.drawMinimap(g, x, top, w, h, shape, border)));
 		}
-		minimapRowsEnd = addRows(entries, l.left(), y + h + SetupLayout.NAME_H + SetupLayout.GAP, l.width(), share.pitch());
+		minimapRowsEnd = addRows(page, l.left(), y + h + SetupLayout.NAME_H + SetupLayout.GAP, l.width());
 	}
 
 	/** Markers, and the trails under them, with a picture of both. */
@@ -162,30 +164,67 @@ final class SetupGuide extends PageScreen {
 	private record Entry(String key, Settings.@Nullable Setting setting) {
 	}
 
-	/** Lays out a page with a picture at its top and rows under it. */
-	private void addRows(SetupLayout l, int x, List<Entry> entries) {
-		SetupLayout.Share share = SetupLayout.share(l.room(), lines(entries, l.width()), l.width() / 2);
-		artY = l.contentTop();
-		artH = share.art();
-		addRows(entries, x, artY + share.rowsTop(), l.width(), share.pitch());
+	/**
+	 * How a row reads: its name, its values and the least room between the two. Only what's written on the page: the
+	 * narrator always reads the setting's own label.
+	 */
+	private record Wording(Component name, IntFunction<Component> values, int between) {
+		static Wording full(Entry e) {
+			return new Wording(SetupGuide.name(e.key()), e.setting() == null ? v -> Component.empty() : SettingText.of(e.setting()).valueText(), 12);
+		}
+
+		/** Closer together, and in fewer letters where the lang file has a {@code .short} name or value. */
+		static Wording brief(Entry e) {
+			Wording full = full(e);
+			String key = K + e.key() + ".short";
+			return new Wording(shorter(key, full.name()), v -> shorter(key + "." + v, full.values().apply(v)), 6);
+		}
+
+		private static Component shorter(String key, Component full) {
+			return Component.translatableWithFallback(key, full.getString());
+		}
 	}
 
-	private int lines(List<Entry> entries, int w) {
+	/** A page's lines in the wording that fits it, and how they share its height with the picture. */
+	private record Page(List<Entry> entries, Function<Entry, Wording> wording, SetupLayout.Share share) {
+	}
+
+	/** Words a page's lines: briefly where the page is narrow, or where the full words would leave no room for the picture. */
+	private Page page(SetupLayout l, List<Entry> entries, int room, int maxArt) {
+		Page full = page(l, entries, room, maxArt, Wording::full);
+		return l.narrow() || full.share().art() == 0 ? page(l, entries, room, maxArt, Wording::brief) : full;
+	}
+
+	private Page page(SetupLayout l, List<Entry> entries, int room, int maxArt, Function<Entry, Wording> wording) {
 		int lines = 0;
-		for (Entry e : entries) lines += e.setting() == null || SettingRow.fits(font, name(e.key()), SettingText.of(e.setting()), w) ? 1 : 2;
-		return lines;
+		for (Entry e : entries) lines += lines(e, wording.apply(e), l.width());
+		return new Page(entries, wording, SetupLayout.share(room, lines, maxArt));
+	}
+
+	/** Lays out a page with a picture at its top and rows under it. */
+	private void addRows(SetupLayout l, int x, List<Entry> entries) {
+		Page page = page(l, entries, l.room(), l.width() / 2);
+		artY = l.contentTop();
+		artH = page.share().art();
+		addRows(page, x, artY + page.share().rowsTop(), l.width());
+	}
+
+	private int lines(Entry e, Wording words, int w) {
+		return e.setting() == null || SettingRow.fits(font, words, SettingText.of(e.setting()), w) ? 1 : 2;
 	}
 
 	/** Lays out rows from {@code y} down, and says where they end. */
-	private int addRows(List<Entry> entries, int x, int y, int w, int pitch) {
-		for (Entry e : entries) {
+	private int addRows(Page page, int x, int y, int w) {
+		int pitch = page.share().pitch();
+		for (Entry e : page.entries()) {
 			if (e.setting() == null) {
 				headings.add(new Heading(e.key(), x, y + 1));
 				y += pitch;
 				continue;
 			}
-			int lines = lines(List.of(e), w);
-			add(new SettingRow(x, y, w, lines, pitch, SettingText.of(e.setting()), e.key()));
+			Wording words = page.wording().apply(e);
+			int lines = lines(e, words, w);
+			add(new SettingRow(x, y, w, lines, pitch, SettingText.of(e.setting()), words));
 			y += lines * pitch;
 		}
 		return y;
@@ -298,10 +337,12 @@ final class SetupGuide extends PageScreen {
 			boolean on = chosen.getAsBoolean(), lit = isHovered() || isFocused();
 			int x = getX(), y = getY(), w = getWidth(), nameY = y + artHeight + 1;
 			picture.draw(g, x, y, on || lit ? Theme.ink() : Theme.panelBorder());
-			if (on || lit) g.fill(x, nameY, x + w, nameY + 10, on ? Theme.selected() : Theme.hover());
-			if (on) g.fill(x, nameY + 10, x + w, nameY + 11, Theme.ink());
-			String name = Ink.fit(font, getMessage().getString(), w);
-			g.text(font, name, x + (w - font.width(name) + 1) / 2, nameY + 1, on || lit ? Theme.ink() : Theme.inkSoft(), false);
+			String name = Ink.fit(font, getMessage().getString(), SetupLayout.nameRoom(w));
+			int nameW = font.width(name), nameX = x + Math.floorDiv(w - nameW + 1, 2);
+			int x0 = Math.min(x, nameX), x1 = Math.max(x + w, nameX + nameW - 1);
+			if (on || lit) g.fill(x0, nameY, x1, nameY + 10, on ? Theme.selected() : Theme.hover());
+			if (on) g.fill(x0, nameY + 10, x1, nameY + 11, Theme.ink());
+			g.text(font, name, nameX, nameY + 1, on || lit ? Theme.ink() : Theme.inkSoft(), false);
 		}
 
 		@Override
@@ -330,28 +371,30 @@ final class SetupGuide extends PageScreen {
 	 * them all when they fit.
 	 */
 	private final class SettingRow extends PageButton {
-		/** An arrow beside a value, and the least room between the name and the value. */
-		private static final int ARROW = 8, BETWEEN = 12, STEP_GAP = 11;
+		/** An arrow beside a value, and the room between Biome Blend's steps. */
+		private static final int ARROW = 8, STEP_GAP = 11;
 
 		private final SettingText text;
+		private final Wording words;
 		private final int lines, pitch;
 
-		SettingRow(int x, int y, int w, int lines, int pitch, SettingText text, String key) {
-			super(x, y, w, lines * pitch, name(key), b -> ((SettingRow) b).step(1));
+		SettingRow(int x, int y, int w, int lines, int pitch, SettingText text, Wording words) {
+			super(x, y, w, lines * pitch, words.name(), b -> ((SettingRow) b).step(1));
 			this.text = text;
+			this.words = words;
 			this.lines = lines;
 			this.pitch = pitch;
 		}
 
-		static boolean fits(Font font, Component name, SettingText text, int w) {
+		static boolean fits(Font font, Wording words, SettingText text, int w) {
 			int value = 9;
 			if (!isTick(text)) {
 				value = 0;
-				for (int v : text.value().values()) value = Math.max(value, Ink.width(font, Ink.word(text.valueText().apply(v))));
+				for (int v : text.value().values()) value = Math.max(value, Ink.width(font, Ink.word(words.values().apply(v))));
 				value += 2 * ARROW;
 			}
 			// A box may stand close to a long name; without the dots it's still clear whose it is.
-			return font.width(name) + (isTick(text) ? 2 : BETWEEN) + value <= w;
+			return font.width(words.name()) + (isTick(text) ? 2 : words.between()) + value <= w;
 		}
 
 		/** On or off, so a box to tick. Lettering and rotation are switches too, but with two names. */
@@ -384,7 +427,7 @@ final class SetupGuide extends PageScreen {
 		}
 
 		private int word(int value) {
-			return Ink.width(font, Ink.word(text.valueText().apply(value)));
+			return Ink.width(font, Ink.word(words.values().apply(value)));
 		}
 
 		/** A click on the row: on one of the steps picks it, on the left arrow steps back, anywhere else steps on. */
@@ -419,7 +462,7 @@ final class SetupGuide extends PageScreen {
 				Ink.box(g, valueX, valueY, lit || text.value().on(AtlasConfig.get()) ? ink : soft);
 				if (text.value().on(AtlasConfig.get())) Ink.cross(g, valueX, valueY, ink);
 			} else {
-				String value = Ink.word(text.current());
+				String value = Ink.word(words.values().apply(text.value().get(AtlasConfig.get())));
 				int w = Ink.width(font, value);
 				valueX = right - 2 * ARROW - w;
 				g.text(font, "<", valueX, valueY, soft, false);
@@ -436,7 +479,7 @@ final class SetupGuide extends PageScreen {
 			int now = text.value().get(AtlasConfig.get());
 			for (int i = 0; i < at.length; i++) {
 				boolean chosen = active && values[i] == now;
-				int w = Ink.write(g, font, Ink.word(text.valueText().apply(values[i])), at[i], y, chosen ? ink : Ink.faint(active ? 0xC0 : 0x99));
+				int w = Ink.write(g, font, Ink.word(words.values().apply(values[i])), at[i], y, chosen ? ink : Ink.faint(active ? 0xC0 : 0x99));
 				if (chosen) g.fill(at[i], y + 9, at[i] + w, y + 10, ink);
 				if (i > 0) {
 					int dx = at[i] - STEP_GAP / 2 - 1;
