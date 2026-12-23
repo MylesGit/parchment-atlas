@@ -318,8 +318,8 @@ public final class Minimap {
 
 	/**
 	 * Markers on the map, then the nearest few past its edge, each on the rim with a small ink pointer showing which
-	 * way it lies (ink, so it can't be taken for the player arrow's red), smaller when it's far, with an up or down
-	 * mark when it's well above or below you. Rim markers that would overlap are moved apart along the rim.
+	 * way it lies (ink, so it can't be taken for the player arrow's red), smaller when it's far. Rim markers that
+	 * would overlap are moved apart along the rim.
 	 */
 	private static void drawMarkers(GuiGraphicsExtractor g, View v, AtlasStorage storage, Identifier dimension) {
 		float scale = MARKER_SCALE * AtlasConfig.get().markerSize.factor;
@@ -358,8 +358,6 @@ public final class Minimap {
 			for (int k = 0; k < 5; k++) g.fill(6 + k, -3 + Math.max(0, k - 1), 7 + k, 4 - Math.max(0, k - 1), halo);
 			for (int k = 0; k < 3; k++) g.fill(7 + k, -2 + k, 8 + k, 3 - k, ink);
 			g.pose().popMatrix();
-			String height = MarkerHeight.arrow(m, dimension).trim();
-			if (!height.isEmpty()) drawHeightMark(g, Math.round(ix - (float) dx * 7), Math.round(iy - (float) dy * 7), height.equals("↑"), ink, halo);
 		}
 	}
 
@@ -399,14 +397,6 @@ public final class Minimap {
 			if (!moved) break;
 		}
 		return angle;
-	}
-
-	/** A small ink up or down arrow, 3 by 4 pixels on a paper outline, centered on (x, y). */
-	private static void drawHeightMark(GuiGraphicsExtractor g, int x, int y, boolean up, int ink, int halo) {
-		String[] shape = up ? new String[] {".#.", "###", ".#.", ".#."} : new String[] {".#.", ".#.", "###", ".#."};
-		int left = x - 1, top = y - 2;
-		g.fill(left - 1, top - 1, left + 4, top + 5, halo);
-		Ink.shape(g, shape, left, top, ink);
 	}
 
 	private static void drawPlayer(GuiGraphicsExtractor g, View v, float yaw) {

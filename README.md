@@ -41,7 +41,7 @@ servers. Nothing is installed or sent server-side.
   back to a cave entrance. It fades out toward its older end; set how far back it reaches, show the last three
   sessions (older ones fainter), pick its color, or turn it off.
 - **Scale bar and ruler** for measuring distances in blocks and chunks.
-- **Minimap.** An optional parchment minimap in a corner of the screen, square or round, north up or turning with you, with your markers on it; the nearest five past its edge wait on the rim with an ink pointer showing the way, smaller when far off and with an up or down mark when well above or below you. It steps aside while F1 or F3 is on.
+- **Minimap.** An optional parchment minimap in a corner of the screen, square or round, north up or turning with you, with your markers on it; the nearest five past its edge wait on the rim with an ink pointer showing the way, smaller when far off. It steps aside while F1 or F3 is on.
 - **Links in chat.** When someone shares a marker in chat (`Iron Mine (412, -88)`), it becomes a link: click it to add the marker to your atlas.
 - **Share your map.** *Share Map* saves your explored map and markers as one file; a friend drops it onto their atlas to fill in what they haven't explored.
 - **Export as PNG.** Saves your whole explored dimension, with markers, as an image.
