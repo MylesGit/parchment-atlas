@@ -501,7 +501,7 @@ final class SetupGuide extends PageScreen {
 	public boolean keyPressed(KeyEvent event) {
 		int key = event.key();
 		openingKey.pressed(key);
-		if (openingKey.typesLetter()) return true;
+		if (openingKey.repeats()) return true;
 		boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER;
 		return OpeningKey.handle(key, () -> {
 			if (enter && getFocused() == null) {

@@ -345,7 +345,7 @@ public class WorldAtlasesScreen extends PageScreen {
 
 	@Override
 	public boolean charTyped(CharacterEvent event) {
-		return openingKey.typesLetter() || super.charTyped(event);
+		return openingKey.repeats() || super.charTyped(event);
 	}
 
 	@Override

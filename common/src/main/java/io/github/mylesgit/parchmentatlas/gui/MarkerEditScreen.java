@@ -36,8 +36,8 @@ import java.util.OptionalInt;
  * <p>The atlas opens to a ledger page for the marker. The left page is the entry: the name lettered as its heading,
  * the note on ruled lines with the To-do box beside its label, a small map of the spot with X, Y and Z, and links to
  * the previous and next markers. The right page is the Legend: every icon with its name, searchable, under a
- * Default / Colored switch on the title's flourish. The chosen icon shows once, lit in the Legend. Enter saves, Esc
- * cancels. A new marker starts on the icon and style used last.
+ * Default / Colored switch on the title's flourish. The chosen icon shows once, lit in the Legend. Done or Enter
+ * saves; Cancel or Esc leaves without saving, after asking if anything was changed. A new marker starts on the icon and style used last.
  */
 public class MarkerEditScreen extends PageScreen {
 	/** Room kept clear of the page's outer edge and of the fold between the pages. */
@@ -45,7 +45,9 @@ public class MarkerEditScreen extends PageScreen {
 	private static final int LINE = 9;
 	/** Ruled note lines: this many on any book, and up to {@link #MAX_NOTE_LINES} where the page has room. */
 	private static final int NOTE_LINES = 3, MAX_NOTE_LINES = 6;
-	private static final int BUTTON_H = 16;
+	private static final int BUTTON_H = BoxButton.HEIGHT + 1;
+	/** Room between two buttons, the least there can be, and the height of a line of its own for Delete. */
+	private static final int BUTTON_GAP = 6, MIN_BUTTON_GAP = 3, DELETE_LINE = 17;
 	/** The small map of the spot, and the marker's icon on it. */
 	private static final int INSET_W = 76, INSET_H = 54, ICON = 16;
 	private static final int COORD_W = 40;
@@ -67,6 +69,7 @@ public class MarkerEditScreen extends PageScreen {
 	private @Nullable Pages pages;
 	private @Nullable LegendPanel legendPanel;
 	private @Nullable TodoToggle todo;
+	private @Nullable BoxButton cancel;
 	/** Wheel movement over the note that hasn't added up to a line yet (touchpads send small steps). */
 	private double noteWheel;
 	/** Keeps the N or space that opened the editor out of the name, and the space that pressed Done out of a refused box. */
@@ -114,15 +117,21 @@ public class MarkerEditScreen extends PageScreen {
 	 * @param left       the left page's text column, left edge
 	 * @param leftRight  the left page's text column, right edge
 	 * @param legend     the right page's column
+	 * @param deleteY    Delete's line: Cancel and Done's, or one above it on a page too narrow for all three
 	 */
 	record Pages(int left, int leftRight, LegendPanel.Area legend, int nameY, int noteY, int noteLines, int whereY,
-	             int insetW, int insetH, int footerY, int buttonY) {
-		static Pages compute(int[] area) {
+	             int insetW, int insetH, int footerY, int deleteY, int buttonY) {
+		/**
+		 * @param deleteW how wide Delete is, 0 without it
+		 * @param leaveW  how wide Cancel and Done are together
+		 */
+		static Pages compute(int[] area, int deleteW, int leaveW) {
 			int left = area[0] + OUTER, leftRight = area[4] - INNER;
 			int nameY = area[1] + 2;              // "Name", then the lettered name on its line
 			int noteY = nameY + 30;               // "Note" and To-do, then the ruled lines
 			int buttonY = area[3] - BUTTON_H - 3; // off the page's bottom edge
-			int footerY = buttonY - 18;
+			int deleteY = deleteW > 0 && deleteW + BUTTON_GAP + leaveW > leftRight - left ? buttonY - DELETE_LINE : buttonY;
+			int footerY = deleteY - 18;
 			// On a tall book the page's spare room goes half to more note lines and the rest to a bigger map.
 			int spare = footerY - 6 - (noteY + 10 + NOTE_LINES * LINE + 8 + 10) - INSET_H;
 			int noteLines = NOTE_LINES + Math.max(0, Math.min(MAX_NOTE_LINES - NOTE_LINES, spare / 2 / LINE));
@@ -134,7 +143,7 @@ public class MarkerEditScreen extends PageScreen {
 			if (insetW <= INSET_W) insetH = Math.min(INSET_H, insetH);
 			if (insetH < 24 || insetW < 32) insetH = insetW = 0;
 			LegendPanel.Area legend = new LegendPanel.Area(area[4] + INNER, area[2] - OUTER, nameY, buttonY - 4);
-			return new Pages(left, leftRight, legend, nameY, noteY, noteLines, whereY, insetW, insetH, footerY, buttonY);
+			return new Pages(left, leftRight, legend, nameY, noteY, noteLines, whereY, insetW, insetH, footerY, deleteY, buttonY);
 		}
 
 		int leftWidth() {
@@ -156,7 +165,11 @@ public class MarkerEditScreen extends PageScreen {
 	@Override
 	protected void init() {
 		super.init();
-		Pages p = pages = Pages.compute(parent.pageArea(width, height));
+		Component deleteText = Component.translatable("gui.parchment_atlas.marker.delete");
+		int deleteW = draft.existing() == null ? 0 : BoxButton.width(font, deleteText);
+		int doneW = BoxButton.width(font, CommonComponents.GUI_DONE);
+		int cancelW = BoxButton.width(font, CommonComponents.GUI_CANCEL);
+		Pages p = pages = Pages.compute(parent.pageArea(width, height), deleteW, cancelW + BUTTON_GAP + doneW);
 		if (draft.existing() != null) {
 			flip = parent.flipOrder(dimension);
 			flipIndex = MarkerFlip.indexOf(flip, draft.existing().id());
@@ -205,12 +218,23 @@ public class MarkerEditScreen extends PageScreen {
 		}
 
 		if (draft.existing() != null) {
-			// Delete is plain red ink, like Delete in the map's right-click menu, so it doesn't weigh as much as Done.
-			Component deleteText = Component.translatable("gui.parchment_atlas.marker.delete");
-			addRenderableWidget(new InkButton(p.left(), p.buttonY(), font.width(deleteText) + 8, BUTTON_H, deleteText, b -> delete(), false).danger());
+			// Red, like Delete in the map's right-click menu.
+			addRenderableWidget(new BoxButton(p.left(), p.deleteY(), deleteW, deleteText, InkButton::dangerInk, b -> delete()));
 		}
-		int doneW = Ink.width(font, Ink.word(CommonComponents.GUI_DONE)) + 12;
-		addRenderableWidget(new DoneBox(p.leftRight() - doneW, p.buttonY(), doneW, BUTTON_H - 1));
+		// Long words on the smallest page (German's, in Minecraft's lettering) come closer together, in tighter boxes.
+		int over = Math.max(0, cancelW + MIN_BUTTON_GAP + doneW - p.leftWidth());
+		doneW -= over / 2;
+		cancelW -= over - over / 2;
+		int doneX = p.leftRight() - doneW;
+		int cancelX = Math.max(p.left(), doneX - BUTTON_GAP - cancelW);
+		cancel = addRenderableWidget(new BoxButton(cancelX, p.buttonY(), cancelW, CommonComponents.GUI_CANCEL, Theme::ink, b -> onClose()));
+		addRenderableWidget(new BoxButton(doneX, p.buttonY(), doneW, CommonComponents.GUI_DONE, Theme::ink, b -> save()) {
+			/** A click gives a button the focus once it's done: not when it was refused, and the box to correct has it. */
+			@Override
+			public boolean shouldTakeFocusAfterInteraction() {
+				return refused == null;
+			}
+		});
 
 		boolean opening = legendPanel == null;
 		legendPanel = new LegendPanel(parent, draft, legend, font, p.legend(), this::save);
@@ -282,36 +306,6 @@ public class MarkerEditScreen extends PageScreen {
 		}
 	}
 
-	/**
-	 * Done: the word lettered in a hand-drawn ink box with open corners, like the To-do box. Hovered or focused, the
-	 * box is inked over a second time and gets thicker: a fill would show the lettering's paper halo as a pale patch.
-	 */
-	private final class DoneBox extends PageButton {
-		DoneBox(int bx, int by, int w, int h) {
-			super(bx, by, w, h, CommonComponents.GUI_DONE, b -> save());
-		}
-
-		/** A click gives a button the focus once it's done: not when it was refused, and the box to correct has it. */
-		@Override
-		public boolean shouldTakeFocusAfterInteraction() {
-			return refused == null;
-		}
-
-		@Override
-		protected void draw(GuiGraphicsExtractor g) {
-			int x0 = getX(), y0 = getY(), x1 = x0 + getWidth(), y1 = y0 + getHeight();
-			int ink = Theme.ink();
-			int thick = isHovered() || isFocused() ? 2 : 1;
-			g.fill(x0 + 1, y0, x1 - 1, y0 + thick, ink);
-			g.fill(x0 + 1, y1 - thick, x1 - 1, y1, ink);
-			g.fill(x0, y0 + 1, x0 + thick, y1 - 1, ink);
-			g.fill(x1 - thick, y0 + 1, x1, y1 - 1, ink);
-			String done = Ink.word(getMessage());
-			// Small capitals stand on the bottom five of a line's seven pixels, so they go a pixel up to look centered.
-			Ink.write(g, font, done, x0 + 6, y0 + (getHeight() - 7) / 2 - (MapLabels.letters(done) ? 1 : 0), ink);
-		}
-	}
-
 	/** "‹ Name" or "Name ›" under the map: saves this marker and opens the previous or next one. */
 	private final class FlipLink extends PageButton {
 		private final Marker target;
@@ -324,7 +318,7 @@ public class MarkerEditScreen extends PageScreen {
 			this.step = step;
 		}
 
-		/** As for {@link DoneBox}: turning the page can be refused too. */
+		/** As for Done: turning the page can be refused too. */
 		@Override
 		public boolean shouldTakeFocusAfterInteraction() {
 			return refused == null;
@@ -409,9 +403,32 @@ public class MarkerEditScreen extends PageScreen {
 		minecraft.gui.setScreen(parent);
 	}
 
+	/** Cancel and Esc: goes back to the map without saving, but asks first if that would lose something. */
 	@Override
 	public void onClose() {
-		minecraft.gui.setScreen(parent);
+		if (draft.changed()) {
+			refused = null; // its tooltip would stick out from behind the prompt
+			minecraft.gui.setScreen(new DiscardPrompt(this, draft, () -> minecraft.gui.setScreen(parent)));
+		} else {
+			minecraft.gui.setScreen(parent);
+		}
+	}
+
+	/** Goes on writing, back from the question whether to discard it. */
+	void resume() {
+		openingKey = new OpeningKey();
+		minecraft.gui.setScreen(this);
+	}
+
+	/** Draws the page behind that question, laid out again first if the window was resized meanwhile. */
+	void extractBehind(GuiGraphicsExtractor g, int screenW, int screenH) {
+		if (width != screenW || height != screenH) {
+			width = screenW;
+			height = screenH;
+			rebuildWidgets();
+		}
+		drawBackdrop(g);
+		extractWithoutMouse(g);
 	}
 
 	// ---- drawing -----------------------------------------------------------------------------------------------
@@ -476,6 +493,11 @@ public class MarkerEditScreen extends PageScreen {
 			tooltip = Component.translatable("gui.parchment_atlas.marker.keys_hint");
 		} else if (tooltip == null && todo != null && todo.isMouseOver(mouseX, mouseY)) {
 			tooltip = Component.translatable("gui.parchment_atlas.marker.task.tooltip");
+		} else if (tooltip == null && cancel != null && cancel.isMouseOver(mouseX, mouseY)) {
+			// Above the buttons: beside the cursor it would cover Done.
+			Component leaves = Component.translatable(draft.existing() == null ? "gui.parchment_atlas.marker.cancel_new.tooltip" : "gui.parchment_atlas.marker.cancel_edit.tooltip");
+			ParchmentTooltip.drawAbove(g, font, font.split(leaves, 200), mouseX, cancel.getY() - 2, width, height);
+			return;
 		}
 		if (tooltip != null) {
 			ParchmentTooltip.draw(g, font, font.split(tooltip, 200), mouseX, mouseY, width, height);
@@ -583,12 +605,16 @@ public class MarkerEditScreen extends PageScreen {
 	@Override
 	public boolean keyPressed(KeyEvent event) {
 		openingKey.pressed(event.key());
+		// Still held from what opened the page: it would save it or leave it again.
+		if (openingKey.repeats()) return true;
 		boolean typingText = getFocused() instanceof EditBox || getFocused() instanceof MultiLineEditBox;
 		if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
 			// Enter on a focused button presses it; in a text box (the note too) or nowhere in particular it saves.
 			if (typingText || getFocused() == null) {
-				save();
-				return true;
+				return OpeningKey.handle(event.key(), () -> {
+					save();
+					return true;
+				});
 			}
 		}
 		// While typing the name or a search, Up/Down pick the icon before or after in the Legend and Shift+Up/Down
@@ -613,7 +639,7 @@ public class MarkerEditScreen extends PageScreen {
 			flipTo(MarkerFlip.step(flip, flipIndex, event.key() == InputConstants.KEY_PAGEUP ? -1 : 1));
 			return true;
 		}
-		// Space on a previous or next link opens another editor.
+		// Space on a previous or next link opens another editor; on the other buttons it leads back to the map.
 		return OpeningKey.handle(event.key(), () -> super.keyPressed(event));
 	}
 
@@ -625,7 +651,7 @@ public class MarkerEditScreen extends PageScreen {
 
 	@Override
 	public boolean charTyped(CharacterEvent event) {
-		return openingKey.typesLetter() || super.charTyped(event);
+		return openingKey.repeats() || super.charTyped(event);
 	}
 
 	@Override

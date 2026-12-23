@@ -17,6 +17,8 @@ import java.util.List;
  */
 public final class ParchmentTooltip {
 	private static final int PAD = 4, LINE_H = 10, TITLE_GAP = 2;
+	/** How far above the cursor a tooltip starts. */
+	private static final int RISE = 12;
 
 	private ParchmentTooltip() {
 	}
@@ -25,15 +27,23 @@ public final class ParchmentTooltip {
 		draw(g, font, List.of(text.getVisualOrderText()), mouseX, mouseY, screenW, screenH);
 	}
 
+	/** Draws the tooltip beside the cursor but wholly above {@code bottom}, so it doesn't cover what's there. */
+	static void drawAbove(GuiGraphicsExtractor g, Font font, List<FormattedCharSequence> lines, int mouseX, int bottom, int screenW, int screenH) {
+		draw(g, font, lines, mouseX, bottom - height(lines.size()) + RISE, screenW, screenH);
+	}
+
+	private static int height(int lines) {
+		return 8 + (lines - 1) * LINE_H + (lines > 1 ? TITLE_GAP : 0) + 2 * PAD;
+	}
+
 	public static void draw(GuiGraphicsExtractor g, Font font, List<FormattedCharSequence> lines, int mouseX, int mouseY, int screenW, int screenH) {
 		if (lines.isEmpty()) return;
 		int textW = 0;
 		for (FormattedCharSequence line : lines) textW = Math.max(textW, font.width(line));
 		if (textW == 0) return;
-		int textH = 8 + (lines.size() - 1) * LINE_H + (lines.size() > 1 ? TITLE_GAP : 0);
-		int w = textW + 2 * PAD, h = textH + 2 * PAD;
+		int w = textW + 2 * PAD, h = height(lines.size());
 
-		int x = mouseX + 12, y = mouseY - 12;
+		int x = mouseX + 12, y = mouseY - RISE;
 		if (x + w > screenW - 2) x = Math.max(2, mouseX - 12 - w);
 		y = Math.max(2, Math.min(y, screenH - h - 2));
 
