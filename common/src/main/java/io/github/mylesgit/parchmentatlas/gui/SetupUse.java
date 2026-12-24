@@ -45,11 +45,12 @@ final class SetupUse {
 	private static List<Line> keys(int room) {
 		List<Line> keys = new ArrayList<>();
 		keys.add(Line.of(HelpOverlay.boundKeyName(ParchmentAtlas.openKey), "open"));
-		if (room >= 6 && HelpOverlay.isBound(ParchmentAtlas.minimapKey)) {
+		boolean minimap = room >= 5 && HelpOverlay.isBound(ParchmentAtlas.minimapKey);
+		if (minimap) {
 			keys.add(Line.of(HelpOverlay.boundKeyName(ParchmentAtlas.minimapKey), "minimap"));
 		}
 		keys.add(Line.of(Component.translatable(KEY + "n"), "mark_here"));
-		if (room >= 5) {
+		if (room >= (minimap ? 6 : 5)) {
 			keys.add(Line.of(Component.translatable(K + "undo_key"), "undo"));
 			keys.add(Line.of(Component.translatable(K + "redo_key"), "redo"));
 		} else {
