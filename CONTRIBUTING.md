@@ -117,6 +117,9 @@ per tile, which is quick), painted on a few background threads (`RegionPainter`,
 style; `BackgroundWork.PAINTERS`), and uploaded under a per-frame time budget. When chunks change, only the regions
 touching them repaint. Code that paints runs for several regions at once, so anything it shares must be safe for that.
 
+Before changing tile art or how the map is painted, read [docs/map-drawing.md](docs/map-drawing.md): the map's known drawing
+bugs, what causes them, and how to keep them from coming back.
+
 ## Save files
 
 Each world's folder in `.minecraft/parchment_atlas/` holds:
