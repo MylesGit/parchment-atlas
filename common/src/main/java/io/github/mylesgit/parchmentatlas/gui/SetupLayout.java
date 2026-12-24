@@ -25,6 +25,8 @@ record SetupLayout(int left, int right, int width, int top, int bottom) {
 	/** Between a picture and the rows under it. */
 	static final int GAP = 8;
 	private static final int MIN_PITCH = 11, PITCH = 13, MAX_PITCH = 20;
+	/** The most room between lines of plain text, with no picture to share the page with, and over them. */
+	private static final int MAX_TEXT_PITCH = 24, MAX_TEXT_GAP = 24;
 	/** On a tall page the rows spread out as long as the picture over them keeps this much of the height, in percent. */
 	private static final int ROOMY_ART = 45;
 	/** A picture smaller than this shows nothing worth its room. */
@@ -101,12 +103,17 @@ record SetupLayout(int left, int right, int width, int top, int bottom) {
 		return new Share(0, Math.max(8, Math.min(PITCH, room / lines)));
 	}
 
+	/** Lines of plain text: how far down they start, and from one to the next. */
+	record Text(int gap, int pitch) {
+	}
+
 	/**
-	 * From one line to the next where {@code lines} lines of plain text have {@code room} for themselves: {@code pitch},
-	 * or farther apart where they'd leave much of it empty.
+	 * Spreads {@code lines} lines of plain text over {@code room}: {@code pitch} apart from its top down, or farther
+	 * apart and lower where they'd leave much of it empty.
 	 */
-	static int textPitch(int room, int lines, int pitch) {
-		return Math.max(pitch, Math.min(MAX_PITCH, room / lines - GAP / 2));
+	static Text text(int room, int lines, int pitch) {
+		int roomy = Math.min(MAX_TEXT_PITCH, room / lines - GAP / 2);
+		return roomy <= pitch ? new Text(0, pitch) : new Text(Math.min(MAX_TEXT_GAP, (room - lines * roomy) / 3), roomy);
 	}
 
 	/** The height of each of two pictures to pick from, one pair above another, with a row of {@code rowH} under them. */

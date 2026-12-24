@@ -63,8 +63,19 @@ class SetupLayoutTest {
 		int room = SetupLayout.of(USUAL).room();
 		assertEquals(13, SetupLayout.share(room, 6, 90).pitch());
 		assertEquals(13, SetupLayout.share(room, 7, 90).pitch());
-		assertEquals(12, SetupLayout.textPitch(90, 6, 12));
-		assertEquals(20, SetupLayout.textPitch(170, 6, 12));
+		assertEquals(new SetupLayout.Text(0, 12), SetupLayout.text(90, 6, 12));
+	}
+
+	@Test
+	void plainTextFillsATallPageAndStaysOnIt() {
+		for (int lines = 5; lines <= 7; lines++) {
+			for (int room = lines * 12; room <= 400; room++) {
+				SetupLayout.Text text = SetupLayout.text(room, lines, 12);
+				assertTrue(text.gap() + lines * text.pitch() <= room, text + " in " + room);
+			}
+			SetupLayout.Text big = SetupLayout.text(183, lines, 12);
+			assertTrue(183 - big.gap() - lines * big.pitch() <= 42, "left empty under " + lines + " lines: " + big);
+		}
 	}
 
 	@Test
