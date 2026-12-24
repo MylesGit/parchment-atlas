@@ -81,8 +81,9 @@ final class SetupGuide extends PageScreen {
 				addPagePage(l);
 			}
 			case SHOWS -> {
-				addMinimapPage(l);
-				addMarkersPage(l);
+				Page markers = markersPage(l);
+				addMinimapPage(l, markers.share());
+				addPicturePage(l, l.right(), markers);
 			}
 			case USE -> {
 			}
@@ -122,20 +123,23 @@ final class SetupGuide extends PageScreen {
 
 	/** The Page: a picture with everything on it, and a row for each. */
 	private void addPagePage(SetupLayout l) {
-		addRows(l, l.right(), List.of(
+		addPicturePage(l, l.right(), picturePage(l, List.of(
 			new Entry("lettering", Settings.MAP_LETTERING), new Entry("crease", Settings.BOOK_CREASE), new Entry("torn_edge", Settings.TORN_EDGE),
-			new Entry("edge_coordinates", Settings.EDGE_COORDINATES), new Entry("scale_bar", Settings.SCALE_BAR), new Entry("arrow", Settings.SHOW_PLAYER)));
+			new Entry("edge_coordinates", Settings.EDGE_COORDINATES), new Entry("scale_bar", Settings.SCALE_BAR), new Entry("arrow", Settings.SHOW_PLAYER))));
 	}
 
-	/** Minimap: off or one of its shapes, as pictures, and its rows, gray while it's off. */
-	private void addMinimapPage(SetupLayout l) {
+	/**
+	 * Minimap: off or one of its shapes, as pictures, and its rows, gray while it's off.
+	 *
+	 * @param beside how the page beside it shares its height
+	 */
+	private void addMinimapPage(SetupLayout l, SetupLayout.Share beside) {
 		AtlasConfig c = AtlasConfig.get();
 		SetupPreviews art = previews;
 		List<Entry> entries = List.of(new Entry("border", Settings.MINIMAP_BORDER), new Entry("size", Settings.MINIMAP_SIZE), new Entry("zoom", Settings.MINIMAP_ZOOM),
 			new Entry("corner", Settings.MINIMAP_CORNER), new Entry("rotation", Settings.MINIMAP_ROTATE), new Entry("coordinates", Settings.MINIMAP_COORDINATES));
 		int w = l.shapeWidth();
-		// The pictures' names count with the pictures.
-		Page page = page(l, entries, l.room() - SetupLayout.NAME_H, l.maxShapeHeight());
+		Page page = page(l, entries, lines -> l.minimapShare(lines, beside));
 		int h = Math.max(24, page.share().art()), y = l.contentTop();
 		SettingText on = SettingText.of(Settings.MINIMAP), shapes = SettingText.of(Settings.MINIMAP_SHAPE);
 		addRenderableWidget(new Swatch(l.shapeX(0), y, w, h, on, 0, "minimap.off", () -> !c.minimap, () -> Settings.MINIMAP.set(c, 0),
@@ -149,12 +153,12 @@ final class SetupGuide extends PageScreen {
 					Settings.MINIMAP_SHAPE.set(c, shape.ordinal());
 				}, (g, x, top, border) -> art.drawMinimap(g, x, top, w, h, shape, border)));
 		}
-		minimapRowsEnd = addRows(page, l.left(), y + h + SetupLayout.NAME_H + SetupLayout.GAP, l.width());
+		minimapRowsEnd = addRows(page, l.left(), y + h + SetupLayout.NAME_H + page.share().gap(), l.width());
 	}
 
 	/** Markers, and the trails under them, with a picture of both. */
-	private void addMarkersPage(SetupLayout l) {
-		addRows(l, l.right(), List.of(
+	private Page markersPage(SetupLayout l) {
+		return picturePage(l, List.of(
 			new Entry("marker_size", Settings.MARKER_SIZE), new Entry("marker_labels", Settings.MARKER_LABELS), new Entry("death_markers", Settings.DEATH_MARKERS),
 			new Entry("trails", null),
 			new Entry("show_trails", Settings.TRAILS), new Entry("trail_length", Settings.TRAIL_LENGTH), new Entry("trail_color", Settings.TRAIL_COLOR)));
@@ -190,20 +194,24 @@ final class SetupGuide extends PageScreen {
 	}
 
 	/** Words a page's lines: briefly where the page is narrow, or where the full words would leave no room for the picture. */
-	private Page page(SetupLayout l, List<Entry> entries, int room, int maxArt) {
-		Page full = page(l, entries, room, maxArt, Wording::full);
-		return l.narrow() || full.share().art() == 0 ? page(l, entries, room, maxArt, Wording::brief) : full;
+	private Page page(SetupLayout l, List<Entry> entries, IntFunction<SetupLayout.Share> share) {
+		Page full = page(l, entries, share, Wording::full);
+		return l.narrow() || full.share().art() == 0 ? page(l, entries, share, Wording::brief) : full;
 	}
 
-	private Page page(SetupLayout l, List<Entry> entries, int room, int maxArt, Function<Entry, Wording> wording) {
+	/** @param share how a number of lines shares the page's height with the picture */
+	private Page page(SetupLayout l, List<Entry> entries, IntFunction<SetupLayout.Share> share, Function<Entry, Wording> wording) {
 		int lines = 0;
 		for (Entry e : entries) lines += lines(e, wording.apply(e), l.width());
-		return new Page(entries, wording, SetupLayout.share(room, lines, maxArt));
+		return new Page(entries, wording, share.apply(lines));
 	}
 
-	/** Lays out a page with a picture at its top and rows under it. */
-	private void addRows(SetupLayout l, int x, List<Entry> entries) {
-		Page page = page(l, entries, l.room(), l.width() / 2);
+	/** A page with a picture at its top and rows under it. */
+	private Page picturePage(SetupLayout l, List<Entry> entries) {
+		return page(l, entries, lines -> l.share(l.room(), lines, l.width() / 2));
+	}
+
+	private void addPicturePage(SetupLayout l, int x, Page page) {
 		artY = l.contentTop();
 		artH = page.share().art();
 		addRows(page, x, artY + page.share().rowsTop(), l.width());

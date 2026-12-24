@@ -54,14 +54,29 @@ class SetupSamplesTest {
 	}
 
 	@Test
+	void theMarkersSpreadOutInABigPicture() {
+		assertEquals(3, SetupSamples.markerSpread(336, 112, 2));
+		assertEquals(2, SetupSamples.markerSpread(336, 112, 1));
+	}
+
+	/** The minimap's pictures, from the smallest window's to a big monitor's. */
+	private static final int[][] PICTURES = {{27, 27}, {44, 32}, {51, 35}, {53, 38}, {70, 51}, {80, 60}, {87, 64}, {101, 75}, {107, 79}, {99, 86}, {107, 107}, {114, 114}, {128, 128}};
+
+	@Test
+	void theMinimapGrowsWithABigPicture() {
+		assertEquals(46, SetupSamples.minimap(107, 79, 2, true, true, true).size());
+		assertEquals(46, SetupSamples.minimap(400, 300, 2, true, true, true).size(), "no larger than the painted sample");
+	}
+
+	@Test
 	void everySizeAndCornerOfTheMinimapLooksDifferent() {
-		for (int[] picture : new int[][] {{27, 27}, {44, 32}, {51, 35}, {53, 38}, {70, 51}}) {
+		for (int[] picture : PICTURES) {
 			int w = picture[0], h = picture[1], before = 0;
 			for (int size = 0; size < 3; size++) {
 				Set<SetupSamples.Spot> spots = new HashSet<>();
 				for (int corner = 0; corner < 4; corner++) {
 					SetupSamples.Spot s = SetupSamples.minimap(w, h, size, corner % 2 == 0, corner < 2, true);
-					assertTrue(s.x() > 0 && s.y() > 0 && s.x() + s.size() < w && s.y() + s.size() + SetupSamples.PLATE < h, s + " in " + w + "x" + h);
+					assertTrue(s.x() > 0 && s.y() > 0 && s.x() + s.size() < w && s.y() + s.size() + SetupSamples.PLATE * SetupSamples.plateGrowth(w, h) < h, s + " in " + w + "x" + h);
 					spots.add(s);
 				}
 				assertEquals(4, spots.size());
@@ -77,7 +92,7 @@ class SetupSamplesTest {
 
 	@Test
 	void theMinimapsBorderStaysInThePicture() {
-		for (int[] picture : new int[][] {{27, 27}, {44, 32}, {51, 35}, {53, 38}, {70, 51}}) {
+		for (int[] picture : PICTURES) {
 			int margin = SetupSamples.minimap(picture[0], picture[1], 2, true, true, true).x();
 			double widest = 0;
 			for (AtlasConfig.MinimapBorder b : AtlasConfig.MinimapBorder.values()) widest = Math.max(widest, BorderStyle.of(b, false).width());
