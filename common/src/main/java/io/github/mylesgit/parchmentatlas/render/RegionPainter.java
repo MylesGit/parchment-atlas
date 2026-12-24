@@ -20,6 +20,8 @@ public final class RegionPainter {
 	public static final int TILE_PX = 16;
 	public static final int REGION_PX = REGION_TILES * TILE_PX;
 	private static final int SUB = TileTexture.SUBTILE_SIZE;
+	/** The ink of the shore lines in water art. */
+	private static final int SHORE_LINE = 0xBF330000;
 
 	private RegionPainter() {
 	}
@@ -40,7 +42,7 @@ public final class RegionPainter {
 
 	/**
 	 * @param tornEdge tiles draw no outline toward unexplored ground, because {@link TornEdge} draws the edge instead
-	 *                 ({@link TileGrid#torn})
+	 *                 ({@link TileGrid#torn}), and their outlines run on a little way past it ({@link PastEdge})
 	 */
 	public static int @Nullable [] paint(TileRenderIterator.TileSource source, int regionX, int regionZ, int step,
 	                                     Function<TileTexture, int @Nullable []> sheets, byte @Nullable [] outlineMask, boolean tornEdge) {
@@ -50,6 +52,7 @@ public final class RegionPainter {
 		int maxChunkZ = minChunkZ + (REGION_TILES - 1) * step;
 		int[] pixels = null;
 		Map<TileTexture, Sheet> loaded = new IdentityHashMap<>();
+		Function<TileTexture, Sheet> sheetOf = texture -> loaded.computeIfAbsent(texture, t -> Sheet.of(t, sheets.apply(t)));
 		int subtilesPerSide = REGION_TILES * 2;
 		// The iterator only learns a tile's left/upper neighbors after walking past them, and with step > 1 it stops
 		// before the last tile's right half. Walk two extra tiles before the region and one after, then crop, so
@@ -59,40 +62,113 @@ public final class RegionPainter {
 		TileRenderIterator walk = new TileRenderIterator(tornEdge && source instanceof TileGrid grid ? grid.torn() : source,
 			minChunkX - marginBefore * step, minChunkZ - marginBefore * step,
 			maxChunkX + marginAfter * step, maxChunkZ + marginAfter * step, step);
+		Ground[] grounds = new Ground[4]; // the tiles of the quartet: upper left, upper right, lower left, lower right
+		SubTile[] drawn = new SubTile[4];
 		for (SubTileQuartet quartet : walk) {
+			int k = 0;
+			boolean pastEdge = false;
 			for (SubTile sub : quartet) {
-				int sx = sub.x - offset, sy = sub.y - offset;
-				if (sub.texture == null || sx < 0 || sy < 0 || sx >= subtilesPerSide || sy >= subtilesPerSide) continue;
-				SubTile s = sub;
-				int tileChunkX = minChunkX - marginBefore * step + sub.x / 2 * step;
-				int tileChunkZ = minChunkZ - marginBefore * step + sub.y / 2 * step;
-				if (s.shape != SubTile.Shape.FULL && source instanceof TileGrid grid && outlineMask != null
-					&& amongLandOnly(grid, tileChunkX, tileChunkZ, step, s.texture, tornEdge)) {
+				int sx = sub.x - offset, sy = sub.y - offset, at = k++;
+				int tileChunkX = minChunkX + Math.floorDiv(sx, 2) * step, tileChunkZ = minChunkZ + Math.floorDiv(sy, 2) * step;
+				if (source instanceof TileGrid grid) grounds[at] = grid.at(tileChunkX, tileChunkZ);
+				drawn[at] = sub;
+				if (sub.texture == null) {
+					pastEdge = true;
+					continue;
+				}
+				if (sub.shape != SubTile.Shape.FULL && source instanceof TileGrid grid && outlineMask != null
+					&& amongLandOnly(grid, tileChunkX, tileChunkZ, step, sub.texture, tornEdge)) {
 					// A soft-edged tile among colored land: the colors show the border, so its edge line (a
 					// snowfield's box) would only read as a fence. The tile is drawn whole.
-					s = new SubTile(sub.part);
-					s.texture = sub.texture;
-					s.shape = SubTile.Shape.FULL;
+					drawn[at] = sub.copy();
+					drawn[at].shape = SubTile.Shape.FULL;
 				}
-				Sheet sheet = loaded.computeIfAbsent(s.texture, t -> Sheet.of(t, sheets.apply(t), outlineMask != null));
+				if (sx < 0 || sy < 0 || sx >= subtilesPerSide || sy >= subtilesPerSide) continue;
+				Sheet sheet = sheetOf.apply(sub.texture);
 				if (sheet.pixels() == null) continue;
 				if (pixels == null) pixels = new int[REGION_PX * REGION_PX];
-				int srcX = s.getTextureU() * SUB, srcY = s.getTextureV() * SUB;
-				int dstX = sx * SUB, dstY = sy * SUB;
+				int src = sheetIndex(drawn[at]), dst = sy * SUB * REGION_PX + sx * SUB;
 				for (int row = 0; row < SUB; row++) {
-					int from = (srcY + row) * TileTexture.SHEET_WIDTH + srcX, to = (dstY + row) * REGION_PX + dstX;
+					int from = src + row * TileTexture.SHEET_WIDTH, to = dst + row * REGION_PX;
 					System.arraycopy(sheet.pixels(), from, pixels, to, SUB);
 					if (outlineMask != null) System.arraycopy(sheet.mask(), from, outlineMask, to, SUB);
 				}
+			}
+			if (!pastEdge || !tornEdge || !(source instanceof TileGrid grid)) continue;
+			// Each of the four next to another by its side is 1 away in this order, above or below 2, and at its corner 3.
+			for (int at = 0; at < 4; at++) {
+				int sx = drawn[at].x - offset, sy = drawn[at].y - offset;
+				if (drawn[at].texture != null || sx < 0 || sy < 0 || sx >= subtilesPerSide || sy >= subtilesPerSide) continue;
+				PastEdge edge = PastEdge.of(grounds[at ^ 1], grounds[at ^ 2], grounds[at ^ 3]);
+				if (edge == null) continue;
+				if (pixels == null) pixels = new int[REGION_PX * REGION_PX];
+				drawPastEdge(pixels, outlineMask, sy * SUB * REGION_PX + sx * SUB, edge, at, drawn, grounds, sheetOf);
 			}
 		}
 		return pixels;
 	}
 
-	/** A tile sheet as this region uses it: its pixels (null if they couldn't be loaded) and, if asked for, its outline flags. */
+	/** Where a quarter-tile's piece starts in its sheet. */
+	private static int sheetIndex(SubTile s) {
+		return s.getTextureV() * SUB * TileTexture.SHEET_WIDTH + s.getTextureU() * SUB;
+	}
+
+	/**
+	 * Carries the outlines of the tiles round an unexplored quarter-tile on into it, for {@link TornEdge} to cut off. Only
+	 * outlines: trees and other marks stay inside their own tiles.
+	 *
+	 * @param dst     the quarter's first pixel
+	 * @param at      which of the {@code quartet} it is; {@code grounds} are the quartet's tiles
+	 */
+	private static void drawPastEdge(int[] pixels, byte @Nullable [] outlineMask, int dst, PastEdge edge, int at, SubTile[] quartet, Ground[] grounds,
+	                                 Function<TileTexture, Sheet> sheets) {
+		Piece side = edge.side() ? Piece.runningOn(PastEdge.Neighbor.SIDE, quartet[at ^ 1], quartet[at].part, grounds[at ^ 1], sheets) : Piece.BLANK;
+		Piece end = edge.end() ? Piece.runningOn(PastEdge.Neighbor.END, quartet[at ^ 2], quartet[at].part, grounds[at ^ 2], sheets) : Piece.BLANK;
+		for (int y = 0; y < SUB; y++) {
+			for (int x = 0; x < SUB; x++) {
+				int fromSide = (at & 1) == 0 ? SUB - 1 - x : x, fromEnd = (at & 2) == 0 ? SUB - 1 - y : y, i = dst + y * REGION_PX + x;
+				PastEdge.Neighbor tile = edge.at(fromSide, fromEnd);
+				Piece piece = tile == PastEdge.Neighbor.SIDE ? side : tile == PastEdge.Neighbor.END ? end : Piece.BLANK;
+				pixels[i] = piece.pixel(x, y);
+				if (outlineMask != null) outlineMask[i] = piece.mask(x, y);
+				// The line between water and land that meet here, but not where an outline already gave this ground away.
+				if (edge.coast() && fromSide == fromEnd && !side.past(x, y) && !end.past(x, y)) pixels[i] = SHORE_LINE;
+			}
+		}
+	}
+
+	/** A quarter-tile's art in its sheet, or none. */
+	private record Piece(@Nullable Sheet sheet, int first, Surface surface) {
+		static final Piece BLANK = new Piece(null, 0, Surface.LAND);
+
+		/** What carries a tile's outline on into the unexplored quarter {@code part} next to its own quarter {@code from}. */
+		static Piece runningOn(PastEdge.Neighbor tile, SubTile from, SubTile.Part part, Ground ground, Function<TileTexture, Sheet> sheets) {
+			SubTile.Shape shape = PastEdge.runOn(tile, from.shape);
+			Sheet sheet = sheets.apply(from.texture);
+			if (shape == null || sheet.pixels() == null) return BLANK;
+			SubTile next = new SubTile(part);
+			next.shape = shape;
+			return new Piece(sheet, sheetIndex(next), ground.surface());
+		}
+
+		int pixel(int x, int y) {
+			return sheet == null ? 0 : sheet.pixels()[first + y * TileTexture.SHEET_WIDTH + x];
+		}
+
+		byte mask(int x, int y) {
+			return sheet == null ? SheetMasks.INSIDE : sheet.mask()[first + y * TileTexture.SHEET_WIDTH + x];
+		}
+
+		/** Whether a pixel lies past the outline, on ground that isn't the tile's. */
+		boolean past(int x, int y) {
+			return PixelOwners.givesAway(surface, mask(x, y), pixel(x, y), true);
+		}
+	}
+
+	/** A tile sheet as this region uses it: its pixels and its outline flags, both null if it couldn't be loaded. */
 	private record Sheet(int @Nullable [] pixels, byte @Nullable [] mask) {
-		static Sheet of(TileTexture texture, int @Nullable [] pixels, boolean masked) {
-			if (pixels == null || !masked) return new Sheet(pixels, null);
+		static Sheet of(TileTexture texture, int @Nullable [] pixels) {
+			if (pixels == null) return new Sheet(pixels, null);
 			byte[] mask = SheetMasks.of(pixels);
 			if (SheetMasks.isShore(texture)) return new Sheet(pixels, mask);
 			// Only shore art draws water; elsewhere light marks past an outline are just shading.

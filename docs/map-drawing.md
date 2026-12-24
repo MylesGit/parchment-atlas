@@ -17,7 +17,8 @@ fix, and an entry here.
 3. `BiomeColors` colors the pixels when *Biome Colors* is on. Art draws its coast inside the tile, so a pixel can
    belong to the tile next door. `SheetMasks` finds each piece's outline in the art, and `PixelOwners` uses it to decide
    which tile a pixel takes its color from.
-4. `TornEdge` tears the edge of the explored map.
+4. `TornEdge` tears the edge of the explored map. The tear wanders both ways, so steps 1 and 3 also draw a strip past
+   the last explored tiles (`PastEdge`) for it to cut.
 
 Coasts are drawn by one of two kinds of art, and most of the bugs below are about mixing them up:
 
@@ -126,8 +127,21 @@ Coasts are drawn by one of two kinds of art, and most of the bugs below are abou
 - **Fix:** lava runs up to the tear like land and water. It keeps its rim toward explored ground, and toward
   unexplored ground when *Torn Edge* is off.
 - **Test:** `RegionArtTest.lavaRunsUpToTheTear`, `noBarePaperShowsWhereTheTearBulgesOut`
-- **Rule:** with the torn edge on, every surface reaches the tear. If you add one, add it to
-  `BiomeColors.EDGE_SURFACES` and to the second test.
+- **Rule:** with the torn edge on, every surface reaches the tear. If you add one, add it to the second test.
+
+### 9. No shoreline in the strip along the tear
+
+- **Looks like:** at an inside corner of the map's edge, a sliver of land color with no outline runs between two bodies of
+  water, or land color fills a small square beside the sea. Lines stop a few pixels short of the tear. Only with
+  *Torn Edge* on.
+- **Cause:** the tear bulges a few pixels out past the last explored tiles. That strip was filled with one flat color per
+  quarter-tile, always the land's if any land touched it, even at a corner, and no outline was drawn in it.
+- **Fix:** each pixel of the strip follows the nearest explored tile, and that tile's outlines run on into it
+  (`PastEdge`). Where water and land meet in the strip, they get a line between them.
+- **Test:** `PastEdgeTest`, which tries every mix of land and water, and of land and lava, round a corner, all four ways
+  round
+- **Rule:** the strip past the edge is part of the drawing. It follows the same rules for outlines and for who owns a pixel
+  (`PixelOwners.givesAway`) as the tiles do, and depends only on the tiles touching it, so regions agree on it.
 
 ## Before you merge a drawing change
 
@@ -142,7 +156,7 @@ Coasts are drawn by one of two kinds of art, and most of the bugs below are abou
 **In the game.** Look at the map close up, because most of these are a few pixels wide:
 
 - *Biome Colors* on and off, *Torn Edge* on and off, both papers
-- an unfinished map, with a river and a coast running off its edge
+- an unfinished map, with a river and a coast running off its edge, and inside corners where water meets the tear
 - a beach, stony shore, mangrove swamp and swamp, each beside sea and beside other land, and one-tile islands
 - the Nether's lava lakes and the End's islands, in the atlas and on the minimap
 - all four sides of a shape: bugs 2 and 3 each showed on one side only

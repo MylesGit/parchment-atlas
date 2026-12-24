@@ -26,9 +26,9 @@ public final class BiomeColors {
 	 * @param blend how far colors blend into neighboring biomes, in tiles (0-3), like the game's Biome Blend
 	 *              setting. Water and land never blend into each other, so coastlines stay crisp.
 	 * @param tornEdge the torn edge ({@link TornEdge}) is drawn afterwards. Its tear wanders a few pixels either side
-	 *                 of the explored tiles' border, so unexplored ground right next to colored land takes that
-	 *                 land's paper color too; the tear then cuts it off. Without this, where the tear bulges out
-	 *                 a strip of bare page shows between the colors and the tear.
+	 *                 of the explored tiles' border, so the colored tiles run on into the unexplored ground right
+	 *                 next to them ({@link PastEdge}); the tear then cuts them off. Without this, where the tear
+	 *                 bulges out a strip of bare page shows between the colors and the tear.
 	 */
 	public static void apply(int[] pixels, byte @Nullable [] outlineMask, TileGrid grid, int regionX, int regionZ, int step, boolean dark, int blend, boolean tornEdge) {
 		int radius = Math.max(0, Math.min(3, blend));
@@ -50,29 +50,14 @@ public final class BiomeColors {
 		for (int top = 0; top < n; top += sub) {
 			for (int left = 0; left < n; left += sub) {
 				Ground own = tiles[PixelOwners.tileOf(left, top)];
-				if (own.colored()) {
-					corners.moveTo(left, top);
-					for (int y = top; y < top + sub; y++) {
-						for (int x = left; x < left + sub; x++) {
-							int i = y * n + x, tile = owners.tile(i);
-							if (tile >= 0) pixels[i] = corners.color(pixels[i], x, y, tile, dark);
-							else if (dark) pixels[i] = plain(pixels[i], true);
-						}
-					}
-					continue;
-				}
-				// No color (the void, unexplored): as in the plain style, but for the paper the torn edge will cut off.
-				Shades edge = null;
-				if (tornEdge && !own.explored()) {
-					corners.moveTo(left, top);
-					edge = corners.edge();
-				}
-				if (edge == null && !dark) continue;
+				// With no color (the void, unexplored) it's as in the plain style, but for what the torn edge will cut off.
+				if (!own.colored() && !dark && (own.explored() || !tornEdge)) continue;
+				corners.moveTo(left, top);
 				for (int y = top; y < top + sub; y++) {
 					for (int x = left; x < left + sub; x++) {
-						int i = y * n + x;
-						int bleed = edge == null ? 0 : corners.edgePaper(edge, x, y);
-						pixels[i] = bleed != 0 ? 0xFF000000 | bleed : plain(pixels[i], dark);
+						int i = y * n + x, tile = owners.tile(i);
+						if (tile >= 0 && tiles[tile].colored()) pixels[i] = corners.color(pixels[i], x, y, tile, dark);
+						else if (dark) pixels[i] = plain(pixels[i]);
 					}
 				}
 			}
@@ -80,9 +65,9 @@ public final class BiomeColors {
 		castShadows(pixels, owners, tiles);
 	}
 
-	/** A pixel of art that takes no biome color, as the plain map style draws it. */
-	private static int plain(int pixel, boolean dark) {
-		return dark && pixel >>> 24 != 0 ? ArtColor.of(pixel).night() : pixel;
+	/** A pixel of art that takes no biome color, as the plain map style draws it at night. */
+	private static int plain(int pixel) {
+		return pixel >>> 24 != 0 ? ArtColor.of(pixel).night() : pixel;
 	}
 
 	/**
@@ -248,26 +233,6 @@ public final class BiomeColors {
 			return 0xFF000000 | (alpha == 255 ? shade : PaperInk.mix(paper, shade, alpha / 255F));
 		}
 
-		/**
-		 * For unexplored ground: the colored tiles among the four whose paper reaches onto it (land preferred, then
-		 * water, then lava), or null if there are none.
-		 */
-		@Nullable Shades edge() {
-			for (Surface want : EDGE_SURFACES) {
-				Shades of = shades(want);
-				for (boolean counts : of.counts) if (counts) return of;
-			}
-			return null;
-		}
-
-		/** The paper color of the {@link #edge} tiles at a pixel, weighted by nearness. */
-		int edgePaper(Shades edge, int x, int y) {
-			boolean[] counts = edge.counts;
-			float wx = weight[x], wz = weight[y];
-			return edge.paper.at(counts[0] ? Math.max((1 - wx) * (1 - wz), 0.001F) : 0, counts[1] ? Math.max(wx * (1 - wz), 0.001F) : 0,
-				counts[2] ? Math.max((1 - wx) * wz, 0.001F) : 0, counts[3] ? Math.max(wx * wz, 0.001F) : 0);
-		}
-
 		private boolean oneBiome() {
 			int b = tiles[corner[0]].biome();
 			return b != 0 && tiles[corner[1]].biome() == b && tiles[corner[2]].biome() == b && tiles[corner[3]].biome() == b;
@@ -286,8 +251,6 @@ public final class BiomeColors {
 			return crisp && mixed;
 		}
 	}
-
-	private static final Surface[] EDGE_SURFACES = {Surface.LAND, Surface.WATER, Surface.LAVA};
 
 	/** How many blocks a crisp border's colors take to change (see {@link BiomeStyle#crispBorder}). */
 	private static final float CRISP_BLOCKS = 5;

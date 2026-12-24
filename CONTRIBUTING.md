@@ -70,6 +70,7 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `SheetMasksTest` | reading outlines from tile art (shores, ponds, beaches, rocks): every edge of every coast has one |
 | `TilingRulesTest` | the bundled tiling rules: only seas and rivers are drawn with water art |
 | `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
+| `PastEdgeTest` | outlines running on past the last explored tiles, up to the torn edge |
 | `RegionArtTest` | a whole region painted in each map style, in the order the atlas, minimap and export share; coasts up to the torn edge |
 | `RegionImagesTest` | which map regions are painted again when chunks, colors or the map style change, also with two maps of one dimension |
 | `TornEdgeTest`, `BitPlaneTest` | the torn edge: only near the explored border, the same from region to region; and the packed pixel shapes it's made with |

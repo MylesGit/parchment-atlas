@@ -45,14 +45,15 @@ final class PixelOwners {
 		for (int y = 0; y < N; y++) {
 			for (int x = 0; x < N; x += PX) Arrays.fill(owner, y * N + x, y * N + x + PX, tileOf(x, y));
 		}
+		if (tornEdge) runPastEdge();
 	}
 
 	/**
 	 * @param mask   from {@link RegionPainter#paint}; without it every pixel belongs to its own tile
 	 * @param pixels the region's art, not yet colored
 	 * @param tiles  the region's tiles and a ring of one ({@link TileGrid#region})
-	 * @param tornEdge the torn edge is drawn afterwards: tiles keep their pixels toward unexplored ground, and the tear
-	 *                 cuts them off
+	 * @param tornEdge the torn edge is drawn afterwards: tiles keep their pixels toward unexplored ground, and run on into
+	 *                 it, and the tear cuts them off
 	 */
 	static PixelOwners of(byte @Nullable [] mask, int[] pixels, Ground[] tiles, boolean tornEdge) {
 		PixelOwners owners = new PixelOwners(tiles, tornEdge);
@@ -66,6 +67,29 @@ final class PixelOwners {
 			break;
 		}
 		return owners;
+	}
+
+	/** Hands the unexplored ground the tear may bulge out over to the tiles that run on into it ({@link PastEdge}). */
+	private void runPastEdge() {
+		int sub = PX / 2;
+		for (int sy = 0; sy < N; sy += sub) {
+			for (int sx = 0; sx < N; sx += sub) {
+				int in = tileOf(sx, sy);
+				if (tiles[in].explored()) continue;
+				int side = in + ((sx % PX) == 0 ? -1 : 1), end = in + ((sy % PX) == 0 ? -SIDE : SIDE), corner = side + end - in;
+				PastEdge edge = PastEdge.of(tiles[side], tiles[end], tiles[corner]);
+				if (edge == null) continue;
+				for (int ly = 0; ly < sub; ly++) {
+					for (int lx = 0; lx < sub; lx++) {
+						give((sy + ly) * N + sx + lx, in, switch (edge.at(side < in ? lx : sub - 1 - lx, end < in ? ly : sub - 1 - ly)) {
+							case SIDE -> side;
+							case END -> end;
+							case CORNER -> corner;
+						});
+					}
+				}
+			}
+		}
 	}
 
 	/** The index of the tile a pixel lies in, whoever owns it. */
@@ -138,7 +162,10 @@ final class PixelOwners {
 		for (int sy = 0; sy < N; sy += sub) {
 			for (int sx = 0; sx < N; sx += sub) {
 				int own = tileOf(sx, sy);
-				if (!tiles[own].explored()) continue;
+				if (!tiles[own].explored()) {
+					if (tornEdge) followOutlinesPastEdge(mask, pixels, sx, sy);
+					continue;
+				}
 				Surface surface = tiles[own].surface();
 				int dx = (sx % PX) == 0 ? -1 : 1, dz = (sy % PX) == 0 ? -1 : 1;
 				int atSide = beyond(own, own + dx), atEnd = beyond(own, own + dz * SIDE), atCorner = beyond(own, own + dx + dz * SIDE);
@@ -146,13 +173,9 @@ final class PixelOwners {
 				// the water tile has there is the space between its shore line and its ripples.
 				if (surface == Surface.WATER && atCorner >= 0) atCorner = own;
 				if (atSide == own && atEnd == own && atCorner == own) continue;
-				// Lava's rim is bold and has spikes reaching out from it: everything past the rim is the shore's.
-				boolean lava = surface == Surface.LAVA;
 				for (int ly = 0; ly < sub; ly++) {
 					for (int lx = 0; lx < sub; lx++) {
 						int i = (sy + ly) * N + sx + lx;
-						byte m = mask[i];
-						if (!pastOutline(m, lava)) continue;
 						// Distance to the outer side and outer end: the nearer one is what this pixel looks out on.
 						int toSide = dx < 0 ? lx : sub - 1 - lx, toEnd = dz < 0 ? ly : sub - 1 - ly;
 						int to;
@@ -160,12 +183,28 @@ final class PixelOwners {
 						else if (atSide != own) to = atSide;
 						else if (atEnd != own) to = atEnd;
 						else to = atCorner;
-						boolean past = (m & SheetMasks.BLANK) != 0 && pixels[i] >>> 24 == 0;
-						// Land hands water the ripples it drew; anything else only gives away blank space.
-						boolean ripples = to >= 0 && surface == Surface.LAND;
-						if (lava || (ripples ? (m & (SheetMasks.DRAWN | SheetMasks.ALL_WATER)) != 0 : past)) give(i, own, to);
+						if (givesAway(surface, mask[i], pixels[i], to >= 0)) give(i, own, to);
 					}
 				}
+			}
+		}
+	}
+
+	/**
+	 * The same for a quarter of an unexplored tile, where the outlines of the tiles beside it run on: what's past them
+	 * is still what the tiles have beyond them.
+	 */
+	private void followOutlinesPastEdge(byte[] mask, int[] pixels, int sx, int sy) {
+		int in = tileOf(sx, sy), sub = PX / 2;
+		int side = in + ((sx % PX) == 0 ? -1 : 1), end = in + ((sy % PX) == 0 ? -SIDE : SIDE), corner = side + end - in;
+		for (int y = sy; y < sy + sub; y++) {
+			for (int x = sx; x < sx + sub; x++) {
+				int i = y * N + x, own = owner[i];
+				if (mask[i] == SheetMasks.INSIDE || (own != side && own != end)) continue;
+				int to = beyond(own, corner);
+				// An inner corner: its line bends round the other tile.
+				if (to == own) to = beyond(own, own == side ? end : side);
+				if (to != own && givesAway(tiles[own].surface(), mask[i], pixels[i], to >= 0)) give(i, in, to);
 			}
 		}
 	}
@@ -182,12 +221,16 @@ final class PixelOwners {
 	}
 
 	/**
-	 * Whether a pixel of a tile piece lies past its outline (see {@link SheetMasks}). For lava, past its bold rim,
-	 * spikes included; for anything else, past its outline, through light marks.
+	 * Whether a pixel of a tile piece lies past its outline (see {@link SheetMasks}), on ground that isn't the tile's.
+	 *
+	 * @param toGround whether other explored ground lies there, not the void or the map's edge
 	 */
-	private static boolean pastOutline(byte mask, boolean lava) {
-		if (lava) return (mask & (SheetMasks.PAST_RIM | SheetMasks.BLANK)) != 0;
-		return (mask & ~SheetMasks.PAST_RIM) != SheetMasks.INSIDE;
+	static boolean givesAway(Surface surface, byte mask, int pixel, boolean toGround) {
+		// Lava's rim is bold and has spikes reaching out from it: everything past the rim is the shore's.
+		if (surface == Surface.LAVA) return (mask & (SheetMasks.PAST_RIM | SheetMasks.BLANK)) != 0;
+		// Land hands water the ripples it drew; anything else only gives away blank space.
+		if (surface == Surface.LAND && toGround) return (mask & (SheetMasks.DRAWN | SheetMasks.ALL_WATER)) != 0;
+		return (mask & SheetMasks.BLANK) != 0 && pixel >>> 24 == 0;
 	}
 
 	private boolean ownedBy(int i, Surface surface) {

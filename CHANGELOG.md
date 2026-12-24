@@ -12,6 +12,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - No more stray land-colored pixels in the sea next to beaches and stony shores.
 - Lava's color no longer spills past the rim of some lava lakes.
 - Lava runs right up to the torn edge of the map, with no bare paper in between.
+- Shorelines carry on to the torn edge at its corners too, with no slivers of land color left between two bodies of water.
 - The minimap shows the dark sky round the End's islands, as the atlas does, instead of parchment.
 - Zoomed out, colors near freshly explored chunks are always up to date.
 - The minimap has a choice of borders: *Open Page*, *Gilt Binding*, *Stitched Leather*, *Old Map Edge*, *Brass Compass* and the *Plain Leather* it had before. *Open Page*, a small version of the open atlas, is the new default. Pick one under *Border* on the Minimap tab of the settings or in the setup guide.
