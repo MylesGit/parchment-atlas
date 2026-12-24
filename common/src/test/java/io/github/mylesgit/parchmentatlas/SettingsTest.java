@@ -93,6 +93,7 @@ class SettingsTest {
 		c.biomeBlend = 9;
 		c.markerSize = null;
 		c.minimapShape = null;
+		c.minimapBorder = null;
 		c.bookSize = 12;
 		c.autosaveMinutes = 500;
 		c.recentMarkers = null;
@@ -100,6 +101,7 @@ class SettingsTest {
 		assertEquals(3, c.biomeBlend);
 		assertEquals(AtlasConfig.MarkerSize.NORMAL, c.markerSize);
 		assertEquals(AtlasConfig.MinimapShape.SQUARE, c.minimapShape);
+		assertEquals(AtlasConfig.MinimapBorder.OPEN_PAGE, c.minimapBorder);
 		assertEquals(50, c.bookSize);
 		assertEquals(60, c.autosaveMinutes);
 		assertTrue(c.recentMarkers.isEmpty());

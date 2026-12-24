@@ -93,6 +93,8 @@ record SettingText(String labelKey, IntFunction<Component> valueText, Settings.S
 		list.add(new SettingText(k + "minimap_shape", named(k + "minimap_shape", AtlasConfig.MinimapShape.values()), Settings.MINIMAP_SHAPE,
 			k + "minimap_shape.tooltip", minimapOn, needsMinimap));
 		list.add(new SettingText(k + "minimap_size", numbered(k + "minimap_size"), Settings.MINIMAP_SIZE, k + "minimap_size.tooltip", minimapOn, needsMinimap));
+		list.add(new SettingText(k + "minimap_border", named(k + "minimap_border", AtlasConfig.MinimapBorder.values()), Settings.MINIMAP_BORDER,
+			k + "minimap_border.tooltip", minimapOn, needsMinimap));
 		list.add(new SettingText(k + "minimap_zoom", numbered(k + "minimap_zoom"), Settings.MINIMAP_ZOOM, k + "minimap_zoom.tooltip", minimapOn, needsMinimap));
 		list.add(new SettingText(k + "minimap_corner", named(k + "minimap_corner", AtlasConfig.MinimapCorner.values()), Settings.MINIMAP_CORNER,
 			k + "minimap_corner.tooltip", minimapOn, needsMinimap));

@@ -70,6 +70,11 @@ final class SetupSamples {
 		return new Spot(left ? margin : w - margin - shown, top ? margin : h - margin - (plate ? PLATE : 0) - shown, shown);
 	}
 
+	/** How many times smaller than the real one the picture's minimap border is: it stays inside the margin. */
+	static int borderShrink(int w, int h) {
+		return largest(w, h, MARGIN) < SIZES[2] ? 5 : 4;
+	}
+
 	private static int largest(int w, int h, int margin) {
 		return Math.min(SIZES[2], Math.min(w, h - PLATE) - 2 * margin - MOVE);
 	}

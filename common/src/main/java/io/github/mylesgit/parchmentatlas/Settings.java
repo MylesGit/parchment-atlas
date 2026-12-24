@@ -157,6 +157,8 @@ public final class Settings {
 	public static final Setting MINIMAP_SHAPE = choice("minimapShape", Tab.MINIMAP, AtlasConfig.MinimapShape.values(), AtlasConfig.MinimapShape.SQUARE,
 		c -> c.minimapShape, (c, v) -> c.minimapShape = v);
 	public static final Setting MINIMAP_SIZE = number("minimapSize", Tab.MINIMAP, 0, AtlasConfig.MINIMAP_SIZES.length - 1, null, c -> c.minimapSize, (c, v) -> c.minimapSize = v);
+	public static final Setting MINIMAP_BORDER = choice("minimapBorder", Tab.MINIMAP, AtlasConfig.MinimapBorder.values(), AtlasConfig.MinimapBorder.OPEN_PAGE,
+		c -> c.minimapBorder, (c, v) -> c.minimapBorder = v);
 	public static final Setting MINIMAP_ZOOM = number("minimapZoom", Tab.MINIMAP, 0, AtlasConfig.MINIMAP_ZOOMS.length - 1, null, c -> c.minimapZoom, (c, v) -> c.minimapZoom = v);
 	public static final Setting MINIMAP_CORNER = choice("minimapCorner", Tab.MINIMAP, AtlasConfig.MinimapCorner.values(), AtlasConfig.MinimapCorner.TOP_LEFT,
 		c -> c.minimapCorner, (c, v) -> c.minimapCorner = v);

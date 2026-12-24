@@ -6,6 +6,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- The minimap has a choice of borders: *Open Page*, *Gilt Binding*, *Stitched Leather*, *Old Map Edge*, *Brass Compass* and the *Plain Leather* it had before. *Open Page*, a small version of the open atlas, is the new default. Pick one under *Border* on the Minimap tab of the settings or in the setup guide.
+
 ## 1.6.0
 
 - The minimap no longer shows an up or down mark next to markers on its rim. At that size the arrows looked like crosses. The marker list and tooltips still say when a marker is above or below you.

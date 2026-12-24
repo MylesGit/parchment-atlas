@@ -291,7 +291,8 @@ public final class Theme {
 		return result;
 	}
 
-	private static @Nullable BufferedImage readImage(Identifier texture) throws IOException {
+	/** A texture's picture, as the resource packs in use have it, or null if there's none. */
+	static @Nullable BufferedImage readImage(Identifier texture) throws IOException {
 		Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(texture);
 		if (resource.isEmpty()) return null;
 		try (InputStream in = resource.get().open()) {
@@ -341,6 +342,7 @@ public final class Theme {
 		}
 		shades.clear();
 		MapLabels.clear();
+		MinimapRim.clear();
 	}
 
 	/**

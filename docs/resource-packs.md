@@ -80,3 +80,6 @@ Every icon found is offered in the editor's Legend with its name: paths starting
 
 The book and page textures live in `assets/parchment_atlas/textures/gui/`. The night theme and the binder shading
 over the colored map are generated from them, so a pack only needs to replace the normal versions.
+
+`minimap_page_edge.png` is the *Open Page* border of the minimap: ten rows, from the outer edge of the cover to the
+page, repeated along the border. The minimap's other borders are drawn by the mod.

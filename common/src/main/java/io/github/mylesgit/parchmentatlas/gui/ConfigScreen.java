@@ -40,13 +40,16 @@ public class ConfigScreen extends PageScreen {
 	private static final int RESET_W = 16;
 
 	/** A setting's button, kept so its text and grayed-out state can follow other settings. */
-	private record Row(SettingText setting, SettingButton button, InkButton reset) {
+	private record Row(SettingText setting, SettingButton button, InkButton reset, int width) {
 	}
+
+	/** Settings that sit beside the one before them, sharing its line, so the longest tab still fits a 1080p screen. */
+	private static final java.util.Set<Settings.Setting> BESIDE = java.util.Set.of(Settings.MINIMAP_SIZE);
 
 	private final List<Row> rows = new ArrayList<>();
 	/** Whether the click being handled had Shift held (the Reset button then resets every tab). */
 	private boolean shiftClick;
-	private @Nullable SettingButton trailColorButton;
+	private @Nullable SettingButton trailColorButton, borderButton;
 
 	/** The tab last shown, so reopening the settings goes back to it. */
 	private static Tab currentTab = Tab.GENERAL;
@@ -76,7 +79,7 @@ public class ConfigScreen extends PageScreen {
 		int max = 0;
 		for (Tab tab : Tab.values()) {
 			int n = 0;
-			for (SettingText s : settings) if (s.tab() == tab) n++;
+			for (SettingText s : settings) if (s.tab() == tab && !BESIDE.contains(s.value())) n++;
 			if (tab == Tab.TRAILS || tab == Tab.MARKERS || tab == Tab.GENERAL) n++; // Clear Trails, Share Markers, Run Setup Again with World Atlases
 			if (tab == Tab.MARKERS) n++; // Share Map
 			max = Math.max(max, n);
@@ -119,13 +122,16 @@ public class ConfigScreen extends PageScreen {
 		y += TAB_ROW_H;
 
 		rows.clear();
-		trailColorButton = null;
-		for (SettingText s : settings) {
-			if (s.tab() != currentTab) continue;
-			SettingButton button = new SettingButton(x0, y, PAGE_W - RESET_W - 2, 20, s, b -> step(s, 1));
+		trailColorButton = borderButton = null;
+		List<SettingText> shown = settings.stream().filter(s -> s.tab() == currentTab).toList();
+		for (int i = 0; i < shown.size(); i++) {
+			SettingText s = shown.get(i);
+			boolean second = BESIDE.contains(s.value()), first = i + 1 < shown.size() && BESIDE.contains(shown.get(i + 1).value());
+			int w = first || second ? (PAGE_W - TAB_GAP) / 2 : PAGE_W, x = second ? x0 + PAGE_W - w : x0;
+			SettingButton button = new SettingButton(x, y, w - RESET_W - 2, 20, s, b -> step(s, 1));
 			addRenderableWidget(button);
 			// Back to the default for just this setting; only there while it's been changed.
-			InkButton reset = new InkButton(x0 + PAGE_W - RESET_W, y, RESET_W, 20, Component.literal("↺"), b -> {
+			InkButton reset = new InkButton(x + w - RESET_W, y, RESET_W, 20, Component.literal("↺"), b -> {
 				s.value().reset(AtlasConfig.get());
 				refreshRows();
 			}, false) {
@@ -136,9 +142,10 @@ public class ConfigScreen extends PageScreen {
 				}
 			};
 			addRenderableWidget(reset);
-			rows.add(new Row(s, button, reset));
+			rows.add(new Row(s, button, reset, w));
 			if (s.value() == Settings.TRAIL_COLOR) trailColorButton = button;
-			y += ROW_H;
+			if (s.value() == Settings.MINIMAP_BORDER) borderButton = button;
+			if (!first) y += ROW_H;
 		}
 		refreshRows();
 		if (currentTab == Tab.TRAILS) addClearTrails(x0, y);
@@ -328,7 +335,7 @@ public class ConfigScreen extends PageScreen {
 			row.reset().active = changed;
 			// A changed setting makes room for its reset button; otherwise it runs the page's full width, so every
 			// row's right edge lines up with the buttons under the list.
-			row.button().setWidth(changed ? PAGE_W - RESET_W - 2 : PAGE_W);
+			row.button().setWidth(changed ? row.width() - RESET_W - 2 : row.width());
 			tips.put(row.reset(), Component.translatable("gui.parchment_atlas.settings.reset_one",
 				s.valueText().apply(s.value().get(new AtlasConfig()))));
 		}
@@ -461,6 +468,10 @@ public class ConfigScreen extends PageScreen {
 			int sx = colorButton.getX() + colorButton.getWidth() - 22, sy = colorButton.getY() + 5;
 			g.fill(sx - 1, sy - 1, sx + 9, sy + 9, Theme.panelBorder());
 			g.fill(sx, sy, sx + 8, sy + 8, color);
+		}
+		// And a corner of the minimap's border on its own.
+		if (borderButton != null) {
+			MinimapRim.drawSample(g, borderButton.getX() + borderButton.getWidth() - 28, borderButton.getY() + 2, 16, 16, borderButton.active ? 0xFF : 0x60);
 		}
 		// The hovered button's tooltip, wrapped like Minecraft's. Bounds are checked by hand so a grayed-out setting
 		// still says why it doesn't apply.
