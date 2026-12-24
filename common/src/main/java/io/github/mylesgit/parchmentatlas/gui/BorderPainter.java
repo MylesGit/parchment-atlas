@@ -88,7 +88,32 @@ final class BorderPainter {
 				pixels[y * side + x] = average(frame, from, start[x], start[y], Math.max(start[x] + 1, start[x + 1]), Math.max(start[y] + 1, start[y + 1]));
 			}
 		}
+		if (round) closeGaps(pixels, side, out, size, guiScale);
 		return pixels;
+	}
+
+	/**
+	 * A small round map's edge goes in steps of a GUI pixel, coarser than the ring round it, so the ring's innermost
+	 * color is carried inward to wherever the map begins.
+	 */
+	private static void closeGaps(int[] pixels, int side, int out, int size, int guiScale) {
+		Minimap.View map = new Minimap.View(0, 0, size, true, 0, 0, 1, guiScale, 0);
+		double middle = side / 2.0, reach = middle - out / 2.0;
+		int[] ring = pixels.clone();
+		for (int y = out; y < side - out; y++) {
+			int[] row = map.chord(map.radius(), (y - out) / guiScale);
+			for (int x = out; x < side - out; x++) {
+				int across = (x - out) / guiScale;
+				if (ring[y * side + x] >>> 24 == 0xFF || row != null && across >= row[0] && across < row[1]) continue;
+				double dx = x + 0.5 - middle, dy = y + 0.5 - middle, from = Math.hypot(dx, dy);
+				for (double r = from; r < reach; r += 0.5) {
+					int p = ring[(int) (middle + dy * r / from) * side + (int) (middle + dx * r / from)];
+					if (p >>> 24 != 0xFF) continue;
+					pixels[y * side + x] = p;
+					break;
+				}
+			}
+		}
 	}
 
 	/** The average color of a box of pixels; those outside the image count as see-through. */

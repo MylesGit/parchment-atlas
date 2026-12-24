@@ -140,6 +140,28 @@ class BorderPainterTest {
 	}
 
 	@Test
+	void theSmallRoundBorderMeetsTheMapWithoutAGap() {
+		for (int guiScale = 1; guiScale <= 6; guiScale++) {
+			for (int size : new int[] {10, 14, 18}) {
+				Minimap.View map = new Minimap.View(0, 0, size, true, 0, 0, 1, guiScale, 0);
+				for (MinimapBorder border : MinimapBorder.values()) {
+					int out = BorderPainter.smallWidth(BorderStyle.of(border, false).width(), guiScale, 4), side = size * guiScale + 2 * out;
+					int[] pixels = painter(border, false).small(size, true, guiScale, 4);
+					for (int y = out; y < side - out; y++) {
+						int[] row = map.chord(map.radius(), (y - out) / guiScale);
+						for (int x = out; x < side - out; x++) {
+							int across = (x - out) / guiScale;
+							if (row != null && across >= row[0] && across < row[1]) continue;
+							if (Math.hypot(x + 0.5 - side / 2.0, y + 0.5 - side / 2.0) > size * guiScale / 2.0) continue;
+							assertEquals(0xFF, pixels[y * side + x] >>> 24, border + " of " + size + " at GUI scale " + guiScale + ", " + x + ", " + y);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	@Test
 	void thePageEdgeIsReadFromPicturesOfAnySharpness() {
 		BufferedImage sharp = new BufferedImage(6, 2 * BorderPainter.PAGE_BANDS, BufferedImage.TYPE_INT_ARGB);
 		for (int y = 0; y < sharp.getHeight(); y++) for (int x = 0; x < 6; x++) sharp.setRGB(x, y, 0xFF000000 | y / 2 << 8 | x / 2);
