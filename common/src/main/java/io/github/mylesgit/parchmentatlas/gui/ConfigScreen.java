@@ -35,16 +35,13 @@ import java.util.Locale;
  * on Done/Esc. Opened from the atlas's settings bookmark, or from Mod Menu.
  */
 public class ConfigScreen extends PageScreen {
-	private static final int ROW_H = 22, TITLE_H = 12, TAB_ROW_H = 20, TAB_H = 14, PAGE_W = 220, TAB_GAP = 4;
+	private static final int TAB_H = 14, PAGE_W = 220, TAB_GAP = 4;
 	/** The ↺ at the end of a changed setting's row. */
 	private static final int RESET_W = 16;
 
 	/** A setting's button, kept so its text and grayed-out state can follow other settings. */
 	private record Row(SettingText setting, SettingButton button, InkButton reset, int width) {
 	}
-
-	/** Settings that sit beside the one before them, sharing its line, so the longest tab still fits a 1080p screen. */
-	private static final java.util.Set<Settings.Setting> BESIDE = java.util.Set.of(Settings.MINIMAP_SIZE);
 
 	private final List<Row> rows = new ArrayList<>();
 	/** Whether the click being handled had Shift held (the Reset button then resets every tab). */
@@ -66,6 +63,8 @@ public class ConfigScreen extends PageScreen {
 	private java.nio.file.@Nullable Path exportedFolder;
 	private java.nio.file.@Nullable Path sharedMapFolder;
 	private int panelX, panelY, panelW, panelH;
+	/** How tall the rows' buttons are: less in a low window (see {@link SettingsLayout}). */
+	private int rowHeight;
 	/** Each button's tooltip, drawn on parchment (see {@link ParchmentTooltip}) instead of Minecraft's purple box. */
 	private final java.util.Map<Button, Component> tips = new java.util.IdentityHashMap<>();
 
@@ -74,38 +73,20 @@ public class ConfigScreen extends PageScreen {
 		this.parent = parent;
 	}
 
-	/** Rows on the tallest tab, so the page keeps one size as you switch tabs. */
-	private static int maxRows(List<SettingText> settings) {
-		int max = 0;
-		for (Tab tab : Tab.values()) {
-			int n = 0;
-			for (SettingText s : settings) if (s.tab() == tab && !BESIDE.contains(s.value())) n++;
-			if (tab == Tab.TRAILS || tab == Tab.MARKERS || tab == Tab.GENERAL) n++; // Clear Trails, Share Markers, Run Setup Again with World Atlases
-			if (tab == Tab.MARKERS) n++; // Share Map
-			max = Math.max(max, n);
-		}
-		return max;
-	}
-
-	/** Page height for a number of setting rows, with or without the title. */
-	static int pageHeight(int rows, boolean title) {
-		return BookRenderer.PAGE_INSET_TOP + (title ? TITLE_H : 0) + TAB_ROW_H + rows * ROW_H + 6 + 20 + BookRenderer.PAGE_INSET_BOTTOM;
-	}
-
 	@Override
 	protected void init() {
 		super.init();
 		tips.clear();
 		List<SettingText> settings = SettingText.all();
-		int rowCount = maxRows(settings);
-		// The title goes only if the page wouldn't fit otherwise (the smallest windows).
-		titleShown = pageHeight(rowCount, true) <= height - 4;
+		SettingsLayout layout = SettingsLayout.of(SettingsLayout.maxRows(settings), height);
+		titleShown = layout.title();
+		rowHeight = layout.rowHeight();
 		panelW = PAGE_W + 2 * BookRenderer.PAGE_INSET_X;
-		panelH = pageHeight(rowCount, titleShown);
+		panelH = layout.height();
 		panelX = (width - panelW) / 2;
-		panelY = Math.max(2, (height - panelH) / 2);
+		panelY = Math.max(SettingsLayout.TOP, (height - panelH) / 2);
 		int x0 = panelX + BookRenderer.PAGE_INSET_X;
-		int y = panelY + BookRenderer.PAGE_INSET_TOP + (titleShown ? TITLE_H : 0);
+		int y = panelY + BookRenderer.PAGE_INSET_TOP + (titleShown ? SettingsLayout.TITLE_H : 0);
 
 		// Tabs: text in ink, the open one underlined, like the marker editor's Symbols / Structures.
 		Tab[] tabs = Tab.values();
@@ -119,19 +100,19 @@ public class ConfigScreen extends PageScreen {
 					minecraft.gui.setScreen(new ConfigScreen(parent));
 				}));
 		}
-		y += TAB_ROW_H;
+		y += SettingsLayout.TABS_H;
 
 		rows.clear();
 		trailColorButton = borderButton = null;
 		List<SettingText> shown = settings.stream().filter(s -> s.tab() == currentTab).toList();
 		for (int i = 0; i < shown.size(); i++) {
 			SettingText s = shown.get(i);
-			boolean second = BESIDE.contains(s.value()), first = i + 1 < shown.size() && BESIDE.contains(shown.get(i + 1).value());
+			boolean second = SettingsLayout.BESIDE.contains(s.value()), first = i + 1 < shown.size() && SettingsLayout.BESIDE.contains(shown.get(i + 1).value());
 			int w = first || second ? (PAGE_W - TAB_GAP) / 2 : PAGE_W, x = second ? x0 + PAGE_W - w : x0;
-			SettingButton button = new SettingButton(x, y, w - RESET_W - 2, 20, s, b -> step(s, 1));
+			SettingButton button = new SettingButton(x, y, w - RESET_W - 2, rowHeight, s, b -> step(s, 1));
 			addRenderableWidget(button);
 			// Back to the default for just this setting; only there while it's been changed.
-			InkButton reset = new InkButton(x + w - RESET_W, y, RESET_W, 20, Component.literal("↺"), b -> {
+			InkButton reset = new InkButton(x + w - RESET_W, y, RESET_W, rowHeight, Component.literal("↺"), b -> {
 				s.value().reset(AtlasConfig.get());
 				refreshRows();
 			}, false) {
@@ -145,13 +126,13 @@ public class ConfigScreen extends PageScreen {
 			rows.add(new Row(s, button, reset, w));
 			if (s.value() == Settings.TRAIL_COLOR) trailColorButton = button;
 			if (s.value() == Settings.MINIMAP_BORDER) borderButton = button;
-			if (!first) y += ROW_H;
+			if (!first) y += layout.pitch();
 		}
 		refreshRows();
 		if (currentTab == Tab.TRAILS) addClearTrails(x0, y);
 		if (currentTab == Tab.MARKERS) {
 			addExportMarkers(x0, y);
-			addShareMap(x0, y + ROW_H);
+			addShareMap(x0, y + layout.pitch());
 		}
 		if (currentTab == Tab.GENERAL) {
 			int w = (PAGE_W - TAB_GAP) / 2;
@@ -159,9 +140,9 @@ public class ConfigScreen extends PageScreen {
 			addWorldAtlases(x0 + PAGE_W - w, y, w);
 		}
 
-		int bottomY = panelY + panelH - BookRenderer.PAGE_INSET_BOTTOM - 20;
+		int bottomY = panelY + panelH - BookRenderer.PAGE_INSET_BOTTOM - SettingsLayout.BUTTON_H;
 		int half = (PAGE_W - TAB_GAP) / 2;
-		InkButton reset = new InkButton(x0, bottomY, half, 20, Component.translatable("gui.parchment_atlas.settings.reset"), b -> {
+		InkButton reset = new InkButton(x0, bottomY, half, SettingsLayout.BUTTON_H, Component.translatable("gui.parchment_atlas.settings.reset"), b -> {
 			if (!resetArmed) {
 				resetArmed = true;
 				b.setMessage(Component.translatable("gui.parchment_atlas.settings.reset_confirm"));
@@ -175,7 +156,7 @@ public class ConfigScreen extends PageScreen {
 		}, false);
 		tips.put(reset, (Component.translatable("gui.parchment_atlas.settings.reset.tooltip")));
 		addRenderableWidget(reset);
-		addRenderableWidget(new InkButton(x0 + PAGE_W - half, bottomY, half, 20, CommonComponents.GUI_DONE, b -> onClose(), false));
+		addRenderableWidget(new InkButton(x0 + PAGE_W - half, bottomY, half, SettingsLayout.BUTTON_H, CommonComponents.GUI_DONE, b -> onClose(), false));
 	}
 
 	/**
@@ -186,7 +167,7 @@ public class ConfigScreen extends PageScreen {
 	private void addClearTrails(int x, int y) {
 		AtlasStorage storage = ParchmentAtlas.storage();
 		boolean inWorld = storage != null && minecraft.level != null;
-		InkButton clear = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.clear_trails"), b -> {
+		InkButton clear = new InkButton(x, y, PAGE_W, rowHeight, Component.translatable("gui.parchment_atlas.settings.clear_trails"), b -> {
 			AtlasStorage s = ParchmentAtlas.storage();
 			if (s == null) return;
 			if (clearedTrails != null) {
@@ -214,7 +195,7 @@ public class ConfigScreen extends PageScreen {
 
 	/** World Atlases: every atlas saved on this computer, to switch, merge or rename. */
 	private void addWorldAtlases(int x, int y, int w) {
-		InkButton atlases = new InkButton(x, y, w, 20, Component.translatable("gui.parchment_atlas.settings.world_atlases"),
+		InkButton atlases = new InkButton(x, y, w, rowHeight, Component.translatable("gui.parchment_atlas.settings.world_atlases"),
 			b -> minecraft.gui.setScreen(new WorldAtlasesScreen(this)), false);
 		tips.put(atlases, Component.translatable("gui.parchment_atlas.settings.world_atlases.tooltip"));
 		addRenderableWidget(atlases);
@@ -227,7 +208,7 @@ public class ConfigScreen extends PageScreen {
 	/** Run Setup Again: back to the atlas with the first-open setup showing. Needs a world open. */
 	private void addRunSetup(int x, int y, int w) {
 		boolean inWorld = ParchmentAtlas.storage() != null && minecraft.level != null;
-		InkButton run = new InkButton(x, y, w, 20, Component.translatable("gui.parchment_atlas.settings.run_setup"), b -> {
+		InkButton run = new InkButton(x, y, w, rowHeight, Component.translatable("gui.parchment_atlas.settings.run_setup"), b -> {
 			AtlasConfig.save();
 			AtlasScreen.requestSetup();
 			minecraft.gui.setScreen(parent instanceof AtlasScreen ? parent : new AtlasScreen());
@@ -240,7 +221,7 @@ public class ConfigScreen extends PageScreen {
 
 	private void addExportMarkers(int x, int y) {
 		boolean inWorld = ParchmentAtlas.storage() != null && minecraft.level != null;
-		InkButton export = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.export_markers"), b -> {
+		InkButton export = new InkButton(x, y, PAGE_W, rowHeight, Component.translatable("gui.parchment_atlas.settings.export_markers"), b -> {
 			if (exportedFolder != null) {
 				OpenInSystem.open(exportedFolder.toUri());
 				return;
@@ -273,7 +254,7 @@ public class ConfigScreen extends PageScreen {
 	 */
 	private void addShareMap(int x, int y) {
 		boolean inWorld = ParchmentAtlas.storage() != null && minecraft.level != null;
-		InkButton share = new InkButton(x, y, PAGE_W, 20, Component.translatable("gui.parchment_atlas.settings.share_map"), b -> {
+		InkButton share = new InkButton(x, y, PAGE_W, rowHeight, Component.translatable("gui.parchment_atlas.settings.share_map"), b -> {
 			if (sharedMapFolder != null) {
 				OpenInSystem.open(sharedMapFolder.toUri());
 				return;
@@ -377,11 +358,19 @@ public class ConfigScreen extends PageScreen {
 	 * see how many choices there are and where this one sits among them.
 	 */
 	private static final class SettingButton extends InkButton {
+		/** From the button's bottom edge up to the dots, and from there up to the text, so the dots clear a "p" or "g". */
+		private static final int DOTS_UP = 4, TEXT_UP = 9;
 		private final SettingText setting;
 
 		SettingButton(int x, int y, int width, int height, SettingText setting, OnPress onPress) {
 			super(x, y, width, height, setting.label(), onPress, false);
 			this.setting = setting;
+		}
+
+		/** Centered, but in a low row high enough for the dots; the same without dots, so neighbors line up. */
+		@Override
+		protected int textY() {
+			return Math.min(super.textY(), getY() + getHeight() - DOTS_UP - TEXT_UP);
 		}
 
 		@Override
@@ -397,7 +386,7 @@ public class ConfigScreen extends PageScreen {
 			}
 			if (values.length > 12) return;
 			int current = setting.value().get(AtlasConfig.get());
-			int dotsW = values.length * 3 - 1, dx = x0 + (getWidth() - dotsW) / 2, dy = getY() + getHeight() - 4;
+			int dotsW = values.length * 3 - 1, dx = x0 + (getWidth() - dotsW) / 2, dy = getY() + getHeight() - DOTS_UP;
 			for (int i = 0; i < values.length; i++) {
 				int c = values[i] == current ? (active ? Theme.ink() : ink) : (ink & 0xFFFFFF) | 0x50000000;
 				g.fill(dx + i * 3, dy, dx + i * 3 + 2, dy + 2, c);
@@ -465,13 +454,13 @@ public class ConfigScreen extends PageScreen {
 		if (colorButton != null) {
 			int color = Theme.trail();
 			if (!colorButton.active) color = (color & 0xFFFFFF) | 0x60000000;
-			int sx = colorButton.getX() + colorButton.getWidth() - 22, sy = colorButton.getY() + 5;
+			int sx = colorButton.getX() + colorButton.getWidth() - 22, sy = colorButton.getY() + (colorButton.getHeight() - 9) / 2;
 			g.fill(sx - 1, sy - 1, sx + 9, sy + 9, Theme.panelBorder());
 			g.fill(sx, sy, sx + 8, sy + 8, color);
 		}
 		// And a corner of the minimap's border on its own.
 		if (borderButton != null) {
-			MinimapRim.drawSample(g, borderButton.getX() + borderButton.getWidth() - 28, borderButton.getY() + 2, 16, 16, borderButton.active ? 0xFF : 0x60);
+			MinimapRim.drawSample(g, borderButton.getX() + borderButton.getWidth() - 28, borderButton.getY() + 2, 16, borderButton.getHeight() - 4, borderButton.active ? 0xFF : 0x60);
 		}
 		// The hovered button's tooltip, wrapped like Minecraft's. Bounds are checked by hand so a grayed-out setting
 		// still says why it doesn't apply.
