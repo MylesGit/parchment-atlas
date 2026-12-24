@@ -241,6 +241,46 @@ class RegionArtTest {
 	}
 
 	@Test
+	void lavaRunsUpToTheTear() {
+		// A lava river through the wastes, explored up to tile 10. Its rim stays along the wastes, but toward the tear
+		// there's no rim and no bare paper: up to there it's drawn as if the lava went on.
+		int end = 10, n = RegionPainter.REGION_PX, px = RegionPainter.TILE_PX;
+		for (String sheet : new String[]{"feature/lava/crater_lava_1", "feature/lava/crater_lava_2"}) {
+			TileTexture lava = TestSheets.texture(sheet);
+			int[][] painted = new int[2][];
+			for (int k = 0; k < 2; k++) {
+				int edge = k == 0 ? end : SIZE;
+				TileGrid grid = grid(true, (x, z) -> x >= edge ? Ground.NONE
+					: z >= 6 && z <= 9 ? new Ground(lava, Surface.LAVA, Ground.LAVA, 0, BiomeStyle.PLAIN, -1)
+					: new Ground(WASTES, Surface.LAND, 0xFFA0583E, 0, BiomeStyle.PLAIN, -1));
+				// Before the tear is cut, which would hide some of the last tile.
+				byte[] outline = new byte[n * n];
+				painted[k] = RegionPainter.paint(grid, 0, 0, 1, TestSheets::pixels, outline, true);
+				BiomeColors.apply(painted[k], outline, grid, 0, 0, 1, false, 0, true);
+			}
+			for (int y = 0; y < n; y++) {
+				for (int x = 0; x < end * px; x++) assertEquals(painted[1][y * n + x], painted[0][y * n + x], sheet + " at " + x + "," + y);
+			}
+		}
+	}
+
+	@Test
+	void noBarePaperShowsWhereTheTearBulgesOut() {
+		// The tear wanders past the last explored tile, and whatever lies there gives that strip its color. The tear only
+		// depends on what's explored, so every surface covers the same pixels.
+		int n = RegionPainter.REGION_PX;
+		Ground[] kinds = {new Ground(WASTES, Surface.LAND, 0xFFA0583E, 0, BiomeStyle.PLAIN, -1),
+			new Ground(TestSheets.texture("feature/water/water_1"), Surface.WATER, OCEAN, 0, BiomeStyle.PLAIN, -1),
+			new Ground(TestSheets.texture("feature/lava/crater_lava_1"), Surface.LAVA, Ground.LAVA, 0, BiomeStyle.PLAIN, -1)};
+		int[][] painted = new int[kinds.length][];
+		for (int k = 0; k < kinds.length; k++) {
+			Ground kind = kinds[k];
+			painted[k] = RegionArt.paint(grid(true, (x, z) -> x >= 10 ? Ground.NONE : kind), 0, 0, 1, TestSheets::pixels, new RegionArt.Style(true, 0, false, true));
+			for (int i = 0; i < n * n; i++) assertEquals(painted[0][i] >>> 24, painted[k][i] >>> 24, kind.surface() + " at " + i % n + "," + i / n);
+		}
+	}
+
+	@Test
 	void openWaterBesideABeachIsAllWater() {
 		// Sea to the east, a beach southwest of it and forest northwest. The beach draws the coast inside its own tile,
 		// so none of the sea's pixels are the beach's, not even the blank ones in the corner toward the forest.

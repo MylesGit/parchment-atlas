@@ -51,8 +51,8 @@ final class PixelOwners {
 	 * @param mask   from {@link RegionPainter#paint}; without it every pixel belongs to its own tile
 	 * @param pixels the region's art, not yet colored
 	 * @param tiles  the region's tiles and a ring of one ({@link TileGrid#region})
-	 * @param tornEdge the torn edge is drawn afterwards: land and water keep their pixels toward unexplored ground, and
-	 *                 the tear cuts them off
+	 * @param tornEdge the torn edge is drawn afterwards: tiles keep their pixels toward unexplored ground, and the tear
+	 *                 cuts them off
 	 */
 	static PixelOwners of(byte @Nullable [] mask, int[] pixels, Ground[] tiles, boolean tornEdge) {
 		PixelOwners owners = new PixelOwners(tiles, tornEdge);
@@ -172,7 +172,7 @@ final class PixelOwners {
 
 	/** Whose the ground past one side of a quarter-tile is: {@code own}, {@code neighbor}, {@link #OUTSIDE} or {@link #VOID}. */
 	private int beyond(int own, int neighbor) {
-		if (!tiles[neighbor].explored()) return tornEdge && tiles[own].surface() != Surface.LAVA ? own : OUTSIDE;
+		if (!tiles[neighbor].explored()) return tornEdge ? own : OUTSIDE;
 		// An uncolored neighbor (the End's void): the color stops at the tile art's outline, like at the map's edge,
 		// so an island's ground follows its drawn coast instead of filling the tile square.
 		if (!tiles[neighbor].colored()) return tiles[own].colored() ? VOID : own;

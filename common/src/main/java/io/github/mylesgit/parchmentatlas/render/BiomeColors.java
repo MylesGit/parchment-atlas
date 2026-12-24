@@ -250,7 +250,7 @@ public final class BiomeColors {
 
 		/**
 		 * For unexplored ground: the colored tiles among the four whose paper reaches onto it (land preferred, then
-		 * water), or null if there are none. Lava gives none: its color stays inside its art's rim.
+		 * water, then lava), or null if there are none.
 		 */
 		@Nullable Shades edge() {
 			for (Surface want : EDGE_SURFACES) {
@@ -287,7 +287,7 @@ public final class BiomeColors {
 		}
 	}
 
-	private static final Surface[] EDGE_SURFACES = {Surface.LAND, Surface.WATER};
+	private static final Surface[] EDGE_SURFACES = {Surface.LAND, Surface.WATER, Surface.LAVA};
 
 	/** How many blocks a crisp border's colors take to change (see {@link BiomeStyle#crispBorder}). */
 	private static final float CRISP_BLOCKS = 5;

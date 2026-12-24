@@ -71,12 +71,9 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 
 	/**
 	 * These tiles for a map with the torn edge ({@link TornEdge}): the tear is the outline there, so a tile draws no edge
-	 * of its own toward unexplored ground, but keeps the ones toward its explored neighbors. Lava keeps its rim even at
-	 * the map's edge, so its color always stays inside the art.
+	 * of its own toward unexplored ground, but keeps the ones toward its explored neighbors.
 	 */
 	TileRenderIterator.TileSource torn() {
-		Set<TileTexture> lava = Collections.newSetFromMap(new IdentityHashMap<>());
-		for (Ground t : tiles) if (t.surface() == Surface.LAVA) lava.add(t.art());
 		return new TileRenderIterator.TileSource() {
 			@Override
 			public @Nullable TileTexture getTile(int chunkX, int chunkZ) {
@@ -84,8 +81,8 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 			}
 
 			@Override
-			public boolean opensToUnexplored(TileTexture tile) {
-				return !lava.contains(tile);
+			public boolean opensToUnexplored() {
+				return true;
 			}
 		};
 	}

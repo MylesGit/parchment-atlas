@@ -11,6 +11,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Swamps have a shoreline against the sea and rivers, instead of ending in a green square. That goes for the map without *Biome Colors* too.
 - No more stray land-colored pixels in the sea next to beaches and stony shores.
 - Lava's color no longer spills past the rim of some lava lakes.
+- Lava runs right up to the torn edge of the map, with no bare paper in between.
 - The minimap shows the dark sky round the End's islands, as the atlas does, instead of parchment.
 - Zoomed out, colors near freshly explored chunks are always up to date.
 

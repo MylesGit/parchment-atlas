@@ -117,6 +117,18 @@ Coasts are drawn by one of two kinds of art, and most of the bugs below are abou
 - **Rule:** the repaint margin must be at least as far as painting looks. If you make anything look farther, such as the
   blend or the tear, raise `TileGrid.BORDER`, which both use.
 
+### 8. Bare paper between lava and the tear
+
+- **Looks like:** where a lava lake reaches unexplored ground, blank paper shows between the lava's rim and the torn
+  edge, up to a few pixels wide. Only with *Biome Colors* and *Torn Edge* on.
+- **Cause:** lava was left out of the torn edge on purpose, in three places, to keep its color inside its rim. But at the
+  map's edge nothing lies past the rim to give that ground a color.
+- **Fix:** lava runs up to the tear like land and water. It keeps its rim toward explored ground, and toward
+  unexplored ground when *Torn Edge* is off.
+- **Test:** `RegionArtTest.lavaRunsUpToTheTear`, `noBarePaperShowsWhereTheTearBulgesOut`
+- **Rule:** with the torn edge on, every surface reaches the tear. If you add one, add it to
+  `BiomeColors.EDGE_SURFACES` and to the second test.
+
 ## Before you merge a drawing change
 
 **New or edited tile art**
