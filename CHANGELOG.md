@@ -6,6 +6,14 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- Rivers, coasts and biome borders keep their outlines where they reach the torn edge of the map. They used to end in bare squares of color there.
+- Stony shores have their shoreline on every side, and no blue flecks between the rocks.
+- Swamps have a shoreline against the sea and rivers, instead of ending in a green square. That goes for the map without *Biome Colors* too.
+- No more stray land-colored pixels in the sea next to beaches and stony shores.
+- Lava's color no longer spills past the rim of some lava lakes.
+- The minimap shows the dark sky round the End's islands, as the atlas does, instead of parchment.
+- Zoomed out, colors near freshly explored chunks are always up to date.
+
 ## 1.6.0
 
 - The minimap no longer shows an up or down mark next to markers on its rim. At that size the arrows looked like crosses. The marker list and tooltips still say when a marker is above or below you.

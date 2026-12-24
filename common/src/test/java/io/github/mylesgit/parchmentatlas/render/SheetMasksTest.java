@@ -106,4 +106,44 @@ class SheetMasksTest {
 		assertFalse(SheetMasks.isShore(TestSheets.texture("feature/water/water_1")));
 		assertFalse(SheetMasks.isShore(TestSheets.texture("base/grass")));
 	}
+
+	private static final SubTile.Shape[] EDGES = {SubTile.Shape.CONVEX, SubTile.Shape.HORIZONTAL, SubTile.Shape.VERTICAL, SubTile.Shape.SINGLE_OBJECT};
+
+	/** Every edge piece of a sheet has one of the flags somewhere, so its outline was found. */
+	private static void assertOutlines(String sheet, int flags) {
+		byte[] mask = SheetMasks.of(TestSheets.sheet(sheet));
+		for (SubTile.Shape shape : EDGES) {
+			for (SubTile.Part part : SubTile.Part.values()) assertTrue(count(mask, part, shape, (byte) flags) > 0, sheet + " " + shape + " " + part);
+		}
+	}
+
+	@Test
+	void everyEdgeOfEveryCoastHasAnOutline() {
+		// A piece without one is colored as land (or lava) out to the edge of its tile: a square coast.
+		for (String shore : new String[]{"biome/wetland/beach/sand_shore_water_1", "biome/wetland/beach/sand_shore_water_2", "biome/wetland/beach/sand_shore_water_3",
+			"biome/wetland/beach/snowy/snow_shore_water_1", "biome/wetland/beach/snowy/snow_shore_water_2", "biome/wetland/beach/snowy/snow_shore_water_3",
+			"biome/wetland/stony_shore/stone_spikes_shore_water",
+			"biome/wetland/swamp/mangrove/mangrove_shore_water_1", "biome/wetland/swamp/mangrove/mangrove_shore_water_2"}) {
+			assertOutlines(shore, SheetMasks.DRAWN | SheetMasks.ALL_WATER);
+		}
+		for (String water : new String[]{"feature/water/water_1", "feature/water/water_2"}) assertOutlines(water, SheetMasks.BLANK);
+		for (String lava : new String[]{"feature/lava/crater_lava_1", "feature/lava/crater_lava_2"}) assertOutlines(lava, SheetMasks.PAST_RIM);
+	}
+
+	@Test
+	void rocksAlongAStonyShoreAreLand() {
+		// Their outlines join up with the shore line, but followed all the way round they'd put water behind the rocks.
+		byte[] mask = SheetMasks.of(TestSheets.sheet("biome/wetland/stony_shore/stone_spikes_shore_water"));
+		for (SubTile.Part part : SubTile.Part.values()) {
+			SubTile piece = new SubTile(part);
+			piece.shape = SubTile.Shape.VERTICAL;
+			boolean left = part == SubTile.Part.TOP_LEFT || part == SubTile.Part.BOTTOM_LEFT;
+			for (int y = 0; y < 8; y++) {
+				for (int x = left ? 4 : 0; x < (left ? 8 : 4); x++) {
+					int i = (piece.getTextureV() * 8 + y) * TileTexture.SHEET_WIDTH + piece.getTextureU() * 8 + x;
+					assertEquals(0, mask[i] & SheetMasks.DRAWN, part + ": sea on the land side at " + x + "," + y);
+				}
+			}
+		}
+	}
 }

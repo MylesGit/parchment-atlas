@@ -18,7 +18,7 @@ import java.util.Set;
  */
 public final class TileGrid implements TileRenderIterator.TileSource {
 	/** Tiles copied on each side beyond the region; covers the painter's margins and the iterator's look-ahead. */
-	private static final int BORDER = 4;
+	static final int BORDER = 4;
 
 	private final int originX, originZ, step, size;
 	/** Row by row; {@link Ground#NONE} where nothing is explored. */
@@ -67,6 +67,27 @@ public final class TileGrid implements TileRenderIterator.TileSource {
 		Set<TileTexture> set = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (Ground t : tiles) if (t.art() != null) set.add(t.art());
 		return set;
+	}
+
+	/**
+	 * These tiles for a map with the torn edge ({@link TornEdge}): the tear is the outline there, so a tile draws no edge
+	 * of its own toward unexplored ground, but keeps the ones toward its explored neighbors. Lava keeps its rim even at
+	 * the map's edge, so its color always stays inside the art.
+	 */
+	TileRenderIterator.TileSource torn() {
+		Set<TileTexture> lava = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (Ground t : tiles) if (t.surface() == Surface.LAVA) lava.add(t.art());
+		return new TileRenderIterator.TileSource() {
+			@Override
+			public @Nullable TileTexture getTile(int chunkX, int chunkZ) {
+				return at(chunkX, chunkZ).art();
+			}
+
+			@Override
+			public boolean opensToUnexplored(TileTexture tile) {
+				return !lava.contains(tile);
+			}
+		};
 	}
 
 	public boolean hasColors() {

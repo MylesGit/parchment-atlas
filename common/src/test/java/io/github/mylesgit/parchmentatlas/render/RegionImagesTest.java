@@ -176,4 +176,16 @@ class RegionImagesTest {
 		assertEquals(List.of("a"), map.released);
 		assertNull(map.regions.get(HERE));
 	}
+
+	@Test
+	void aChangeReachesEveryRegionPaintedFromIt() {
+		// Zoomed out to 4 chunks per tile, a region is painted from tiles up to TileGrid.BORDER (4 tiles, 16 chunks) away.
+		Map map = new Map();
+		map.frame();
+		RegionImages.Key next = region(4, 1, 0);
+		map.paint(next, "a");
+		atlas.put(4 * (RegionPainter.REGION_TILES - TileGrid.BORDER), 6, FOREST);
+		map.frame();
+		assertNotNull(map.ask(next));
+	}
 }

@@ -43,7 +43,7 @@ public final class BiomeColors {
 			paperOf[t] = PaperInk.paper(color, tile.surface(), tile.style().vividNight(), dark);
 			inkOf[t] = PaperInk.ink(color, paperOf[t], tile.surface(), dark);
 		}
-		PixelOwners owners = PixelOwners.of(outlineMask, pixels, tiles);
+		PixelOwners owners = PixelOwners.of(outlineMask, pixels, tiles, tornEdge);
 		Corners corners = new Corners(tiles, paperOf, inkOf, radius == 0, step);
 		// A quarter of a tile at a time: its pixels share the four tile centers round them.
 		int n = TILES * PX, sub = PX / 2;

@@ -7,6 +7,7 @@ import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.data.Marker;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
+import io.github.mylesgit.parchmentatlas.render.BiomeColors;
 import io.github.mylesgit.parchmentatlas.render.MapTileCache;
 import io.github.mylesgit.parchmentatlas.render.RegionPainter;
 import io.github.mylesgit.parchmentatlas.version.GuiTexture;
@@ -93,8 +94,9 @@ public final class Minimap {
 		View view = new View(x0, y0, size, round, px, pz, blocksPerPixel, gs, turn);
 
 		drawRim(g, view, rimAlpha);
-		if (mapAlpha == 0xFF && !round) drawPaper(g, view);
-		drawTiles(g, view, atlas, mapAlpha);
+		int paper = paper();
+		if (mapAlpha == 0xFF && !round) g.fill(x0, y0, x0 + size, y0 + size, paper);
+		drawTiles(g, view, atlas, paper, mapAlpha);
 		drawMarkers(g, view, storage, ParchmentAtlas.dimensionId(minecraft.level));
 		drawPlayer(g, view, rotate ? 180.0F : yaw);
 		drawNorth(g, view, rimAlpha);
@@ -202,25 +204,10 @@ public final class Minimap {
 		}
 	}
 
-	private static void drawPaper(GuiGraphicsExtractor g, View v) {
-		int paper = paper();
-		if (!v.round()) {
-			g.fill(v.x0(), v.y0(), v.x0() + v.size(), v.y0() + v.size(), paper);
-			return;
-		}
-		fillDisc(g, v, v.radius(), paper);
-	}
-
+	/** What shows behind the map art: the dark sky behind the End's islands, as in the atlas, or parchment. */
 	private static int paper() {
-		return Theme.panel() | 0xFF000000;
-	}
-
-	/** A filled circle of radius {@code r} round the map's middle, one fill per GUI row cut from {@link View#chord}. */
-	private static void fillDisc(GuiGraphicsExtractor g, View v, double r, int color) {
-		for (int y = (int) Math.floor(v.cy() - r) - 1; y <= (int) Math.ceil(v.cy() + r); y++) {
-			int[] c = v.chord(r, y);
-			if (c != null) g.fill(c[0], y, c[1], y + 1, color);
-		}
+		boolean sky = BiomeColors.skyBackdrop(ParchmentAtlas.dimensionId(Minecraft.getInstance().level), AtlasConfig.get().biomeColors, Theme.dark());
+		return sky ? BiomeColors.END_SKY : Theme.panel() | 0xFF000000;
 	}
 
 	/**
@@ -228,7 +215,7 @@ public final class Minimap {
 	 * to four) clipped to its box. A round one puts the same regions together into one image with the circle cut
 	 * out ({@link MinimapCanvas}) and draws that as a single quad.
 	 */
-	private static void drawTiles(GuiGraphicsExtractor g, View v, DimensionAtlas atlas, int alpha) {
+	private static void drawTiles(GuiGraphicsExtractor g, View v, DimensionAtlas atlas, int paper, int alpha) {
 		AtlasSession session = ParchmentAtlas.session();
 		if (session == null) return;
 		MapTileCache cache = session.mapCache(atlas);
@@ -270,7 +257,7 @@ public final class Minimap {
 			// The same whole-screen-pixel origin as the square map, counted from the map's corner.
 			int ox = (int) Math.round(v.screenX((double) minRX * regionBlocks) * gs) - v.x0() * gs;
 			int oy = (int) Math.round(v.screenY((double) minRZ * regionBlocks) * gs) - v.y0() * gs;
-			MinimapCanvas.draw(g, v, regions, columns, ox, oy, scale, paper(), v.turn(), alpha);
+			MinimapCanvas.draw(g, v, regions, columns, ox, oy, scale, paper, v.turn(), alpha);
 			return;
 		}
 		List<Identifier> textures = new ArrayList<>();
