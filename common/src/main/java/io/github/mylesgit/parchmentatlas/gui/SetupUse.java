@@ -33,7 +33,7 @@ final class SetupUse {
 		int top = last + 18, room = l.footerTop() - 2 - top;
 		List<Line> keys = keys((room - PITCH) / PITCH);
 		// The heading and the longer list, with the same spacing on both pages.
-		SetupLayout.Text text = SetupLayout.text(room, 1 + keys.size(), PITCH);
+		SetupLayout.Text text = l.text(room, 1 + keys.size(), PITCH);
 		int y = top + text.gap();
 		drawLines(g, font, "mouse", l.left(), y, l.width(), text.pitch(), List.of(
 			Line.of(Component.translatable(K + "right_click"), "menu"), Line.of(Component.translatable(K + "double_click"), "mark"),

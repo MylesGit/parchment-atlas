@@ -60,7 +60,7 @@ class SetupSamplesTest {
 	}
 
 	/** The minimap's pictures, from the smallest window's to a big monitor's. */
-	private static final int[][] PICTURES = {{27, 27}, {44, 32}, {51, 35}, {53, 38}, {70, 51}, {80, 60}, {87, 64}, {101, 75}, {107, 79}};
+	private static final int[][] PICTURES = {{27, 27}, {44, 32}, {51, 35}, {53, 38}, {70, 51}, {80, 60}, {87, 64}, {101, 75}, {107, 79}, {99, 86}, {107, 107}, {114, 114}, {128, 128}};
 
 	@Test
 	void theMinimapGrowsWithABigPicture() {
