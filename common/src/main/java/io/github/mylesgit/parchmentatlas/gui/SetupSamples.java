@@ -32,15 +32,23 @@ final class SetupSamples {
 
 	/** Below this the Markers picture has no room to spread its markers and trails out with the zoom. */
 	private static final int SPREAD_W = 130, SPREAD_H = 42;
+	/** From this size up it has room to spread them one step farther, so that they don't huddle in the middle. */
+	private static final int WIDE_W = 270, WIDE_H = 84;
 
 	/**
 	 * How far apart the Markers picture puts its markers and trails, in pixels per block of the sample: as far as the
-	 * land is zoomed in, but in a small picture they stay together so that all of them are in view.
+	 * land is zoomed in, but in a small picture they stay together so that all of them are in view, and in a big one
+	 * they use its width.
 	 */
 	static int markerSpread(int w, int h, int zoom) {
-		return w < SPREAD_W || h < SPREAD_H ? 1 : zoom;
+		if (w < SPREAD_W || h < SPREAD_H) return 1;
+		return w >= WIDE_W && h >= WIDE_H ? zoom + 1 : zoom;
 	}
 
+	/** The picture that {@link #SIZES} are for. In a bigger one the minimap grows with it, up to {@link #MAX_GROWTH}. */
+	private static final int USUAL_W = 53, USUAL_H = 38;
+	/** Twice: any larger and the minimap would reach past the painted region it shows. */
+	private static final double MAX_GROWTH = 2;
 	/** The minimap's three sizes in a picture with room for them, and how far it stays from the picture's edge. */
 	private static final int[] SIZES = {14, 18, 23};
 	private static final int MARGIN = 3, SMALL_MARGIN = 2;
@@ -50,6 +58,16 @@ final class SetupSamples {
 	static final int PLATE = 5;
 	/** The least a minimap moves between the top and the bottom of the picture, or its corners would look alike. */
 	static final int MOVE = 4;
+
+	/** How many times larger than usual the minimap is in a picture this big. */
+	static double growth(int w, int h) {
+		return Math.clamp(Math.min(w / (double) USUAL_W, h / (double) USUAL_H), 1, MAX_GROWTH);
+	}
+
+	/** How many times larger its coordinates plate is: only whole times, as its marks are single pixels. */
+	static int plateGrowth(int w, int h) {
+		return (int) growth(w, h);
+	}
 
 	/** A minimap in the picture: its top-left corner and its size. */
 	record Spot(int x, int y, int size) {
@@ -62,17 +80,18 @@ final class SetupSamples {
 	 * @param size Small, Medium or Large: 0 to 2
 	 */
 	static Spot minimap(int w, int h, int size, boolean left, boolean top, boolean plate) {
-		int margin = MARGIN, shown = SIZES[size];
+		double growth = growth(w, h);
+		int margin = (int) Math.round(MARGIN * growth), shown = (int) Math.round(SIZES[size] * growth);
 		if (largest(w, h, margin) < SIZES[2]) {
 			margin = SMALL_MARGIN;
 			shown = Math.round(Math.max(5, largest(w, h, margin)) * PERCENT[size] / 100F);
 		}
-		return new Spot(left ? margin : w - margin - shown, top ? margin : h - margin - (plate ? PLATE : 0) - shown, shown);
+		return new Spot(left ? margin : w - margin - shown, top ? margin : h - margin - (plate ? PLATE * plateGrowth(w, h) : 0) - shown, shown);
 	}
 
 	/** How many times smaller than the real one the picture's minimap border is: it stays inside the margin. */
 	static int borderShrink(int w, int h) {
-		return largest(w, h, MARGIN) < SIZES[2] ? 5 : 4;
+		return largest(w, h, MARGIN) < SIZES[2] ? 5 : (int) Math.ceil(4 / growth(w, h));
 	}
 
 	private static int largest(int w, int h, int margin) {

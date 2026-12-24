@@ -244,13 +244,14 @@ final class SetupPreviews implements AutoCloseable {
 			turns ? Math.PI - Math.toRadians(YAW) : 0);
 		MinimapRim.drawSmall(g, view, SetupSamples.borderShrink(w, h));
 		minimaps.computeIfAbsent(shape, MinimapArt::new).draw(g, view, country);
-		PlayerArrow.draw(g, x0 + size / 2.0F, y0 + size / 2.0F, turns ? 180 : YAW, 0.6F, 0xFF);
+		PlayerArrow.draw(g, x0 + size / 2.0F, y0 + size / 2.0F, turns ? 180 : YAW, (float) (0.6 * SetupSamples.growth(w, h)), 0xFF);
 		if (c.minimapCoordinates) {
 			// The coordinates plate, too small to read: marks in its lettering's color.
 			BorderStyle style = MinimapRim.style();
-			int marks = size < 12 ? 2 : 3, half = 1 + 2 * marks, px = x0 + size / 2 - half, py = y0 + size + 2;
-			g.fill(px, py, px + 2 * half, py + 3, style.plate());
-			for (int i = 0; i < marks; i++) g.fill(px + 2 + 4 * i, py + 1, px + 4 + 4 * i, py + 2, style.text());
+			int marks = size < 12 ? 2 : 3, half = 1 + 2 * marks, u = SetupSamples.plateGrowth(w, h);
+			int px = x0 + size / 2 - half * u, py = y0 + size + 2 * u;
+			g.fill(px, py, px + 2 * half * u, py + 3 * u, style.plate());
+			for (int i = 0; i < marks; i++) g.fill(px + (2 + 4 * i) * u, py + u, px + (4 + 4 * i) * u, py + 2 * u, style.text());
 		}
 	}
 

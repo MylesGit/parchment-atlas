@@ -14,15 +14,19 @@ record SetupLayout(int left, int right, int width, int top, int bottom) {
 	/** Room kept clear of the page's outer edge and of the fold between the pages, as in the marker editor. */
 	private static final int OUTER = 6, INNER = 14;
 	/** On a big book the columns stop growing and stand in the middle of their pages: long rows are hard to follow. */
-	static final int MAX_WIDTH = 230;
+	static final int MAX_WIDTH = 340;
 	/** Columns narrower than this, as in the smallest window, use shorter words. */
 	static final int NARROW = 134;
+	/** Columns at least this wide have room to say what each bookmark is for. */
+	private static final int WIDE = 270;
 	/** The least room between the minimap's three pictures. */
 	static final int SHAPE_GAP = 3;
 	private static final int TITLE_H = 27, FOOTER_H = 15;
 	/** Between a picture and the rows under it. */
 	static final int GAP = 8;
-	private static final int MIN_PITCH = 11, PITCH = 13, MAX_PITCH = 16;
+	private static final int MIN_PITCH = 11, PITCH = 13, MAX_PITCH = 20;
+	/** On a tall page the rows spread out as long as the picture over them keeps this much of the height, in percent. */
+	private static final int ROOMY_ART = 45;
 	/** A picture smaller than this shows nothing worth its room. */
 	static final int MIN_ART = 30;
 	/** Above and below a picture to pick from: its heading, its name, and the space after it. */
@@ -37,6 +41,11 @@ record SetupLayout(int left, int right, int width, int top, int bottom) {
 
 	boolean narrow() {
 		return width < NARROW;
+	}
+
+	/** Whether the pages are wide enough for more than names: a large monitor's. */
+	boolean wide() {
+		return width >= WIDE;
 	}
 
 	int leftMid() {
@@ -76,12 +85,13 @@ record SetupLayout(int left, int right, int width, int top, int bottom) {
 
 	/**
 	 * Shares {@code room} between a picture and {@code lines} lines of rows. The rows come first: they close up a
-	 * little for a picture, but where it still wouldn't fit it goes.
+	 * little for a picture, but where it still wouldn't fit it goes. With height to spare both of them grow.
 	 *
 	 * @param maxArt how tall the picture may get
 	 */
 	static Share share(int room, int lines, int maxArt) {
-		for (int pitch = PITCH; pitch >= MIN_PITCH; pitch--) {
+		int roomy = Math.min(MAX_PITCH, (room - GAP - Math.min(maxArt, room * ROOMY_ART / 100)) / lines);
+		for (int pitch = Math.max(PITCH, roomy); pitch >= MIN_PITCH; pitch--) {
 			int art = room - lines * pitch - GAP;
 			if (art < MIN_ART + (pitch - MIN_PITCH) * 5) continue;
 			int shown = Math.min(art, maxArt);
@@ -89,6 +99,14 @@ record SetupLayout(int left, int right, int width, int top, int bottom) {
 			return new Share(shown, Math.max(pitch, Math.min(MAX_PITCH, (room - shown - GAP) / lines)));
 		}
 		return new Share(0, Math.max(8, Math.min(PITCH, room / lines)));
+	}
+
+	/**
+	 * From one line to the next where {@code lines} lines of plain text have {@code room} for themselves: {@code pitch},
+	 * or farther apart where they'd leave much of it empty.
+	 */
+	static int textPitch(int room, int lines, int pitch) {
+		return Math.max(pitch, Math.min(MAX_PITCH, room / lines - GAP / 2));
 	}
 
 	/** The height of each of two pictures to pick from, one pair above another, with a row of {@code rowH} under them. */

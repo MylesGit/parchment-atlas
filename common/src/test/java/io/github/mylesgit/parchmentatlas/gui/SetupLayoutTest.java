@@ -9,7 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SetupLayoutTest {
 	/** The writable part of the book at 1920x1080 with GUI Scale 4, and at the smallest window, 320x240. */
 	private static final int[] USUAL = {41, 26, 439, 238, 240}, SMALLEST = {39, 29, 281, 209, 160};
-	private static final int[][] AREAS = {USUAL, SMALLEST, {60, 30, 900, 480, 480}};
+	/** At 3440x1440 with GUI Scale 4. */
+	private static final int[] BIG = {45, 28, 815, 330, 430};
+	private static final int[][] AREAS = {USUAL, SMALLEST, BIG, {60, 30, 900, 480, 480}};
 
 	@Test
 	void theColumnsStayOnTheirPagesAndOffTheFold() {
@@ -39,6 +41,30 @@ class SetupLayoutTest {
 		int room = SetupLayout.of(USUAL).room();
 		assertTrue(SetupLayout.share(room, 6, 90).art() > 50, "The Page");
 		assertTrue(SetupLayout.share(room, 7, 90).art() > 40, "Markers");
+	}
+
+	@Test
+	void aBigBooksPagesAreFilledAlmostToTheEdgesAndTheButtons() {
+		SetupLayout l = SetupLayout.of(BIG);
+		assertTrue(l.wide() && !SetupLayout.of(USUAL).wide());
+		assertTrue(l.width() >= (BIG[4] - BIG[0]) * 85 / 100, "width " + l.width());
+		SetupLayout.Share minimap = SetupLayout.share(l.room() - SetupLayout.NAME_H, 6, l.maxShapeHeight());
+		int used = SetupLayout.NAME_H + minimap.rowsTop() + 6 * minimap.pitch();
+		assertTrue(l.room() - used <= 32, "left empty under the Minimap page: " + (l.room() - used));
+		for (int lines = 6; lines <= 7; lines++) {
+			SetupLayout.Share share = SetupLayout.share(l.room(), lines, l.width() / 2);
+			assertTrue(share.pitch() >= 17 && share.art() >= 100, lines + " lines: " + share);
+			assertTrue(l.room() - share.rowsTop() - lines * share.pitch() <= 16, "left empty: " + share);
+		}
+	}
+
+	@Test
+	void theUsualBooksRowsStayAsCloseAsTheyWere() {
+		int room = SetupLayout.of(USUAL).room();
+		assertEquals(13, SetupLayout.share(room, 6, 90).pitch());
+		assertEquals(13, SetupLayout.share(room, 7, 90).pitch());
+		assertEquals(12, SetupLayout.textPitch(90, 6, 12));
+		assertEquals(20, SetupLayout.textPitch(170, 6, 12));
 	}
 
 	@Test

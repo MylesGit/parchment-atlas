@@ -18,6 +18,8 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The minimap has a choice of borders: *Open Page*, *Gilt Binding*, *Stitched Leather*, *Old Map Edge*, *Brass Compass* and the *Plain Leather* it had before. *Open Page*, a small version of the open atlas, is the new default. Pick one under *Border* on the Minimap tab of the settings or in the setup guide.
 - The minimap's coordinates and N get a dark outline when its rim is set to 50% or less, so they stay readable over any background.
 - The settings page fits small windows (640x480, or 1280x720 at GUI scale 3). *Reset This Tab* and *Done* used to run off the bottom.
+- The setup guide fills the book's pages on big monitors: its pictures, the minimaps in them and the space between the rows grow with the page. They used to stop in a narrow column with the rest of the page empty. The last page has room to say what each bookmark is for, too.
+- The setup guide's last page lists `Ctrl+Y` for redo next to `Ctrl+Z`.
 
 ## 1.6.0
 
