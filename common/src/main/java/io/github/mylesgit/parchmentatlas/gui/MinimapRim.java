@@ -25,8 +25,6 @@ final class MinimapRim {
 	private static final Identifier PAGE_EDGE = ParchmentAtlas.id("textures/gui/minimap_page_edge.png");
 	/** The plate's texture is this wide; a plate shows its left end and its right end, as much of each as it needs. */
 	private static final int PLATE_W = 240;
-	/** Below this the plate no longer sets off dark lettering from the world behind it, 0-255. */
-	private static final int SOLID = 0x80;
 
 	/** What each texture shows now, by its name. */
 	private static final Map<String, Object> painted = new HashMap<>();
@@ -86,8 +84,9 @@ final class MinimapRim {
 			Identifier id = texture("north", new Badge(look, upright), w, h, () -> look.painter().badge(upright));
 			GuiTexture.blit(g, id, x - BorderPainter.BADGE_X, y - BorderPainter.BADGE_Y, 0, 0, w, h, w, h, tint(alpha));
 		}
-		BorderStyle letters = alpha < SOLID ? style.overWorld() : style;
-		write(g, font, "N", x - font.width("N") / 2, y + style.northLetter(), letters.north(), letters.northShadow());
+		int letterX = x - font.width("N") / 2, letterY = y + style.northLetter();
+		if (alpha < BorderStyle.SOLID) writeOverWorld(g, font, "N", letterX, letterY);
+		else write(g, font, "N", letterX, letterY, style.north(), style.northShadow());
 	}
 
 	/** The coordinates on a plate hanging under the border. */
@@ -102,13 +101,23 @@ final class MinimapRim {
 			GuiTexture.blit(g, id, x, y, 0, 0, left, h, PLATE_W, h, tint(alpha));
 			GuiTexture.blit(g, id, x + left, y, PLATE_W - right, 0, right, h, PLATE_W, h, tint(alpha));
 		}
-		BorderStyle letters = alpha < SOLID ? style.overWorld() : style;
-		write(g, font, text, textX, y + style.plateText(), letters.text(), letters.textShadow());
+		if (alpha < BorderStyle.SOLID) writeOverWorld(g, font, text, textX, y + style.plateText());
+		else write(g, font, text, textX, y + style.plateText(), style.text(), style.textShadow());
 	}
 
 	private static void write(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color, int shadow) {
 		if (shadow != 0) g.text(font, text, x + 1, y + 1, shadow, false);
 		g.text(font, text, x, y, color, false);
+	}
+
+	/** Gold with a dark outline all round, which reads over anything, for when the border is too see-through to carry ink. */
+	private static void writeOverWorld(GuiGraphicsExtractor g, Font font, String text, int x, int y) {
+		for (int dy = -1; dy <= 1; dy++) {
+			for (int dx = -1; dx <= 1; dx++) {
+				if (dx != 0 || dy != 0) g.text(font, text, x + dx, y + dy, BorderStyle.GOLD_SHADOW, false);
+			}
+		}
+		g.text(font, text, x, y, BorderStyle.GOLD, false);
 	}
 
 	/** The top left corner of the border in use, {@code w} x {@code h} pixels of it, as a sample beside its setting. */

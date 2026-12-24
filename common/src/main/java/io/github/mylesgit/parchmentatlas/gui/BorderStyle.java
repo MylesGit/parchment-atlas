@@ -21,7 +21,9 @@ import io.github.mylesgit.parchmentatlas.AtlasConfig.MinimapBorder;
 record BorderStyle(int width, int northOut, int northLetter, int plateOverlap, int plateHeight, int plateText,
 		int north, int northShadow, int plate, int text, int textShadow) {
 	static final int LEATHER = 0xFF5F2513;
-	private static final int GOLD = 0xFFE9C77B, GOLD_SHADOW = 0xFF2A1206;
+	static final int GOLD = 0xFFE9C77B, GOLD_SHADOW = 0xFF2A1206;
+	/** From this alpha up (0-255) the plate and the badge carry their own lettering, whatever is behind them. */
+	static final int SOLID = 0xBF;
 
 	/** @param night whether the map is on night paper: the borders made of paper turn dark with it */
 	static BorderStyle of(MinimapBorder border, boolean night) {
@@ -34,11 +36,6 @@ record BorderStyle(int width, int northOut, int northLetter, int plateOverlap, i
 			case BRASS -> new BorderStyle(9, 5, -4, 1, 15, 4, GOLD, 0, 0xFFD3A650, 0xFF2B1A06, 0);
 			case PLAIN -> new BorderStyle(5, 1, -3, 2, 14, 3, GOLD, GOLD_SHADOW, LEATHER, GOLD, GOLD_SHADOW);
 		};
-	}
-
-	/** The same with gold lettering, which shows over the world where the border is too see-through to carry ink. */
-	BorderStyle overWorld() {
-		return new BorderStyle(width, northOut, northLetter, plateOverlap, plateHeight, plateText, GOLD, GOLD_SHADOW, plate, GOLD, GOLD_SHADOW);
 	}
 
 	/** How far the coordinates plate hangs below the border. */

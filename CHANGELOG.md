@@ -7,6 +7,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 ## Unreleased
 
 - The minimap has a choice of borders: *Open Page*, *Gilt Binding*, *Stitched Leather*, *Old Map Edge*, *Brass Compass* and the *Plain Leather* it had before. *Open Page*, a small version of the open atlas, is the new default. Pick one under *Border* on the Minimap tab of the settings or in the setup guide.
+- The minimap's coordinates and N get a dark outline when its rim is set to 50% or less, so they stay readable over any background.
 
 ## 1.6.0
 

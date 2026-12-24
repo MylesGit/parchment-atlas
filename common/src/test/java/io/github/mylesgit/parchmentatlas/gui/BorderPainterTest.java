@@ -87,6 +87,27 @@ class BorderPainterTest {
 	}
 
 	@Test
+	void theLetteringStandsOutOnASeeThroughPlate() {
+		for (MinimapBorder border : MinimapBorder.values()) {
+			for (boolean night : BOTH) {
+				BorderStyle style = BorderStyle.of(border, night);
+				for (int behind : new int[] {0xFF000000, 0xFFFFFFFF}) {
+					int plate = over(style.plate(), behind, BorderStyle.SOLID);
+					assertTrue(ThemeTest.contrast(style.text(), plate) >= 3, border + " over " + Integer.toHexString(behind));
+				}
+			}
+		}
+		assertTrue(ThemeTest.contrast(BorderStyle.GOLD, BorderStyle.GOLD_SHADOW) >= 4.5, "what fainter ones use instead");
+	}
+
+	/** {@code color} at this alpha over what's behind it. */
+	private static int over(int color, int behind, int alpha) {
+		int mixed = 0xFF;
+		for (int shift = 16; shift >= 0; shift -= 8) mixed = mixed << 8 | ((color >> shift & 0xFF) * alpha + (behind >> shift & 0xFF) * (255 - alpha)) / 255;
+		return mixed;
+	}
+
+	@Test
 	void theNorthBadgeStaysOnTheScreen() {
 		// The minimap keeps 4 pixels clear of the screen's edge, and the badge sticks out over the border.
 		for (MinimapBorder border : MinimapBorder.values()) {
