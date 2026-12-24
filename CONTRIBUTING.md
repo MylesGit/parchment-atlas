@@ -85,6 +85,7 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `MarkerDraftTest` | what the marker editor saves: which coordinates can be read, pasted ones, the height a marker keeps or takes, and whether anything was changed |
 | `LegendTest` | the marker editor's icon list: its sections and search, stepping through it, scrolling, and which icon is at a spot |
 | `NoticeTest`, `NoticeBoardTest` | how long a notice at the bottom of the atlas shows, and which one shows when several came: an undo waits behind a plain notice and comes back |
+| `HelpOverlayTest` | the shortcut list: every key and action it names has its text |
 | `TeleportTest` | the command *Teleport here* sends: `/tp` to a marker's height, onto the surface, or `/spreadplayers` in the Nether and End |
 | `BorderPainterTest` | the minimap's borders: each meets the map without a gap at every size, looks different from the others, and its lettering stands out |
 | `MinimapTest`, `MinimapCanvasTest` | the minimap: every pixel of a round, square or turned one, the rim meeting the map, and which far markers sit on the rim and where |

@@ -20,6 +20,7 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - The settings page fits small windows (640x480, or 1280x720 at GUI scale 3). *Reset This Tab* and *Done* used to run off the bottom.
 - The setup guide fills the book's pages on big monitors: its pictures, the minimaps in them and the space between the rows grow with the page. They used to stop in a narrow column with the rest of the page empty. The last page has room to say what each bookmark is for, too.
 - The setup guide's last page lists `Ctrl+Y` for redo next to `Ctrl+Z`.
+- The shortcut list (`?`) has the marker editor's keys, `→` and `←` for a row's details in the marker list, and Shift-click on the export bookmark. Redo (`Ctrl+Y` or `Ctrl+Shift+Z`) has a line of its own. The list is also larger in most small windows, where it had to shrink.
 
 ## 1.6.0
 

@@ -8,21 +8,28 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
+import java.util.List;
+
 /** The atlas's shortcut list (the ? key): every shortcut, in sections, on a panel over the map. */
 final class HelpOverlay {
 	private HelpOverlay() {
 	}
 
-	/** Every shortcut, as {keys, action} translation keys, in sections: {section key, shortcuts...}. */
-	private static final String[][][] SHORTCUTS = {
+	/**
+	 * Every shortcut, as {keys, action} translation keys, in sections: {section key, shortcuts...}. The sections are
+	 * in the order that splits them most evenly over two columns, so the list stays as large as it can.
+	 */
+	static final String[][][] SHORTCUTS = {
 		{{"map"}, {"pan", "pan"}, {"zoom", "zoom"}, {"space", "center"}, {"brackets", "dimensions"}, {"p", "portals"},
-			{"h", "hide"}, {"k", "lock"}, {"r", "ruler"}, {"shift_r", "measure_here"}, {"c", "copy"}, {"e", "export"}, {"shift_e", "export_view"}, {"enter", "aim_menu"}, {"x", "close_notice"}, {"esc", "cancel"},
+			{"h", "hide"}, {"k", "lock"}, {"r", "ruler"}, {"shift_r", "measure_here"}, {"c", "copy"}, {"e", "export"}, {"shift_e", "export_view"}, {"enter_aim", "aim_menu"}, {"x", "close_notice"}, {"esc", "cancel"},
 			{"question", "help"}},
+		{{"list"}, {"l", "list"}, {"ctrl_f", "search"}, {"type_coords", "go_to"}, {"paste_shared", "add_shared"}, {"list_keys", "list_keys"},
+			{"list_details", "list_details"}, {"shift_enter", "row_menu"}, {"tab", "list_tabs"}},
 		{{"markers"}, {"right_click_map", "spot_menu"}, {"double_click", "add_here"}, {"n", "mark_here"}, {"tab_map", "next_marker"},
 			{"click_marker", "edit_move"}, {"shift_click", "check"}, {"right_click_row", "row_menu"}, {"middle_click", "copy"},
-			{"undo", "undo"}},
-		{{"list"}, {"l", "list"}, {"ctrl_f", "search"}, {"type_coords", "go_to"}, {"paste_shared", "add_shared"}, {"list_keys", "list_keys"},
-			{"shift_enter", "row_menu"}, {"tab", "list_tabs"}},
+			{"undo", "undo"}, {"redo", "redo"}},
+		{{"editor"}, {"editor_icon", "editor_icon"}, {"editor_colored", "editor_colored"}, {"editor_page", "previous_marker"},
+			{"enter", "editor_save"}, {"esc", "editor_cancel"}},
 		// Keys set in Options > Controls: "@" means the key is read from the player's own binding.
 		{{"game"}, {"@open", "open_atlas"}, {"@minimap", "minimap"}, {"@minimap_zoom", "minimap_zoom"}, {"@minimap_enlarge", "minimap_enlarge"}},
 	};
@@ -54,79 +61,94 @@ final class HelpOverlay {
 		return Platform.get().boundKey(mapping).getDisplayName();
 	}
 
-	/** Lines a section takes in the shortcut list: its heading, its shortcuts, and a gap before the next one. */
-	private static int sectionLines(String[][] section) {
-		return section.length + 1;
+	private static final int LINE = 10, PAD = 8, TITLE = 14, KEY_GAP = 8, COLUMN_GAP = 14;
+
+	/** Some sections one below the other: how wide their keys and the whole column are, and how many lines they take. */
+	private record Column(List<String[][]> sections, int keyW, int width, int lines) {
+		static Column of(Font font, List<String[][]> sections) {
+			int keyW = 0, actionW = 0, headingW = 0, lines = -1; // no gap after the last section
+			for (String[][] section : sections) {
+				headingW = Math.max(headingW, font.width(heading(section)));
+				for (int i = 1; i < section.length; i++) {
+					keyW = Math.max(keyW, font.width(helpKey(section[i][0])));
+					actionW = Math.max(actionW, font.width(helpAction(section[i][1])));
+				}
+				lines += section.length + 1; // its heading, its shortcuts and a gap
+			}
+			return new Column(sections, keyW, Math.max(headingW, keyW + KEY_GAP + actionW), lines);
+		}
+
+		void draw(GuiGraphicsExtractor g, Font font, int x, int y) {
+			for (String[][] section : sections) {
+				Component heading = heading(section);
+				g.text(font, heading, x, y, Theme.ink(), false);
+				g.fill(x, y + 9, x + font.width(heading), y + 10, Theme.ink());
+				for (int i = 1; i < section.length; i++) {
+					y += LINE;
+					g.text(font, helpKey(section[i][0]), x, y, Theme.ink(), false);
+					g.text(font, helpAction(section[i][1]), x + keyW + KEY_GAP, y, Theme.inkSoft(), false);
+				}
+				y += 2 * LINE;
+			}
+		}
+	}
+
+	/** The list in one or more columns, and the size of the panel they need. */
+	private record Page(List<Column> columns, int width, int height) {
+		static Page of(Column... columns) {
+			int w = 2 * PAD + (columns.length - 1) * COLUMN_GAP, lines = 0;
+			for (Column c : columns) {
+				w += c.width();
+				lines = Math.max(lines, c.lines());
+			}
+			return new Page(List.of(columns), w, lines * LINE + 2 * PAD + TITLE);
+		}
+
+		/** How much it has to shrink to fit the screen; 1 if it doesn't. */
+		float scale(int screenW, int screenH) {
+			return Math.min(1.0F, Math.min((screenW - 16) / (float) width, (screenH - 16) / (float) height));
+		}
+	}
+
+	private static Component heading(String[][] section) {
+		return Component.translatable("gui.parchment_atlas.help.section." + section[0][0]);
+	}
+
+	private static Component helpAction(String id) {
+		return Component.translatable("gui.parchment_atlas.help.action." + id);
+	}
+
+	/** Two columns, split between the sections where the taller one comes out shortest. */
+	private static Page twoColumns(Font font, List<String[][]> sections) {
+		Page best = null;
+		for (int split = 1; split < sections.size(); split++) {
+			Page page = Page.of(Column.of(font, sections.subList(0, split)), Column.of(font, sections.subList(split, sections.size())));
+			if (best == null || page.height() < best.height()) best = page;
+		}
+		return best;
 	}
 
 	/**
-	 * The shortcut list, centered on the screen, in sections (Map, Markers, Marker list). One column, or two split
-	 * between sections where they come out most even, whichever needs less shrinking; scaled down only if the
-	 * window is too small for it (GUI-scaled windows have the pixels to keep it readable).
+	 * The shortcut list, centered on the screen, in sections. One column or two, whichever needs less shrinking;
+	 * scaled down only if the window is too small for it (GUI-scaled windows have the pixels to keep it readable).
 	 */
 	static void draw(GuiGraphicsExtractor g, Font font, int width, int height) {
+		List<String[][]> sections = List.of(SHORTCUTS);
+		Page page = Page.of(Column.of(font, sections)), two = twoColumns(font, sections);
+		if (two.scale(width, height) > page.scale(width, height) + 0.001F) page = two;
+		float scale = page.scale(width, height);
+		int w = page.width(), h = page.height();
 		Component title = Component.translatable("gui.parchment_atlas.help.title");
-		int keyW = 0, actionW = 0, total = 0;
-		for (String[][] section : SHORTCUTS) {
-			total += sectionLines(section);
-			for (int i = 1; i < section.length; i++) {
-				keyW = Math.max(keyW, font.width(helpKey(section[i][0])));
-				actionW = Math.max(actionW, font.width(Component.translatable("gui.parchment_atlas.help.action." + section[i][1])));
-			}
-		}
-		total--; // no gap after the last section
-		// The two-column split: after the section that makes the taller column shortest.
-		int split = 1, splitRows = Integer.MAX_VALUE;
-		for (int k = 1; k < SHORTCUTS.length; k++) {
-			int first = 0;
-			for (int i = 0; i < k; i++) first += sectionLines(SHORTCUTS[i]);
-			int rows = Math.max(first - 1, total - first);
-			if (rows < splitRows) {
-				split = k;
-				splitRows = rows;
-			}
-		}
-		int lineH = 10, pad = 8, colGap = 14, colW = keyW + 8 + actionW;
-		int availW = width - 16, availH = height - 16;
-		int bestColumns = 1, w = 0, h = 0;
-		float bestScale = 0;
-		for (int columns = 1; columns <= 2; columns++) {
-			int rows = columns == 1 ? total : splitRows;
-			int cw = columns * colW + (columns - 1) * colGap + 2 * pad, ch = rows * lineH + 2 * pad + 14;
-			float scale = Math.min(1.0F, Math.min(availW / (float) cw, availH / (float) ch));
-			if (scale > bestScale + 0.001F) {
-				bestScale = scale;
-				bestColumns = columns;
-				w = cw;
-				h = ch;
-			}
-		}
 		g.pose().pushMatrix();
-		g.pose().translate((width - w * bestScale) / 2.0F, (height - h * bestScale) / 2.0F);
-		g.pose().scale(bestScale, bestScale);
+		g.pose().translate((width - w * scale) / 2.0F, (height - h * scale) / 2.0F);
+		g.pose().scale(scale, scale);
 		g.fill(-1, -1, w + 1, h + 1, Theme.panelBorder());
 		g.fill(0, 0, w, h, Theme.panel());
-		g.text(font, title, (w - font.width(title)) / 2, pad - 2, Theme.ink(), false);
-		int row = 0, col = 0;
-		for (int si = 0; si < SHORTCUTS.length; si++) {
-			if (bestColumns == 2 && si == split) {
-				col = 1;
-				row = 0;
-			} else if (si > 0) {
-				row++; // the gap between sections
-			}
-			String[][] section = SHORTCUTS[si];
-			int cx = pad + col * (colW + colGap);
-			Component heading = Component.translatable("gui.parchment_atlas.help.section." + section[0][0]);
-			int hy = pad + 14 + row * lineH;
-			g.text(font, heading, cx, hy, Theme.ink(), false);
-			g.fill(cx, hy + 9, cx + font.width(heading), hy + 10, Theme.ink());
-			row++;
-			for (int i = 1; i < section.length; i++, row++) {
-				int cy = pad + 14 + row * lineH;
-				g.text(font, helpKey(section[i][0]), cx, cy, Theme.ink(), false);
-				g.text(font, Component.translatable("gui.parchment_atlas.help.action." + section[i][1]), cx + keyW + 8, cy, Theme.inkSoft(), false);
-			}
+		g.text(font, title, (w - font.width(title)) / 2, PAD - 2, Theme.ink(), false);
+		int x = PAD;
+		for (Column column : page.columns()) {
+			column.draw(g, font, x, PAD + TITLE);
+			x += column.width() + COLUMN_GAP;
 		}
 		g.pose().popMatrix();
 	}
