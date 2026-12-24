@@ -146,12 +146,12 @@ final class RegionImages<T> {
 		pending = 0;
 	}
 
-	/** Chunks in this cell changed: every region (at any zoom) that it, or its 2-tile border, touches is out of date. */
+	/** Chunks in this cell changed: every region (at any zoom) that it, or the border it's painted from ({@link TileGrid#BORDER}), touches is out of date. */
 	private void areaChanged(int cellX, int cellZ) {
 		int shift = DimensionAtlas.CHANGE_CELL_SHIFT, last = (1 << shift) - 1;
 		int minX = cellX << shift, minZ = cellZ << shift;
 		entries.forEach((key, entry) -> {
-			int margin = 2 * key.step(), span = RegionPainter.REGION_TILES * key.step();
+			int margin = TileGrid.BORDER * key.step(), span = RegionPainter.REGION_TILES * key.step();
 			if (touches(minX - margin, minX + last + margin, key.regionX(), span) && touches(minZ - margin, minZ + last + margin, key.regionZ(), span)) {
 				entry.changed();
 			}

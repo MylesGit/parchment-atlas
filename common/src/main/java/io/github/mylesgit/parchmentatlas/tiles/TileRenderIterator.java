@@ -16,6 +16,11 @@ public class TileRenderIterator implements Iterator<SubTileQuartet>, Iterable<Su
 	@FunctionalInterface
 	public interface TileSource {
 		@Nullable TileTexture getTile(int chunkX, int chunkZ);
+
+		/** Whether tiles run on into unexplored ground, as into their own kind, instead of drawing their edge there. */
+		default boolean opensToUnexplored() {
+			return false;
+		}
 	}
 
 	private final TileSource tiles;
@@ -145,16 +150,16 @@ public class TileRenderIterator implements Iterator<SubTileQuartet>, Iterable<Su
 		return quartet;
 	}
 
-	private static boolean tilesTo(@Nullable TileTexture tile, @Nullable TileTexture to) {
-		return tile != null && to != null && tile.tiles(to);
+	private boolean tilesTo(@Nullable TileTexture tile, @Nullable TileTexture to) {
+		return tile != null && (to == null ? tiles.opensToUnexplored() : tile.tiles(to));
 	}
 
-	private static boolean tilesToHorizontal(@Nullable TileTexture tile, @Nullable TileTexture to) {
-		return tile != null && to != null && tile.tilesHorizontally(to);
+	private boolean tilesToHorizontal(@Nullable TileTexture tile, @Nullable TileTexture to) {
+		return tile != null && (to == null ? tiles.opensToUnexplored() : tile.tilesHorizontally(to));
 	}
 
-	private static boolean tilesToVertical(@Nullable TileTexture tile, @Nullable TileTexture to) {
-		return tile != null && to != null && tile.tilesVertically(to);
+	private boolean tilesToVertical(@Nullable TileTexture tile, @Nullable TileTexture to) {
+		return tile != null && (to == null ? tiles.opensToUnexplored() : tile.tilesVertically(to));
 	}
 
 	private static void applyTilingHorizontally(SubTile subtile) {

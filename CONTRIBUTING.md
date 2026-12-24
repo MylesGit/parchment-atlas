@@ -67,9 +67,10 @@ Unit tests live in `common/src/test/java` and run in the Fabric build on JUnit 5
 | `DimensionAtlasTest` | the map file format, and following a map's changes |
 | `WorldIdentityTest` | per-world folder names |
 | `WorldMatcherTest`, `WorldAtlasesTest` | finding a world's atlas again under a new address, port, seed, spawn point or save folder; World Atlases' list, Use and Merge bookkeeping |
-| `SheetMasksTest` | reading outlines from tile art (shores, ponds, beaches) |
+| `SheetMasksTest` | reading outlines from tile art (shores, ponds, beaches, rocks): every edge of every coast has one |
+| `TilingRulesTest` | the bundled tiling rules: only seas and rivers are drawn with water art |
 | `BiomeColorsTest` | the colored map: shorelines, blending, the map edge, ink contrast on every biome |
-| `RegionArtTest` | a whole region painted in each map style, in the order the atlas, minimap and export share |
+| `RegionArtTest` | a whole region painted in each map style, in the order the atlas, minimap and export share; coasts up to the torn edge |
 | `RegionImagesTest` | which map regions are painted again when chunks, colors or the map style change, also with two maps of one dimension |
 | `TornEdgeTest`, `BitPlaneTest` | the torn edge: only near the explored border, the same from region to region; and the packed pixel shapes it's made with |
 | `ThemeTest` | the binder shading laid over the colored map |
@@ -118,6 +119,9 @@ The map is drawn from cached region textures. A region's tiles are copied on the
 per tile, which is quick), painted on a few background threads (`RegionPainter`, then `BiomeColors` for the colored
 style; `BackgroundWork.PAINTERS`), and uploaded under a per-frame time budget. When chunks change, only the regions
 touching them repaint. Code that paints runs for several regions at once, so anything it shares must be safe for that.
+
+Before changing tile art or how the map is painted, read [docs/map-drawing.md](docs/map-drawing.md): the drawing
+bugs the map has had, what caused them, and how to keep them from coming back.
 
 ## Save files
 

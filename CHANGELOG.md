@@ -6,6 +6,14 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 
 ## Unreleased
 
+- Rivers, coasts and biome borders keep their outlines where they reach the torn edge of the map. They used to end in bare squares of color there.
+- Stony shores have their shoreline on every side, and no blue flecks between the rocks.
+- Swamps have a shoreline against the sea and rivers, instead of ending in a green square. That goes for the map without *Biome Colors* too.
+- No more stray land-colored pixels in the sea next to beaches and stony shores.
+- Lava's color no longer spills past the rim of some lava lakes.
+- Lava runs right up to the torn edge of the map, with no bare paper in between.
+- The minimap shows the dark sky round the End's islands, as the atlas does, instead of parchment.
+- Zoomed out, colors near freshly explored chunks are always up to date.
 - The minimap has a choice of borders: *Open Page*, *Gilt Binding*, *Stitched Leather*, *Old Map Edge*, *Brass Compass* and the *Plain Leather* it had before. *Open Page*, a small version of the open atlas, is the new default. Pick one under *Border* on the Minimap tab of the settings or in the setup guide.
 - The minimap's coordinates and N get a dark outline when its rim is set to 50% or less, so they stay readable over any background.
 - The settings page fits small windows (640x480, or 1280x720 at GUI scale 3). *Reset This Tab* and *Done* used to run off the bottom.

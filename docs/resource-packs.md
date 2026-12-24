@@ -54,6 +54,8 @@ transparency.
 
 - Blank space past an edge piece's outline is left for the neighbor: a water tile's shore line, or the ragged
   edge of the explored map.
+- An outline has to be a closed line, more than half opaque (130 of 255 or more), with ripples and shading
+  fainter than that. Through a gap or a faint pixel, the tile's color spills out to its square edge.
 - Land art that draws the neighboring water itself (a beach's ripples beyond its sand) should have **`shore`** in
   its file name, like the bundled `sand_shore_water_1.png`. Its ripples are then colored as the sea. Its inner
   corner pieces are always read as its own ground.

@@ -27,13 +27,15 @@ final class PixelOwners {
 	private static final int LAVA_FLECK = 24;
 
 	private final Ground[] tiles;
+	private final boolean tornEdge;
 	/** Per pixel: the index in {@link #tiles} of the tile it belongs to, or {@link #OUTSIDE} or {@link #VOID}. */
 	private final int[] owner = new int[N * N];
 	/** Per tile: whether water owns any pixel in it, and whether any isn't colored ground. Other tiles can be passed over. */
 	private final boolean[] holdsWater, holdsBare;
 
-	private PixelOwners(Ground[] tiles) {
+	private PixelOwners(Ground[] tiles, boolean tornEdge) {
 		this.tiles = tiles;
+		this.tornEdge = tornEdge;
 		holdsWater = new boolean[tiles.length];
 		holdsBare = new boolean[tiles.length];
 		for (int t = 0; t < tiles.length; t++) {
@@ -49,9 +51,11 @@ final class PixelOwners {
 	 * @param mask   from {@link RegionPainter#paint}; without it every pixel belongs to its own tile
 	 * @param pixels the region's art, not yet colored
 	 * @param tiles  the region's tiles and a ring of one ({@link TileGrid#region})
+	 * @param tornEdge the torn edge is drawn afterwards: tiles keep their pixels toward unexplored ground, and the tear
+	 *                 cuts them off
 	 */
-	static PixelOwners of(byte @Nullable [] mask, int[] pixels, Ground[] tiles) {
-		PixelOwners owners = new PixelOwners(tiles);
+	static PixelOwners of(byte @Nullable [] mask, int[] pixels, Ground[] tiles, boolean tornEdge) {
+		PixelOwners owners = new PixelOwners(tiles, tornEdge);
 		if (mask == null) return owners;
 		owners.followOutlines(mask, pixels);
 		owners.adoptLoneShorePixels(pixels);
@@ -168,10 +172,12 @@ final class PixelOwners {
 
 	/** Whose the ground past one side of a quarter-tile is: {@code own}, {@code neighbor}, {@link #OUTSIDE} or {@link #VOID}. */
 	private int beyond(int own, int neighbor) {
-		if (!tiles[neighbor].explored()) return OUTSIDE;
+		if (!tiles[neighbor].explored()) return tornEdge ? own : OUTSIDE;
 		// An uncolored neighbor (the End's void): the color stops at the tile art's outline, like at the map's edge,
 		// so an island's ground follows its drawn coast instead of filling the tile square.
 		if (!tiles[neighbor].colored()) return tiles[own].colored() ? VOID : own;
+		// Water runs on into shore art, which draws the coast inside its own tile: up to there it's all open water.
+		if (tiles[own].surface() == Surface.WATER && SheetMasks.isShore(tiles[neighbor].art())) return own;
 		return tiles[neighbor].surface() != tiles[own].surface() ? neighbor : own;
 	}
 

@@ -39,8 +39,8 @@ public final class RegionPainter {
 	}
 
 	/**
-	 * @param tornEdge tiles at the edge of the explored area are drawn whole, without their edge outline, because
-	 *                 {@link TornEdge} draws the edge instead
+	 * @param tornEdge tiles draw no outline toward unexplored ground, because {@link TornEdge} draws the edge instead
+	 *                 ({@link TileGrid#torn})
 	 */
 	public static int @Nullable [] paint(TileRenderIterator.TileSource source, int regionX, int regionZ, int step,
 	                                     Function<TileTexture, int @Nullable []> sheets, byte @Nullable [] outlineMask, boolean tornEdge) {
@@ -56,7 +56,7 @@ public final class RegionPainter {
 		// every subtile inside the region sees all its neighbors and regions meet without seams.
 		int marginBefore = 2, marginAfter = 1;
 		int offset = marginBefore * 2; // the region's first tile starts this many subtiles into the walk
-		TileRenderIterator walk = new TileRenderIterator(source,
+		TileRenderIterator walk = new TileRenderIterator(tornEdge && source instanceof TileGrid grid ? grid.torn() : source,
 			minChunkX - marginBefore * step, minChunkZ - marginBefore * step,
 			maxChunkX + marginAfter * step, maxChunkZ + marginAfter * step, step);
 		for (SubTileQuartet quartet : walk) {
@@ -66,13 +66,10 @@ public final class RegionPainter {
 				SubTile s = sub;
 				int tileChunkX = minChunkX - marginBefore * step + sub.x / 2 * step;
 				int tileChunkZ = minChunkZ - marginBefore * step + sub.y / 2 * step;
-				if (s.shape != SubTile.Shape.FULL && source instanceof TileGrid grid
-					&& ((outlineMask != null && amongLandOnly(grid, tileChunkX, tileChunkZ, step, s.texture))
-						|| (tornEdge && nextToUnexplored(grid, tileChunkX, tileChunkZ, step) && grid.at(tileChunkX, tileChunkZ).surface() != Surface.LAVA))) {
+				if (s.shape != SubTile.Shape.FULL && source instanceof TileGrid grid && outlineMask != null
+					&& amongLandOnly(grid, tileChunkX, tileChunkZ, step, s.texture, tornEdge)) {
 					// A soft-edged tile among colored land: the colors show the border, so its edge line (a
-					// snowfield's box) would only read as a fence. At the map's edge with the torn edge on, the
-					// tear is the outline. Either way the tile is drawn whole. Lava keeps its rim even at the map's edge,
-					// so its color always stays inside the art.
+					// snowfield's box) would only read as a fence. The tile is drawn whole.
 					s = new SubTile(sub.part);
 					s.texture = sub.texture;
 					s.shape = SubTile.Shape.FULL;
@@ -105,25 +102,17 @@ public final class RegionPainter {
 		}
 	}
 
-	/** Whether any of the 8 tiles round this one is unexplored. */
-	private static boolean nextToUnexplored(TileGrid grid, int chunkX, int chunkZ, int step) {
-		for (int dz = -1; dz <= 1; dz++) {
-			for (int dx = -1; dx <= 1; dx++) {
-				if (!grid.isExplored(chunkX + dx * step, chunkZ + dz * step)) return true;
-			}
-		}
-		return false;
-	}
-
 	/**
 	 * Whether a {@link TileTextures#SOFT_EDGE} tile has only colored land round it. Next to water, the void or
-	 * unexplored ground it keeps its edges, which draw the coast or the map's ragged rim.
+	 * unexplored ground it keeps its edges, which draw the coast or the map's ragged rim; with the torn edge on, the
+	 * tear is the rim, so unexplored ground doesn't count.
 	 */
-	private static boolean amongLandOnly(TileGrid grid, int chunkX, int chunkZ, int step, TileTexture texture) {
+	private static boolean amongLandOnly(TileGrid grid, int chunkX, int chunkZ, int step, TileTexture texture, boolean tornEdge) {
 		if (!TileTextures.softEdge(texture)) return false;
 		for (int dz = -1; dz <= 1; dz++) {
 			for (int dx = -1; dx <= 1; dx++) {
 				Ground tile = grid.at(chunkX + dx * step, chunkZ + dz * step);
+				if (tornEdge && !tile.explored()) continue;
 				if (!tile.colored() || tile.surface() == Surface.WATER) return false;
 			}
 		}

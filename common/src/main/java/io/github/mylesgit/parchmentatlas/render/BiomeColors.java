@@ -43,7 +43,7 @@ public final class BiomeColors {
 			paperOf[t] = PaperInk.paper(color, tile.surface(), tile.style().vividNight(), dark);
 			inkOf[t] = PaperInk.ink(color, paperOf[t], tile.surface(), dark);
 		}
-		PixelOwners owners = PixelOwners.of(outlineMask, pixels, tiles);
+		PixelOwners owners = PixelOwners.of(outlineMask, pixels, tiles, tornEdge);
 		Corners corners = new Corners(tiles, paperOf, inkOf, radius == 0, step);
 		// A quarter of a tile at a time: its pixels share the four tile centers round them.
 		int n = TILES * PX, sub = PX / 2;
@@ -250,7 +250,7 @@ public final class BiomeColors {
 
 		/**
 		 * For unexplored ground: the colored tiles among the four whose paper reaches onto it (land preferred, then
-		 * water), or null if there are none. Lava gives none: its color stays inside its art's rim.
+		 * water, then lava), or null if there are none.
 		 */
 		@Nullable Shades edge() {
 			for (Surface want : EDGE_SURFACES) {
@@ -287,7 +287,7 @@ public final class BiomeColors {
 		}
 	}
 
-	private static final Surface[] EDGE_SURFACES = {Surface.LAND, Surface.WATER};
+	private static final Surface[] EDGE_SURFACES = {Surface.LAND, Surface.WATER, Surface.LAVA};
 
 	/** How many blocks a crisp border's colors take to change (see {@link BiomeStyle#crispBorder}). */
 	private static final float CRISP_BLOCKS = 5;

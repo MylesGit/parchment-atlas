@@ -32,7 +32,15 @@ public final class SheetMasks {
 
 	/** Opacity from which a pixel is part of an outline rather than light shading (ripples, specks). */
 	static final int LINE_ALPHA = 130;
+	/**
+	 * The same for a piece whose outline leaks at {@link #LINE_ALPHA}: a stony shore and lava's rim have a few pixels
+	 * drawn this faint. Not for every piece, as beaches draw waves at this opacity.
+	 */
+	static final int FAINT_LINE_ALPHA = 128;
+	/** Opacity from which a pixel can close the outline of a rock ({@link #rocks}), which is drawn fainter on its land side. */
+	private static final int ROCK_ALPHA = 100;
 	private static final int SUB = 8;
+	private static final boolean[] NO_ROCKS = new boolean[SUB * SUB];
 	private static final Map<int[], byte[]> CACHE = new ConcurrentHashMap<>();
 
 	private SheetMasks() {
@@ -64,23 +72,31 @@ public final class SheetMasks {
 				// Blank space past the outline: any ink is a wall (water art draws its shore line lightly).
 				int[] region = flood(sheet, w, ox, oy, left, top, fromSide, fromEnd, fromCorner, 1);
 				if (region != null) for (int k : region) mask[(oy + k / SUB) * w + ox + k % SUB] |= BLANK;
-				int[] rim = flood(sheet, w, ox, oy, left, top, fromSide, fromEnd, fromCorner, LINE_ALPHA);
-				if (rim != null) {
-					for (int k : rim) mask[(oy + k / SUB) * w + ox + k % SUB] |= PAST_RIM;
-					for (int k : boldStrokesTouching(sheet, w, ox, oy, rim)) mask[(oy + k / SUB) * w + ox + k % SUB] |= PAST_RIM;
+				int wall = LINE_ALPHA;
+				int[] past = flood(sheet, w, ox, oy, left, top, fromSide, fromEnd, fromCorner, wall);
+				// An outer corner that is nothing but ripples has no outline to look for.
+				boolean allRipples = past == null && outerCorner && ripples(sheet, w, ox, oy);
+				if (past == null && !allRipples) {
+					wall = FAINT_LINE_ALPHA;
+					past = flood(sheet, w, ox, oy, left, top, fromSide, fromEnd, fromCorner, wall);
+				}
+				if (past != null) {
+					for (int k : past) mask[(oy + k / SUB) * w + ox + k % SUB] |= PAST_RIM;
+					for (int k : boldStrokesTouching(sheet, w, ox, oy, past, wall, NO_ROCKS)) mask[(oy + k / SUB) * w + ox + k % SUB] |= PAST_RIM;
 				}
 				// Water drawn past a strong outline (shore art): light ripples don't stop this one. Never in an inner
 				// corner: there the water tile on the diagonal draws its own shore, and shore art fills the corner with
 				// its ground (whose texture, a stony shore's rocks or a mangrove's trees, could pass for ripples).
 				if (shape == SubTile.Shape.CONCAVE) continue;
-				int[] drawn = flood(sheet, w, ox, oy, left, top, fromSide, fromEnd, fromCorner, LINE_ALPHA);
-				if (drawn != null && marked(sheet, w, ox, oy, drawn) * 5 >= drawn.length) {
-					for (int k : drawn) mask[(oy + k / SUB) * w + ox + k % SUB] |= DRAWN;
+				if (past != null && marked(sheet, w, ox, oy, past) * 5 >= past.length) {
+					for (int k : past) mask[(oy + k / SUB) * w + ox + k % SUB] |= DRAWN;
 					// The flood stops at bold strokes, but those touching the water it found are the water's drawing
 					// too: heavier waves out at sea, and the shore line itself (so it takes the sea's ink, like a lake
-					// shore does, instead of leaving specks of sand ink in the water).
-					for (int k : boldStrokesTouching(sheet, w, ox, oy, drawn)) mask[(oy + k / SUB) * w + ox + k % SUB] |= DRAWN;
-				} else if (drawn == null && outerCorner && ripples(sheet, w, ox, oy)) {
+					// shore does, instead of leaving specks of sand ink in the water). All but the outline of a rock.
+					int[] strokes = boldStrokesTouching(sheet, w, ox, oy, past, wall, NO_ROCKS);
+					boolean[] rocks = rocks(sheet, w, ox, oy, past, strokes, left, top, fromSide, fromEnd);
+					for (int k : boldStrokesTouching(sheet, w, ox, oy, past, wall, rocks)) mask[(oy + k / SUB) * w + ox + k % SUB] |= DRAWN;
+				} else if (allRipples) {
 					// An outer corner that is nothing but ripples: the water wraps round the shore's corner here.
 					for (int y = 0; y < SUB; y++) for (int x = 0; x < SUB; x++) mask[(oy + y) * w + ox + x] |= ALL_WATER;
 				}
@@ -128,9 +144,10 @@ public final class SheetMasks {
 
 	/**
 	 * Bold strokes (pixels at an outline's opacity, joined corner to corner) that touch a region, followed to their
-	 * ends within the piece: the shore line along the sea, and heavier waves drawn inside it.
+	 * ends within the piece: the shore line along the sea, and heavier waves drawn inside it. Not the outlines of
+	 * {@code rocks}.
 	 */
-	static int[] boldStrokesTouching(int[] sheet, int w, int ox, int oy, int[] region) {
+	static int[] boldStrokesTouching(int[] sheet, int w, int ox, int oy, int[] region, int wall, boolean[] rocks) {
 		boolean[] in = new boolean[SUB * SUB];
 		for (int k : region) in[k] = true;
 		boolean[] taken = new boolean[SUB * SUB];
@@ -139,7 +156,7 @@ public final class SheetMasks {
 		for (int y = 0; y < SUB; y++) {
 			for (int x = 0; x < SUB; x++) {
 				int k = y * SUB + x;
-				if (in[k] || !bold(sheet, w, ox, oy, x, y)) continue;
+				if (in[k] || !bold(sheet, w, ox, oy, x, y, wall) || touches(rocks, x, y)) continue;
 				if (touches(in, x, y)) {
 					taken[k] = true;
 					queue[tail++] = k;
@@ -153,7 +170,7 @@ public final class SheetMasks {
 					int nx = x + dx, ny = y + dy;
 					if (nx < 0 || ny < 0 || nx >= SUB || ny >= SUB) continue;
 					int k = ny * SUB + nx;
-					if (taken[k] || in[k] || !bold(sheet, w, ox, oy, nx, ny)) continue;
+					if (taken[k] || in[k] || !bold(sheet, w, ox, oy, nx, ny, wall) || touches(rocks, nx, ny)) continue;
 					taken[k] = true;
 					queue[tail++] = k;
 				}
@@ -162,8 +179,41 @@ public final class SheetMasks {
 		return java.util.Arrays.copyOf(queue, tail);
 	}
 
-	private static boolean bold(int[] sheet, int w, int ox, int oy, int x, int y) {
-		return (sheet[(oy + y) * w + ox + x] >>> 24) >= LINE_ALPHA;
+	/**
+	 * The insides of the rocks drawn along a stony shore: ground shut in by the strokes along the sea and other lines,
+	 * with no way through to the tile's side of the piece. Rocks are the land's, outlines and all, or their insides would
+	 * be left as flecks of ground in the water.
+	 */
+	private static boolean[] rocks(int[] sheet, int w, int ox, int oy, int[] sea, int[] strokes, boolean left, boolean top, boolean fromSide, boolean fromEnd) {
+		boolean[] seen = new boolean[SUB * SUB];
+		for (int k = 0; k < seen.length; k++) seen[k] = bold(sheet, w, ox, oy, k % SUB, k / SUB, ROCK_ALPHA);
+		for (int k : sea) seen[k] = true;
+		for (int k : strokes) seen[k] = true;
+		int innerX = left ? SUB - 1 : 0, innerY = top ? SUB - 1 : 0;
+		int[] queue = new int[SUB * SUB];
+		int tail = 0;
+		for (int k = 0; k < SUB * SUB; k++) {
+			// From a straight edge's far row or column, or from a corner's innermost pixel.
+			if (seen[k] || (fromSide && k % SUB != innerX) || (fromEnd && k / SUB != innerY)) continue;
+			seen[k] = true;
+			queue[tail++] = k;
+		}
+		for (int head = 0; head < tail; head++) {
+			int x = queue[head] % SUB, y = queue[head] / SUB;
+			for (int d = 0; d < 4; d++) {
+				int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0);
+				if (nx < 0 || ny < 0 || nx >= SUB || ny >= SUB || seen[ny * SUB + nx]) continue;
+				seen[ny * SUB + nx] = true;
+				queue[tail++] = ny * SUB + nx;
+			}
+		}
+		boolean[] rocks = new boolean[SUB * SUB];
+		for (int k = 0; k < rocks.length; k++) rocks[k] = !seen[k];
+		return rocks;
+	}
+
+	private static boolean bold(int[] sheet, int w, int ox, int oy, int x, int y, int wall) {
+		return (sheet[(oy + y) * w + ox + x] >>> 24) >= wall;
 	}
 
 	private static boolean touches(boolean[] in, int x, int y) {
