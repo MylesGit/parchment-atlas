@@ -131,7 +131,7 @@ final class SetupGuide extends PageScreen {
 	private void addMinimapPage(SetupLayout l) {
 		AtlasConfig c = AtlasConfig.get();
 		SetupPreviews art = previews;
-		List<Entry> entries = List.of(new Entry("size", Settings.MINIMAP_SIZE), new Entry("zoom", Settings.MINIMAP_ZOOM),
+		List<Entry> entries = List.of(new Entry("border", Settings.MINIMAP_BORDER), new Entry("size", Settings.MINIMAP_SIZE), new Entry("zoom", Settings.MINIMAP_ZOOM),
 			new Entry("corner", Settings.MINIMAP_CORNER), new Entry("rotation", Settings.MINIMAP_ROTATE), new Entry("coordinates", Settings.MINIMAP_COORDINATES));
 		int w = l.shapeWidth();
 		// The pictures' names count with the pictures.

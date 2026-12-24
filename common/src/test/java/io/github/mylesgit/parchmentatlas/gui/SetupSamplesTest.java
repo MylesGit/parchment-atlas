@@ -1,5 +1,6 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
+import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -71,6 +72,16 @@ class SetupSamplesTest {
 				before = shown;
 				assertEquals(shown, SetupSamples.minimap(w, h, size, true, true, false).size(), "without the coordinates");
 			}
+		}
+	}
+
+	@Test
+	void theMinimapsBorderStaysInThePicture() {
+		for (int[] picture : new int[][] {{27, 27}, {44, 32}, {51, 35}, {53, 38}, {70, 51}}) {
+			int margin = SetupSamples.minimap(picture[0], picture[1], 2, true, true, true).x();
+			double widest = 0;
+			for (AtlasConfig.MinimapBorder b : AtlasConfig.MinimapBorder.values()) widest = Math.max(widest, BorderStyle.of(b, false).width());
+			assertTrue(widest / SetupSamples.borderShrink(picture[0], picture[1]) <= margin, picture[0] + "x" + picture[1]);
 		}
 	}
 

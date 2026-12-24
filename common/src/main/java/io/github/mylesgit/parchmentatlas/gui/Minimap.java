@@ -16,7 +16,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
@@ -32,12 +31,6 @@ import java.util.List;
  */
 public final class Minimap {
 	private static final int EDGE = 4;
-	/** The leather rim around the map, like the book's cover: dark edge, leather, a tooled line, dark inner edge. */
-	private static final int RIM = 5;
-	/** How far the coordinates plate hangs below the rim. */
-	private static final int PLATE_BELOW = 12;
-	private static final int LEATHER_EDGE = 0xFF1C0F00, LEATHER_LIGHT = 0xFF75321E, LEATHER = 0xFF5F2513, LEATHER_DARK = 0xFF4C1A0B,
-		TOOLING = 0xFF6E2F1A, GOLD = 0xFFE9C77B, GOLD_SHADOW = 0xFF2A1206;
 	/** Marker icons are drawn at this fraction of their texture size (times the Marker Size setting). */
 	private static final float MARKER_SCALE = 0.4F;
 	/** How far beyond the visible area map regions are painted ahead of time, in blocks. */
@@ -63,20 +56,22 @@ public final class Minimap {
 		DimensionAtlas atlas = ParchmentAtlas.currentDimension();
 		if (storage == null || atlas == null) return;
 
+		BorderStyle border = MinimapRim.style();
+		int rim = border.width(), plateBelow = border.plateBelow();
 		int size = AtlasConfig.MINIMAP_SIZES[config.minimapSize];
 		int screenW = minecraft.getWindow().getGuiScaledWidth(), screenH = minecraft.getWindow().getGuiScaledHeight();
 		// Held, the enlarge key doubles the map (as far as the screen has room), for a quick wider look.
 		if (ParchmentAtlas.minimapEnlargeKey != null && ParchmentAtlas.minimapEnlargeKey.isDown()) {
-			size = Math.max(size, Math.min(size * 2, Math.min(screenW, screenH) - 2 * (EDGE + RIM) - PLATE_BELOW - 20));
+			size = Math.max(size, Math.min(size * 2, Math.min(screenW, screenH) - 2 * (EDGE + rim) - plateBelow - 20));
 		}
 		boolean left = config.minimapCorner == AtlasConfig.MinimapCorner.TOP_LEFT || config.minimapCorner == AtlasConfig.MinimapCorner.BOTTOM_LEFT;
 		boolean top = config.minimapCorner == AtlasConfig.MinimapCorner.TOP_LEFT || config.minimapCorner == AtlasConfig.MinimapCorner.TOP_RIGHT;
-		int labelH = config.minimapCoordinates ? PLATE_BELOW : 0;
-		int x0 = left ? EDGE + RIM : screenW - EDGE - RIM - size;
+		int labelH = config.minimapCoordinates ? plateBelow : 0;
+		int x0 = left ? EDGE + rim : screenW - EDGE - rim - size;
 		// Debug entries set to "always on" (F3 + F5) show at the top of the screen without F3: the minimap moves
 		// below them rather than hiding or sitting under their text. Most entries are one line each.
 		int debugLines = top ? Math.min(10, minecraft.debugEntries.getCurrentlyEnabled().size()) : 0;
-		int y0 = top ? EDGE + RIM + (debugLines > 0 ? debugLines * 9 + 4 : 0) : screenH - EDGE - RIM - size - labelH;
+		int y0 = top ? EDGE + rim + (debugLines > 0 ? debugLines * 9 + 4 : 0) : screenH - EDGE - rim - size - labelH;
 		boolean round = config.minimapShape == AtlasConfig.MinimapShape.CIRCLE;
 
 		double px = Mth.lerp(partial, player.xo, player.getX());
@@ -88,48 +83,27 @@ public final class Minimap {
 		// With Reduce Motion the map stays north-up: a turning map is a lot of movement at the edge of your eye.
 		boolean rotate = config.minimapRotate && !VanillaOptions.reduceMotion();
 		double turn = rotate ? Math.PI - Math.toRadians(yaw) : 0;
-		// Opacity: the leather (rim, north notch, coordinates plate) and the map inside each have their own. The
+		// Opacity: the rim (border, north badge, coordinates plate) and the map inside each have their own. The
 		// arrow, markers and lettering stay solid, so what the map tells you never fades with its decoration.
 		int rimAlpha = alpha(config.minimapRimOpacity), mapAlpha = alpha(config.minimapMapOpacity);
 		View view = new View(x0, y0, size, round, px, pz, blocksPerPixel, gs, turn);
 
-		drawRim(g, view, rimAlpha);
+		MinimapRim.draw(g, view, rimAlpha);
 		int paper = paper();
 		if (mapAlpha == 0xFF && !round) g.fill(x0, y0, x0 + size, y0 + size, paper);
 		drawTiles(g, view, atlas, paper, mapAlpha);
 		drawMarkers(g, view, storage, ParchmentAtlas.dimensionId(minecraft.level));
 		drawPlayer(g, view, rotate ? 180.0F : yaw);
-		drawNorth(g, view, rimAlpha);
+		MinimapRim.drawNorth(g, minecraft.font, view, rimAlpha);
 		if (config.minimapCoordinates) {
-			// The coordinates on a leather plate hanging under the rim, lettered in gold like the book's spine.
 			String text = Mth.floor(player.getX()) + ", " + Mth.floor(player.getY()) + ", " + Mth.floor(player.getZ());
-			int w = minecraft.font.width(text);
-			int lx = x0 + (size - w) / 2, top0 = y0 + size + 3, bottom = top0 + 13;
-			// Fills that don't overlap, so a see-through plate is one even shade.
-			g.fill(lx - 7, top0, lx - 6, bottom + 1, fade(LEATHER_EDGE, rimAlpha));
-			g.fill(lx + w + 6, top0, lx + w + 7, bottom + 1, fade(LEATHER_EDGE, rimAlpha));
-			g.fill(lx - 6, bottom, lx + w + 6, bottom + 1, fade(LEATHER_EDGE, rimAlpha));
-			g.fill(lx - 6, top0, lx + w + 6, bottom - 1, fade(LEATHER, rimAlpha));
-			g.fill(lx - 6, bottom - 1, lx + w + 6, bottom, fade(LEATHER_DARK, rimAlpha));
-			gold(g, minecraft, text, lx, top0 + 3);
+			MinimapRim.drawCoordinates(g, minecraft.font, view, text, rimAlpha);
 		}
 	}
 
 	/** A percent setting as an alpha, 0-255. */
 	private static int alpha(int percent) {
 		return Math.clamp(Math.round(percent * 2.55F), 0, 255);
-	}
-
-	/** An opaque color made {@code alpha} see-through. */
-	private static int fade(int color, int alpha) {
-		return color & 0xFFFFFF | alpha << 24;
-	}
-
-	/** Gold lettering with a dark shadow, as tooled into leather. */
-	private static void gold(GuiGraphicsExtractor g, Minecraft minecraft, String text, int x, int y) {
-		Component c = Component.literal(text);
-		g.text(minecraft.font, c, x + 1, y + 1, GOLD_SHADOW, false);
-		g.text(minecraft.font, c, x, y, GOLD, false);
 	}
 
 	/**
@@ -183,7 +157,7 @@ public final class Minimap {
 		/**
 		 * The one circle every layer of a round map is cut from: for a circle of radius {@code r} round the map's
 		 * middle, the left and right edge (whole GUI pixels, right exclusive) on one GUI row, or null if the row
-		 * misses it. The leather rings, the paper and the map art all use this, so their edges meet exactly and stay
+		 * misses it. The border's bands, the paper and the map art all use this, so their edges meet exactly and stay
 		 * put while the map scrolls under them.
 		 */
 		int @Nullable [] chord(double r, int row) {
@@ -388,57 +362,5 @@ public final class Minimap {
 
 	private static void drawPlayer(GuiGraphicsExtractor g, View v, float yaw) {
 		PlayerArrow.draw(g, (float) v.cx(), (float) v.cy(), yaw, 1.0F, 0xFF);
-	}
-
-	/**
-	 * The leather rim, drawn before the paper (the paper and the map cover its middle): dark edge, light leather,
-	 * leather, a tooled line, dark inner edge, as bands that don't overlap, so a see-through rim is still the same
-	 * leather. A round map's is {@link MinimapRim}.
-	 */
-	private static void drawRim(GuiGraphicsExtractor g, View v, int alpha) {
-		if (alpha == 0) return;
-		int[] colors = {LEATHER_EDGE, LEATHER_LIGHT, LEATHER, TOOLING, LEATHER_EDGE};
-		if (!v.round()) {
-			int x0 = v.x0(), y0 = v.y0(), x1 = x0 + v.size(), y1 = y0 + v.size();
-			for (int i = 0; i < colors.length; i++) {
-				int out = RIM - i, trim = i == 0 ? 1 : 0; // the outer edge leaves its corner pixels off: rounded corners
-				int side = fade(colors[i], alpha);
-				// Light catches the top and sides of the light leather band, shadow sits along its bottom.
-				int bottom = fade(i == 1 ? LEATHER_DARK : colors[i], alpha);
-				g.fill(x0 - out + trim, y0 - out, x1 + out - trim, y0 - out + 1, side);
-				g.fill(x0 - out + trim, y1 + out - 1, x1 + out - trim, y1 + out, bottom);
-				g.fill(x0 - out, y0 - out + 1, x0 - out + 1, y1 + out - 1, side);
-				g.fill(x1 + out - 1, y0 - out + 1, x1 + out, y1 + out - 1, side);
-			}
-			return;
-		}
-		MinimapRim.draw(g, v, colors, alpha);
-	}
-
-	/**
-	 * A gold N on a small leather notch set into the rim: at the top, or, on a map that turns with you, wherever
-	 * north is.
-	 */
-	private static void drawNorth(GuiGraphicsExtractor g, View v, int alpha) {
-		Minecraft minecraft = Minecraft.getInstance();
-		int cx = (int) Math.round(v.cx()), top = v.y0() - 7;
-		if (v.turn() != 0) {
-			// North (straight up the unturned map) turned with the map, out to the rim.
-			double nx = Math.sin(v.turn()), ny = -Math.cos(v.turn());
-			double[] at = MapText.rimPoint(nx, ny, v.radius() + 1, v.round());
-			cx = (int) Math.round(v.cx() + at[0]);
-			top = (int) Math.round(v.cy() + at[1]) - 6;
-		}
-		if (alpha > 0) {
-			// Edge, light top line and leather as fills that don't overlap, so a see-through notch is even.
-			int edge = fade(LEATHER_EDGE, alpha);
-			g.fill(cx - 5, top, cx + 5, top + 1, edge);
-			g.fill(cx - 5, top + 11, cx + 5, top + 12, edge);
-			g.fill(cx - 5, top + 1, cx - 4, top + 11, edge);
-			g.fill(cx + 4, top + 1, cx + 5, top + 11, edge);
-			g.fill(cx - 4, top + 1, cx + 4, top + 2, fade(LEATHER_LIGHT, alpha));
-			g.fill(cx - 4, top + 2, cx + 4, top + 11, fade(LEATHER, alpha));
-		}
-		gold(g, minecraft, "N", cx - minecraft.font.width("N") / 2, top + 3);
 	}
 }

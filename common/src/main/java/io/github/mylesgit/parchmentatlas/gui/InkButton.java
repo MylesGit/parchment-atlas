@@ -33,6 +33,11 @@ public class InkButton extends PageButton {
 		return Theme.dark() ? 0xFFFF8A80 : 0xFF861A14;
 	}
 
+	/** The top of its text. */
+	protected int textY() {
+		return getY() + (getHeight() - 8) / 2;
+	}
+
 	@Override
 	protected void draw(GuiGraphicsExtractor g) {
 		Font font = Minecraft.getInstance().font;
@@ -48,7 +53,7 @@ public class InkButton extends PageButton {
 			g.fill(bx, by, bx + 1, by + box, ink);
 			g.fill(bx + box - 1, by, bx + box, by + box, ink);
 			if (checked) g.fill(bx + 2, by + 2, bx + box - 2, by + box - 2, ink);
-			g.text(font, getMessage(), bx + box + 4, y0 + (getHeight() - 8) / 2, ink, false);
+			g.text(font, getMessage(), bx + box + 4, textY(), ink, false);
 			return;
 		}
 		g.fill(x0, y0, x1, y1, lit ? Theme.selected() : Theme.hover());
@@ -59,6 +64,6 @@ public class InkButton extends PageButton {
 		g.fill(x1 - 1, y0, x1, y1, border);
 		Component text = getMessage();
 		int w = font.width(text);
-		g.text(font, text, x0 + (getWidth() - w) / 2, y0 + (getHeight() - 8) / 2, ink, false);
+		g.text(font, text, x0 + (getWidth() - w) / 2, textY(), ink, false);
 	}
 }

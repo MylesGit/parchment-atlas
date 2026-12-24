@@ -214,7 +214,6 @@ final class SetupPreviews implements AutoCloseable {
 
 	// ---- minimap -----------------------------------------------------------------------------------------------------
 
-	private static final int LEATHER = 0xFF5F2513, GOLD = 0xFFE9C77B;
 	/** Which way you face in the picture: north-east, so a map that turns with you is turned. */
 	private static final float YAW = -140;
 	/** The block in the middle of the minimap: well inside its region at every zoom. */
@@ -243,17 +242,15 @@ final class SetupPreviews implements AutoCloseable {
 		int gs = Math.max(1, (int) Math.round(guiScale()));
 		Minimap.View view = new Minimap.View(x0, y0, size, round, MINIMAP_X, MINIMAP_Z, AtlasConfig.MINIMAP_ZOOMS[c.minimapZoom], gs,
 			turns ? Math.PI - Math.toRadians(YAW) : 0);
-		for (int row = y0 - 1; row <= y0 + size; row++) {
-			int[] rim = round ? view.chord(size / 2.0 + 1, row) : new int[] {x0 - 1, x0 + size + 1};
-			if (rim != null) g.fill(rim[0], row, rim[1], row + 1, LEATHER);
-		}
+		MinimapRim.drawSmall(g, view, SetupSamples.borderShrink(w, h));
 		minimaps.computeIfAbsent(shape, MinimapArt::new).draw(g, view, country);
 		PlayerArrow.draw(g, x0 + size / 2.0F, y0 + size / 2.0F, turns ? 180 : YAW, 0.6F, 0xFF);
 		if (c.minimapCoordinates) {
-			// The coordinates plate, too small to read: gold marks on leather.
+			// The coordinates plate, too small to read: marks in its lettering's color.
+			BorderStyle style = MinimapRim.style();
 			int marks = size < 12 ? 2 : 3, half = 1 + 2 * marks, px = x0 + size / 2 - half, py = y0 + size + 2;
-			g.fill(px, py, px + 2 * half, py + 3, LEATHER);
-			for (int i = 0; i < marks; i++) g.fill(px + 2 + 4 * i, py + 1, px + 4 + 4 * i, py + 2, GOLD);
+			g.fill(px, py, px + 2 * half, py + 3, style.plate());
+			for (int i = 0; i < marks; i++) g.fill(px + 2 + 4 * i, py + 1, px + 4 + 4 * i, py + 2, style.text());
 		}
 	}
 
@@ -298,5 +295,6 @@ final class SetupPreviews implements AutoCloseable {
 		if (edge != null) edge.close();
 		edge = null;
 		for (MinimapArt art : minimaps.values()) art.release();
+		MinimapRim.releaseSmall();
 	}
 }

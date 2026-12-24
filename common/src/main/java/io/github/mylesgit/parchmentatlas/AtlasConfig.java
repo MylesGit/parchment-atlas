@@ -31,6 +31,9 @@ public final class AtlasConfig {
 
 	public enum MinimapShape { SQUARE, CIRCLE }
 
+	/** The minimap's borders: the open book, tooled, sewn or plain leather, the edge of an old printed map, a brass compass. */
+	public enum MinimapBorder { OPEN_PAGE, GILT, STITCHED, MAP_EDGE, BRASS, PLAIN }
+
 	public enum MinimapCorner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 
 	/** Minimap sizes in GUI pixels, and how many blocks one GUI pixel shows at each zoom. */
@@ -40,7 +43,7 @@ public final class AtlasConfig {
 	public static final int[] BOOK_SIZES = {70, 80, 90, 95, 100};
 	/** Minimap opacity choices, in percent: the map inside the rim, and the rim itself, are set apart. */
 	public static final int[] MINIMAP_OPACITIES = {25, 50, 75, 100};
-	/** The rim can go all the way: no leather at all. */
+	/** The rim can go all the way: no border at all. */
 	public static final int[] MINIMAP_RIM_OPACITIES = {0, 25, 50, 75, 100};
 	/** Marker name sizes on the map, in percent of the normal size. */
 	public static final int[] LABEL_SIZES = {100, 150, 200};
@@ -102,6 +105,7 @@ public final class AtlasConfig {
 	public boolean bookCrease = true;
 	public boolean minimap = false;
 	public MinimapShape minimapShape = MinimapShape.SQUARE;
+	public MinimapBorder minimapBorder = MinimapBorder.OPEN_PAGE;
 	/** Index into {@link #MINIMAP_SIZES}. */
 	public int minimapSize = 1;
 	/** Index into {@link #MINIMAP_ZOOMS}. */
@@ -125,7 +129,7 @@ public final class AtlasConfig {
 	public boolean crosshairSnap = true;
 	/** How solid the minimap's map is, in percent (one of {@link #MINIMAP_OPACITIES}). */
 	public int minimapMapOpacity = 100;
-	/** How solid the minimap's leather rim is, in percent (one of {@link #MINIMAP_RIM_OPACITIES}). */
+	/** How solid the minimap's rim (its border, the north badge and the coordinates plate) is, in percent (one of {@link #MINIMAP_RIM_OPACITIES}). */
 	public int minimapRimOpacity = 100;
 
 	private static AtlasConfig instance = new AtlasConfig();

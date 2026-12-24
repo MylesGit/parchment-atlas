@@ -28,6 +28,8 @@ Textures created by Hunternif and lumiscosity, via Antique Atlas 4, unless liste
   (MylesGit), drawn in the Antique Atlas palette.
 - Bookmark icons `gui/icons/lock_markers` and `gui/icons/unlock_markers` are new for Parchment Atlas (MylesGit), drawn
   in the Antique Atlas palette.
+- `gui/minimap_page_edge` is cut from the Antique Atlas 4 book textures (`gui/book_fullscreen` and
+  `gui/book_frame_fullscreen`, Hunternif and lumiscosity).
 - `gui/compass_rose`, `gui/player_ink` and `gui/player_halo` are new for Parchment Atlas (MylesGit), drawn in the
   Antique Atlas palette.
 - The Nether wastes' `biome/nether/quartz/nether_quartz_1` to `_8` (quartz gems) and `biome/nether/magma/nether_magma_1`

@@ -41,7 +41,7 @@ servers. Nothing is installed or sent server-side.
   back to a cave entrance. It fades out toward its older end; set how far back it reaches, show the last three
   sessions (older ones fainter), pick its color, or turn it off.
 - **Scale bar and ruler** for measuring distances in blocks and chunks.
-- **Minimap.** An optional parchment minimap in a corner of the screen, square or round, north up or turning with you, with your markers on it; the nearest five past its edge wait on the rim with an ink pointer showing the way, smaller when far off. It steps aside while F1 or F3 is on.
+- **Minimap.** An optional parchment minimap in a corner of the screen, square or round, in one of six borders, north up or turning with you, with your markers on it; the nearest five past its edge wait on the rim with an ink pointer showing the way, smaller when far off. It steps aside while F1 or F3 is on.
 - **Links in chat.** When someone shares a marker in chat (`Iron Mine (412, -88)`), it becomes a link: click it to add the marker to your atlas.
 - **Share your map.** *Share Map* saves your explored map and markers as one file; a friend drops it onto their atlas to fill in what they haven't explored.
 - **Export as PNG.** Saves your whole explored dimension, with markers, as an image.
@@ -128,12 +128,13 @@ Settings are on five tabs, with *Reset This Tab* at the bottom (it asks for a se
 | Minimap | Minimap | on / off (or give *Show/Hide Minimap* a key in Controls) |
 | Minimap | Shape | Square, Circle |
 | Minimap | Size | Small, Medium, Large |
+| Minimap | Border | Open Page (a small open atlas), Gilt Binding, Stitched Leather, Old Map Edge, Brass Compass, Plain Leather |
 | Minimap | Zoom | ×2, ×1, ×1/2, ×1/4 |
 | Minimap | Corner | Top Left, Top Right, Bottom Left, Bottom Right |
 | Minimap | Coordinates | on / off: your x, y, z under the minimap |
 | Minimap | Rotation | North Up, With You (turns so the way you face is up) |
 | Minimap | Minimap Map | 25%, 50%, 75%, 100%: how solid the map inside the rim is |
-| Minimap | Minimap Rim | 0%, 25%, 50%, 75%, 100%: how solid the leather rim is (0% hides it) |
+| Minimap | Minimap Rim | 0%, 25%, 50%, 75%, 100%: how solid the border, the N and the coordinates plate are (0% hides them) |
 
 Settings are stored in `config/parchment_atlas.json`.
 
