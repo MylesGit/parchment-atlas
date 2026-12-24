@@ -432,11 +432,11 @@ final class BorderPainter {
 				double diagonal = Math.abs(Math.toDegrees(turn) % 90 - 45) / 180 * Math.PI * middle;
 				if (diagonal >= 10) dot(turn, 4.6, 0, GOLD_MID);
 			}
-			for (int[] at : diagonals(4)) {
+			for (int[] at : diagonals(4.5, 5)) {
 				for (int y = 0; y < 5; y++) {
 					for (int x = 0; x < 5; x++) {
 						char c = LOZENGE[y].charAt(x);
-						if (c != '.') pixels[(at[1] - 2 + y) * side + at[0] - 2 + x] = c == 'G' ? GOLD : c == 'g' ? GOLD_MID : LEATHER;
+						if (c != '.') pixels[(at[1] + y) * side + at[0] + x] = c == 'G' ? GOLD : c == 'g' ? GOLD_MID : LEATHER;
 					}
 				}
 			}
@@ -455,9 +455,9 @@ final class BorderPainter {
 					dot(i * Math.PI / 2, band + 0.5, 0, GOLD);
 				}
 			}
-			for (int[] at : diagonals(2)) {
+			for (int[] at : diagonals(3, 4)) {
 				for (int y = 0; y < 4; y++) {
-					for (int x = 0; x < 4; x++) pixels[(at[1] - 2 + y) * side + at[0] - 2 + x] = screw(x, y);
+					for (int x = 0; x < 4; x++) pixels[(at[1] + y) * side + at[0] + x] = screw(x, y);
 				}
 			}
 		}
@@ -469,10 +469,11 @@ final class BorderPainter {
 			pixels[y * side + x] = color;
 		}
 
-		/** The four spots of the ring's diagonals, in this band. */
-		private int[][] diagonals(int band) {
-			double r = (size / 2.0 + width - band - 0.5) * Math.sqrt(0.5), mid = side / 2.0;
-			int near = (int) (mid - r), far = (int) (mid + r);
+		/** The top left corners of a piece {@code across} pixels wide, centered {@code in} from the ring's outer edge on each of its diagonals. */
+		private int[][] diagonals(double in, int across) {
+			double r = (size / 2.0 + width - in) * Math.sqrt(0.5);
+			// The far ones mirror the near ones, so all four sit the same way whether the piece is odd or even.
+			int near = (int) Math.round(side / 2.0 - r - across / 2.0), far = side - across - near;
 			return new int[][] {{near, near}, {far, near}, {near, far}, {far, far}};
 		}
 	}
