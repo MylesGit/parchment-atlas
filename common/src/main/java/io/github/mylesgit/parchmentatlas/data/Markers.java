@@ -73,6 +73,7 @@ public final class Markers {
 	private final ArrayDeque<Step> undo = new ArrayDeque<>();
 	private final ArrayDeque<Change> redo = new ArrayDeque<>();
 	private boolean dirty;
+	private int version;
 
 	// ---- reading ------------------------------------------------------------------------------------------------------
 
@@ -89,6 +90,11 @@ public final class Markers {
 		return with;
 	}
 
+	/** Goes up whenever a marker anywhere is added, changed or removed, so readers can tell what they made from the lists still holds. */
+	public int version() {
+		return version;
+	}
+
 	/** A copy of every dimension's markers, e.g. for a marker file. */
 	public Map<Identifier, List<Marker>> snapshot() {
 		Map<Identifier, List<Marker>> copy = new HashMap<>();
@@ -100,7 +106,7 @@ public final class Markers {
 
 	public void add(Identifier dimension, Marker marker) {
 		list(dimension).add(marker);
-		dirty = true;
+		changed();
 		record(new Change(Kind.ADD, dimension, null, marker, Map.of()));
 	}
 
@@ -137,7 +143,7 @@ public final class Markers {
 			if (fresh.isEmpty()) continue;
 			list.addAll(fresh);
 			added.put(e.getKey(), List.copyOf(fresh));
-			dirty = true;
+			changed();
 		}
 		if (!added.isEmpty()) {
 			Map.Entry<Identifier, List<Marker>> first = added.entrySet().iterator().next();
@@ -155,9 +161,9 @@ public final class Markers {
 
 	/** Adds a death marker; with {@code latestOnly}, every other death marker goes first. */
 	public void addDeath(Identifier dimension, Marker marker, boolean latestOnly) {
-		if (latestOnly) for (List<Marker> list : markers.values()) if (list.removeIf(Marker::death)) dirty = true;
+		if (latestOnly) for (List<Marker> list : markers.values()) if (list.removeIf(Marker::death)) changed();
 		list(dimension).add(marker);
-		dirty = true;
+		changed();
 	}
 
 	/**
@@ -177,11 +183,13 @@ public final class Markers {
 	/** Puts a marker read from the markers file in place. */
 	void load(Identifier dimension, Marker marker) {
 		list(dimension).add(marker);
+		version++;
 	}
 
 	/** Drops everything loaded, e.g. when the file turned out to be unreadable halfway through. */
 	void clear() {
 		markers.clear();
+		version++;
 	}
 
 	// ---- history -----------------------------------------------------------------------------------------------------
@@ -268,12 +276,17 @@ public final class Markers {
 		return markers.computeIfAbsent(dimension, d -> new ArrayList<>());
 	}
 
+	private void changed() {
+		dirty = true;
+		version++;
+	}
+
 	/** Adds a marker back unless one with its id is already there. */
 	private void put(Identifier dimension, Marker marker) {
 		List<Marker> list = list(dimension);
 		for (Marker m : list) if (m.id().equals(marker.id())) return;
 		list.add(marker);
-		dirty = true;
+		changed();
 	}
 
 	/** Replaces the marker with {@code replacement}'s id; returns false (and does nothing) if it's gone. */
@@ -283,7 +296,7 @@ public final class Markers {
 		for (int i = 0; i < list.size(); i++) {
 			if (list.get(i).id().equals(replacement.id())) {
 				list.set(i, replacement);
-				dirty = true;
+				changed();
 				return true;
 			}
 		}
@@ -292,6 +305,6 @@ public final class Markers {
 
 	private void remove(Identifier dimension, Marker marker) {
 		List<Marker> list = markers.get(dimension);
-		if (list != null && list.removeIf(m -> m.id().equals(marker.id()))) dirty = true;
+		if (list != null && list.removeIf(m -> m.id().equals(marker.id()))) changed();
 	}
 }

@@ -1260,9 +1260,10 @@ public class AtlasScreen extends PageScreen {
 		if (partner == null) return;
 		double factor = PortalOverlay.factor(dimension);
 		float scale = markerScale() * 0.85F;
+		MapView view = view();
 		for (Marker marker : storage.markers().in(partner)) {
-			double mx = worldToBookX((marker.x() + 0.5) * factor);
-			double my = worldToBookY((marker.z() + 0.5) * factor);
+			double mx = view.worldToBookX((marker.x() + 0.5) * factor);
+			double my = view.worldToBookY((marker.z() + 0.5) * factor);
 			if (!nearMap(mx, my)) continue;
 			float brightness = marker == hovered ? 0.85F : isPortal(marker) ? 0.65F : 0.5F;
 			MarkerTextures.get(marker.icon()).draw(g, (float) mx, (float) my, scale, marker.colored(), brightness);
@@ -1276,8 +1277,9 @@ public class AtlasScreen extends PageScreen {
 		double factor = PortalOverlay.factor(dimension);
 		double bestDistance = 12 * markerScale() * 0.85F;
 		Marker best = null;
+		MapView view = view();
 		for (Marker m : storage.markers().in(partner)) {
-			double d = Math.hypot(worldToBookX((m.x() + 0.5) * factor) - bx, worldToBookY((m.z() + 0.5) * factor) - by);
+			double d = Math.hypot(view.worldToBookX((m.x() + 0.5) * factor) - bx, view.worldToBookY((m.z() + 0.5) * factor) - by);
 			if (d < bestDistance) {
 				best = m;
 				bestDistance = d;
@@ -1320,6 +1322,7 @@ public class AtlasScreen extends PageScreen {
 
 	/** Where this frame's markers go. Clicks between frames read the last one, which is what was on screen. */
 	private MarkerLayout markerLayout = MarkerLayout.EMPTY;
+	private final LastLayout lastLayout = new LastLayout();
 
 	/** Names show under markers always, or once zoomed in past the default, per the Marker Labels setting. */
 	private boolean labelsShown() {
@@ -1348,18 +1351,19 @@ public class AtlasScreen extends PageScreen {
 	private MarkerLayout layoutMarkers(List<Marker> markers) {
 		if (markersHidden) return MarkerLayout.EMPTY;
 		float scale = markerScale();
+		MapView view = view();
 		List<MarkerLayout.Placed> placed = new ArrayList<>();
 		for (Marker marker : markers) {
 			boolean moving = isMoving(marker);
-			double mx = worldToBookX((moving ? moveX : marker.x()) + 0.5);
-			double my = worldToBookY((moving ? moveZ : marker.z()) + 0.5);
+			double mx = view.worldToBookX((moving ? moveX : marker.x()) + 0.5);
+			double my = view.worldToBookY((moving ? moveZ : marker.z()) + 0.5);
 			if (nearMap(mx, my)) placed.add(new MarkerLayout.Placed(marker, mx, my));
 		}
 		// Overlapping markers become one icon with a count, except at the closest zoom (where they can't be spread
 		// out any further) and for loose markers.
 		// Icons reach about 9 texture pixels from their middle, plus their 2-pixel paper halo. A group keeps half an
 		// icon clear round it, so a marker left out of it never looks like it was meant to be in it.
-		return MarkerLayout.of(placed, !camera.closest(), this::isLoose, 12 * scale, 11 * scale, 8 * scale,
+		return lastLayout.of(placed, !camera.closest(), this::isLoose, 12 * scale, 11 * scale, 8 * scale,
 			this::countBadgeBox);
 	}
 
@@ -1379,7 +1383,7 @@ public class AtlasScreen extends PageScreen {
 		List<MarkerLayout.Placed> singles = markerLayout.singles();
 		drawIcons(g, singles.stream().filter(p -> !isLoose(p.marker())).toList(), hovered);
 		// A group is just its count, so no one member's icon looks like a marker left beside it.
-		for (MarkerLayout.Group group : markerLayout.groups()) drawCountBadge(g, group.x(), group.y(), group.members().size(), group == hoveredGroup);
+		drawCountBadges(g, markerLayout.groups(), hoveredGroup);
 		drawIcons(g, singles.stream().filter(p -> isLoose(p.marker())).toList(), hovered);
 		// The marker a list row points at, when it's off the visible map: a ring at the map's edge, toward it.
 		if (highlighted != null && singles.stream().noneMatch(p -> p.marker() == highlighted && inMap(p.x(), p.y()))) {
@@ -1465,16 +1469,24 @@ public class AtlasScreen extends PageScreen {
 		return new double[]{-w / 2.0 - 1.5, -6.5, w / 2.0 + 1.5, 6.5};
 	}
 
-	/** How many markers a group holds, in ink on a halo, centered on the group; softer under the mouse. */
-	private void drawCountBadge(GuiGraphicsExtractor g, double cx, double cy, int count, boolean hovered) {
-		Component text = countBadgeText(count);
-		int w = font.width(text) + 6;
-		int[] at = anchor(g, cx - w / 2.0, cy - 5);
-		int x = at[0], y = at[1];
-		g.fill(x - 1, y - 1, x + w + 1, y + 11, Theme.halo());
-		g.fill(x, y, x + w, y + 10, hovered ? Theme.inkSoft() : Theme.ink());
-		g.text(font, text, x + 3, y + 1, BookRenderer.plainPaper(), false);
-		g.pose().popMatrix();
+	/** How many markers each group holds, in ink on a halo, centered on the group; softer under the mouse. */
+	private void drawCountBadges(GuiGraphicsExtractor g, List<MarkerLayout.Group> groups, MarkerLayout.@Nullable Group hovered) {
+		// Badges never overlap (see MarkerGroups), so they can all go under all the numbers.
+		Quads badges = new Quads();
+		for (MarkerLayout.Group group : groups) {
+			int w = font.width(countBadgeText(group.members().size())) + 6;
+			int[] at = anchor(g, group.x() - w / 2.0, group.y() - 5);
+			badges.fill(g.pose(), at[0] - 1, at[1] - 1, at[0] + w + 1, at[1] + 11, Theme.halo());
+			badges.fill(g.pose(), at[0], at[1], at[0] + w, at[1] + 10, group == hovered ? Theme.inkSoft() : Theme.ink());
+			g.pose().popMatrix();
+		}
+		badges.draw(g);
+		for (MarkerLayout.Group group : groups) {
+			Component text = countBadgeText(group.members().size());
+			int[] at = anchor(g, group.x() - (font.width(text) + 6) / 2.0, group.y() - 5);
+			g.text(font, text, at[0] + 3, at[1] + 1, BookRenderer.plainPaper(), false);
+			g.pose().popMatrix();
+		}
 	}
 
 	/**
@@ -1511,19 +1523,7 @@ public class AtlasScreen extends PageScreen {
 	/** A square outline around a point, used to show which marker a list row refers to. */
 	private static void drawRing(GuiGraphicsExtractor g, double x, double y, double radius) {
 		int[] at = anchor(g, x - radius, y - radius);
-		int side = (int) Math.round(2 * radius);
-		int x0 = at[0], x1 = x0 + side, y0 = at[1], y1 = y0 + side;
-		// A 1px accent square between two halo squares, so it shows on any map color.
-		Quads ring = new Quads();
-		for (int i = -1; i <= 1; i++) {
-			int c = i == 0 ? Theme.accent() : Theme.halo();
-			int a0 = x0 - i, a1 = x1 + i, b0 = y0 - i, b1 = y1 + i;
-			ring.fill(g.pose(), a0, b0, a1, b0 + 1, c);
-			ring.fill(g.pose(), a0, b1 - 1, a1, b1, c);
-			ring.fill(g.pose(), a0, b0, a0 + 1, b1, c);
-			ring.fill(g.pose(), a1 - 1, b0, a1, b1, c);
-		}
-		ring.draw(g);
+		Ink.ring(g, at[0], at[1], (int) Math.round(2 * radius));
 		g.pose().popMatrix();
 	}
 
@@ -1722,13 +1722,7 @@ public class AtlasScreen extends PageScreen {
 	/** A small checkbox (empty while open, checked when done) with its top-left corner at x, y. */
 	static void drawTaskBadge(GuiGraphicsExtractor g, double atX, double atY, Marker.Task task) {
 		int[] at = anchor(g, atX, atY);
-		int x = at[0], y = at[1];
-		g.fill(x - 1, y - 1, x + 8, y + 8, Theme.halo());
-		g.fill(x, y, x + 7, y + 7, Theme.ink());
-		g.fill(x + 1, y + 1, x + 6, y + 6, BookRenderer.plainPaper());
-		if (task == Marker.Task.DONE) {
-			for (int[] p : MarkerLook.CHECK_PIXELS) g.fill(x + p[0], y + p[1], x + p[0] + 1, y + p[1] + 1, MarkerLook.CHECK);
-		}
+		Ink.taskBox(g, at[0], at[1], task);
 		g.pose().popMatrix();
 	}
 

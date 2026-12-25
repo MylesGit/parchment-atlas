@@ -13,6 +13,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
@@ -61,6 +62,7 @@ final class MarkerListPanel {
 	/** The scrollbar thumb is being dragged. */
 	private boolean scrollDragging;
 	private List<Row> markerRows = List.of();
+	private @Nullable Listed listed;
 	/** The row picked with Up/Down while searching (-1: none), and the search text it was picked under. */
 	private int selected = -1;
 	private String selectedQuery = "";
@@ -177,6 +179,11 @@ final class MarkerListPanel {
 		return open && bx >= x() && bx < x() + w() && by >= y() && by < y() + h();
 	}
 
+	/** All that {@link #markerRows} were made from. */
+	private record Listed(@Nullable AtlasStorage storage, int markers, @Nullable Identifier dimension, List<Identifier> others, Tab tab, String query,
+			double x, double z, Language language) {
+	}
+
 	/** A row that's drawn: its place in the list, and where it is, in book pixels. */
 	private record Slot(int index, int top, int height) {
 		int bottom() {
@@ -256,36 +263,16 @@ final class MarkerListPanel {
 				biomeEntriesZ = origin[1];
 			}
 		} else {
-			List<Marker> here = new ArrayList<>();
-			for (Marker m : markers) {
-				if (shown == Tab.TODO && !m.isTodo()) continue;
-				if (matches(m, query)) here.add(m);
-			}
-			// By the square of the distance, which gives the same order: this sorts every frame, and roots are slow.
-			Comparator<Marker> byDistance = Comparator.comparingDouble(m -> {
-				double dx = m.x() - origin[0], dz = m.z() - origin[1];
-				return dx * dx + dz * dz;
-			});
-			Comparator<Marker> openFirst = Comparator.comparingInt(m -> m.task() == Marker.Task.DONE ? 1 : 0);
-			// To-dos: open ones first, nearest first; done ones after.
-			here.sort(shown == Tab.TODO ? openFirst.thenComparing(byDistance) : byDistance);
-			List<Row> rows = new ArrayList<>();
-			for (Marker m : here) rows.add(new Row(m, screen.viewedDimension()));
-			// A search, and the To-do tab, also list other dimensions' markers, after this one's.
 			AtlasStorage storage = ParchmentAtlas.storage();
-			if (storage != null && (shown == Tab.TODO || !query.isEmpty())) {
-				for (Identifier other : storage.mappedDimensions()) {
-					if (other.equals(screen.viewedDimension())) continue;
-					List<Marker> found = new ArrayList<>();
-					for (Marker m : storage.markers().in(other)) {
-						if (shown == Tab.TODO && !m.isTodo()) continue;
-						if (matches(m, query)) found.add(m);
-					}
-					found.sort(shown == Tab.TODO ? openFirst.thenComparing(MarkerSortName.INSTANCE) : MarkerSortName.INSTANCE);
-					for (Marker m : found) rows.add(new Row(m, other));
-				}
+			// A search, and the To-do tab, also list other dimensions' markers, after this one's.
+			List<Identifier> others = storage != null && (shown == Tab.TODO || !query.isEmpty()) ? storage.mappedDimensions() : List.of();
+			// Sorting a thousand markers takes a while, so only redo it when something it depends on changed.
+			Listed now = new Listed(storage, storage == null ? 0 : storage.markers().version(), screen.viewedDimension(), others, shown, query,
+				origin[0], origin[1], Language.getInstance());
+			if (!now.equals(listed)) {
+				markerRows = markerRows(markers, storage, others, query, origin);
+				listed = now;
 			}
-			markerRows = rows;
 		}
 		scroll = Math.clamp(scroll, 0, Math.max(0, size() - visibleRows()));
 		if (!query.equals(selectedQuery)) {
@@ -293,6 +280,31 @@ final class MarkerListPanel {
 			selectedQuery = query;
 		}
 		if (selected >= size()) selected = size() - 1;
+	}
+
+	/** The Markers or To-do tab's rows: this dimension's markers that match, nearest first, then those of the {@code others}. */
+	private List<Row> markerRows(List<Marker> markers, @Nullable AtlasStorage storage, List<Identifier> others, String query, double[] origin) {
+		List<Marker> here = new ArrayList<>();
+		for (Marker m : markers) if (lists(m, query)) here.add(m);
+		// By the square of the distance, which gives the same order: this sorts every frame as you walk, and roots are slow.
+		Comparator<Marker> byDistance = Comparator.comparingDouble(m -> {
+			double dx = m.x() - origin[0], dz = m.z() - origin[1];
+			return dx * dx + dz * dz;
+		});
+		Comparator<Marker> openFirst = Comparator.comparingInt(m -> m.task() == Marker.Task.DONE ? 1 : 0);
+		// To-dos: open ones first, nearest first; done ones after.
+		here.sort(shown == Tab.TODO ? openFirst.thenComparing(byDistance) : byDistance);
+		List<Row> rows = new ArrayList<>();
+		for (Marker m : here) rows.add(new Row(m, screen.viewedDimension()));
+		if (storage == null) return rows;
+		for (Identifier other : others) {
+			if (other.equals(screen.viewedDimension())) continue;
+			List<Marker> found = new ArrayList<>();
+			for (Marker m : storage.markers().in(other)) if (lists(m, query)) found.add(m);
+			found.sort(shown == Tab.TODO ? openFirst.thenComparing(MarkerSortName.INSTANCE) : MarkerSortName.INSTANCE);
+			for (Marker m : found) rows.add(new Row(m, other));
+		}
+		return rows;
 	}
 
 	private void updateBiomeFinder(DimensionAtlas atlas) {
@@ -651,8 +663,9 @@ final class MarkerListPanel {
 		if (direction >= 0) Ink.arrow(g, x + w - 6 - ARROW, nameY, direction, soft);
 	}
 
-	/** Whether a marker matches the list's search: its name or its note contains it. */
-	private boolean matches(Marker m, String query) {
+	/** Whether the open tab lists a marker: it's a to-do on the To-do tab, and its name or its note contains the search. */
+	private boolean lists(Marker m, String query) {
+		if (shown == Tab.TODO && !m.isTodo()) return false;
 		return query.isEmpty() || AtlasScreen.displayName(m).toLowerCase(Locale.ROOT).contains(query) || m.note().toLowerCase(Locale.ROOT).contains(query);
 	}
 }

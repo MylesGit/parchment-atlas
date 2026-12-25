@@ -27,6 +27,9 @@ class MapTextTest {
 		assertEquals("12,400", MapText.formatBlocks(12_400));
 		assertEquals("-1,000", MapText.formatBlocks(-1000));
 		assertEquals("7", MapText.formatBlocks(7));
+		for (long blocks : new long[] {0, 999, 1_000, 29_999_984, -7, -999, -100_000, -1_234_567, Long.MAX_VALUE, Long.MIN_VALUE}) {
+			assertEquals(String.format(java.util.Locale.ROOT, "%,d", blocks), MapText.formatBlocks(blocks));
+		}
 	}
 
 	@Test

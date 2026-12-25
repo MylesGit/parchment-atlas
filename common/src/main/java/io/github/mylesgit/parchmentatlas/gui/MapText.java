@@ -29,7 +29,10 @@ public final class MapText {
 
 	/** A block count with thousands separators, the same in every language: "12,400". */
 	public static String formatBlocks(long blocks) {
-		return String.format(java.util.Locale.ROOT, "%,d", blocks);
+		// Written out by hand: String.format takes far longer, and this is asked for every label on the map, every frame.
+		StringBuilder text = new StringBuilder(Long.toString(blocks));
+		for (int i = text.length() - 3, first = blocks < 0 ? 1 : 0; i > first; i -= 3) text.insert(i, ',');
+		return text.toString();
 	}
 
 	/** A length in blocks of the form 1, 2 or 5 x 10^n that is at least 40 book pixels long at this zoom (the scale bar). */
