@@ -63,10 +63,18 @@ final class Ink {
 
 	/** A box to tick, 9 by 8 pixels, drawn by hand: its corners are left open. */
 	static void box(GuiGraphicsExtractor g, int x, int y, int ink) {
-		g.fill(x + 1, y, x + 8, y + 1, ink);
-		g.fill(x + 1, y + 7, x + 8, y + 8, ink);
-		g.fill(x, y + 1, x + 1, y + 7, ink);
-		g.fill(x + 8, y + 1, x + 9, y + 7, ink);
+		Quads box = new Quads();
+		box.fill(g.pose(), x + 1, y, x + 8, y + 1, ink);
+		box.fill(g.pose(), x + 1, y + 7, x + 8, y + 8, ink);
+		box.fill(g.pose(), x, y + 1, x + 1, y + 7, ink);
+		box.fill(g.pose(), x + 8, y + 1, x + 9, y + 7, ink);
+		box.draw(g);
+	}
+
+	/** Adds the dotted line that leads across a row, from its name to what stands at its end. */
+	static void dots(Quads dots, GuiGraphicsExtractor g, int from, int to, int y) {
+		int ink = faint(0x60);
+		for (int x = from; x < to; x += 3) dots.fill(g.pose(), x, y, x + 1, y + 1, ink);
 	}
 
 	/** The X that ticks a {@link #box}, just past the box's corners, like the X on a treasure map. */

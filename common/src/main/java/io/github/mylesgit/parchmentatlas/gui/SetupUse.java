@@ -82,6 +82,7 @@ final class SetupUse {
 	private static void drawLines(GuiGraphicsExtractor g, Font font, String heading, int x, int y, int w, List<Line> lines) {
 		SetupGuide.drawHeading(g, font, Component.translatable(K + heading), x, y, w);
 		boolean full = true;
+		Quads dots = new Quads();
 		for (Line line : lines) full &= font.width(line.input()) + 12 + font.width(line.full()) <= w;
 		for (Line line : lines) {
 			y += PITCH;
@@ -90,7 +91,8 @@ final class SetupUse {
 			String input = Ink.fit(font, line.input().getString(), actionX - x - 6);
 			g.text(font, input, x, y, Theme.ink(), false);
 			g.text(font, action, actionX, y, Theme.inkSoft(), false);
-			for (int dx = x + font.width(input) + 4; dx < actionX - 4; dx += 3) g.fill(dx, y + 6, dx + 1, y + 7, Ink.faint(0x60));
+			Ink.dots(dots, g, x + font.width(input) + 4, actionX - 4, y + 6);
 		}
+		dots.draw(g);
 	}
 }
