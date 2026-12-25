@@ -168,6 +168,17 @@ class RegionImagesTest {
 	}
 
 	@Test
+	void knowsWhetherAnythingIsBeingPainted() {
+		Map map = new Map();
+		map.frame();
+		assertFalse(map.regions.painting());
+		RegionImages.Paint paint = map.ask(HERE);
+		assertTrue(map.regions.painting());
+		map.regions.accept(paint);
+		assertFalse(map.regions.painting());
+	}
+
+	@Test
 	void aRegionWithNothingLeftReleasesItsImage() {
 		Map map = new Map();
 		map.frame();

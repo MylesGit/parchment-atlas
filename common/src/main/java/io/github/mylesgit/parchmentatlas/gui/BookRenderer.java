@@ -54,6 +54,13 @@ public final class BookRenderer {
 		return Theme.texture(texture, Theme.Kind.PAPER);
 	}
 
+	/** Has the book's pictures ready in the current theme, so that the first page drawn doesn't wait for them. */
+	static void prepare() {
+		plainPaper();
+		for (Identifier page : new Identifier[]{BOOK, BOOK_R}) Theme.shade(page);
+		for (Identifier picture : new Identifier[]{BOOK, BOOK_R, FRAME, FRAME_R}) paper(picture);
+	}
+
 	/** The open book: left page, spine, right page. */
 	public static void drawBook(GuiGraphicsExtractor g, int x, int y, int width, int height) {
 		drawTogether(g, BookRenderer::paper, b -> drawSpread(b, BOOK, BOOK_R, x, y, width, height));

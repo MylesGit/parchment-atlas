@@ -155,7 +155,7 @@ final class MapArt {
 	}
 
 	/** Offsets (x, z pairs) into a columns x rows grid, nearest the center first. */
-	private static int[] centerFirstOrder(int columns, int rows) {
+	static int[] centerFirstOrder(int columns, int rows) {
 		Integer[] cells = new Integer[columns * rows];
 		for (int i = 0; i < cells.length; i++) cells[i] = i;
 		double cx = (columns - 1) / 2.0, cz = (rows - 1) / 2.0;

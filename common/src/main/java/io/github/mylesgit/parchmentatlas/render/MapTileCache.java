@@ -99,6 +99,24 @@ public final class MapTileCache implements AutoCloseable {
 		return image == null ? null : image.texture();
 	}
 
+	/** Whether any region is being painted now. */
+	public boolean painting() {
+		return regions.painting();
+	}
+
+	/**
+	 * Has a region that was never painted painted before anyone looks at it, and keeps one that's ready from being
+	 * dropped. True if it needed painting.
+	 */
+	public boolean prepare(int step, int regionX, int regionZ) {
+		RegionImages.Key key = new RegionImages.Key(step, regionX, regionZ);
+		if (regions.get(key) != null) return false;
+		RegionImages.Paint paint = regions.start(key);
+		if (paint == null) return false; // nothing to show there
+		submit(paint);
+		return true;
+	}
+
 	private @Nullable Painted image(RegionImages.Key key) {
 		regions.get(key);
 		if (submitsThisFrame < MAX_SUBMITS_PER_FRAME && (submitsThisFrame == 0 || System.nanoTime() < submitDeadline)) {
