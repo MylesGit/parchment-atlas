@@ -6,6 +6,7 @@ import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.AtlasStorage;
 import io.github.mylesgit.parchmentatlas.data.DimensionAtlas;
 import io.github.mylesgit.parchmentatlas.data.Marker;
+import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.render.BiomeColors;
 import io.github.mylesgit.parchmentatlas.render.MapTileCache;
@@ -35,6 +36,7 @@ public final class Minimap {
 	private static final float MARKER_SCALE = 0.4F;
 	/** How far beyond the visible area map regions are painted ahead of time, in blocks. */
 	private static final int PREFETCH_BLOCKS = 48;
+	private static final MinimapCanvas CANVAS = new MinimapCanvas(ParchmentAtlas.id("minimap"));
 
 	private Minimap() {
 	}
@@ -143,6 +145,13 @@ public final class Minimap {
 			return map().worldToBookY(worldZ);
 		}
 
+		/** Where the map lies for a {@link MinimapCanvas}, painted at {@code step} chunks a tile: on whole screen pixels, as in {@link #map}. */
+		MinimapCanvas.Place place(int step) {
+			MapView map = map();
+			return new MinimapCanvas.Place((int) Math.round(map.worldToBookX(0) * gs) - x0 * gs, (int) Math.round(map.worldToBookY(0) * gs) - y0 * gs,
+				(int) Math.round(step / blocksPerPixel * gs));
+		}
+
 		/** Finds where world points are on screen, with the map's turn. ({@link #screenX} and Y leave the turn out.) */
 		Turned turned() {
 			return new Turned(map(), cx(), cy(), Math.cos(turn), Math.sin(turn));
@@ -150,7 +159,10 @@ public final class Minimap {
 
 		/** Whether a point is inside the map, at least {@code inset} pixels from its edge. */
 		boolean contains(double sx, double sy, double inset) {
-			if (round) return Math.hypot(sx - cx(), sy - cy()) <= radius() - inset;
+			if (round) {
+				double dx = sx - cx(), dy = sy - cy(), reach = radius() - inset;
+				return dx * dx + dy * dy <= reach * reach;
+			}
 			return sx >= x0 + inset && sx <= x0 + size - inset && sy >= y0 + inset && sy <= y0 + size - inset;
 		}
 
@@ -186,8 +198,7 @@ public final class Minimap {
 
 	/**
 	 * The map art from the atlas's region cache. A square map draws one quad per region (a 96-pixel map shows two
-	 * to four) clipped to its box. A round one puts the same regions together into one image with the circle cut
-	 * out ({@link MinimapCanvas}) and draws that as a single quad.
+	 * to four) clipped to its box. A round one is cut out of the same regions by a {@link MinimapCanvas}.
 	 */
 	private static void drawTiles(GuiGraphicsExtractor g, View v, DimensionAtlas atlas, int paper, int alpha) {
 		AtlasSession session = ParchmentAtlas.session();
@@ -222,16 +233,7 @@ public final class Minimap {
 		// A see-through square map goes through the canvas too: paper and map in one image, so they fade as one
 		// instead of the map doubling up over its paper.
 		if (v.round() || alpha < 0xFF) {
-			int gs = v.gs(), columns = shown.columns();
-			int[][] regions = new int[(int) shown.count()][];
-			for (int rz = minRZ; rz <= maxRZ; rz++) {
-				for (int rx = minRX; rx <= maxRX; rx++) regions[(rz - minRZ) * columns + rx - minRX] = cache.pixels(step, rx, rz);
-			}
-			int scale = Math.round(pixelsPerTexel * gs);
-			// The same whole-screen-pixel origin as the square map, counted from the map's corner.
-			int ox = (int) Math.round(v.screenX((double) minRX * regionBlocks) * gs) - v.x0() * gs;
-			int oy = (int) Math.round(v.screenY((double) minRZ * regionBlocks) * gs) - v.y0() * gs;
-			MinimapCanvas.draw(g, v, regions, columns, ox, oy, scale, paper, v.turn(), alpha);
+			CANVAS.draw(g, v, v.place(step), (rx, rz) -> cache.pixels(step, rx, rz), paper, alpha);
 			return;
 		}
 		List<Identifier> textures = new ArrayList<>();
@@ -309,8 +311,9 @@ public final class Minimap {
 			double blocks = Math.hypot(m.x() + 0.5 - v.centerX(), m.z() + 0.5 - v.centerZ());
 			float size = scale * (blocks > FAR_BLOCKS ? 0.65F : 0.85F);
 			// The thin paper outline the atlas uses round its icons, so it reads over the map without a big disc.
-			MarkerTextures.get(m.icon()).drawHalo(g, ix, iy, size, m.colored(), halo);
-			MarkerTextures.get(m.icon()).draw(g, ix, iy, size, m.colored(), MarkerLook.of(m, false).brightness());
+			MarkerTexture icon = MarkerTextures.get(m.icon());
+			icon.drawHalo(g, ix, iy, size, m.colored(), halo);
+			icon.draw(g, ix, iy, size, m.colored(), MarkerLook.of(m, false).brightness());
 			// The pointer: an ink arrowhead just outside the icon, on a paper outline so it shows over any terrain. It
 			// points the true way, even when the icon was moved aside.
 			g.pose().pushMatrix();
@@ -327,13 +330,15 @@ public final class Minimap {
 	/** The {@code count} markers nearest to a spot, nearest first; of two just as far, the one listed first. */
 	static List<Marker> nearest(List<Marker> markers, double x, double z, int count) {
 		List<Marker> nearest = new ArrayList<>();
+		double farthest = Double.MAX_VALUE; // of a full list
 		for (Marker m : markers) {
 			double distance = squaredDistance(m, x, z);
+			if (distance >= farthest) continue;
 			int at = nearest.size();
 			while (at > 0 && squaredDistance(nearest.get(at - 1), x, z) > distance) at--;
-			if (at == count) continue;
 			nearest.add(at, m);
 			if (nearest.size() > count) nearest.removeLast();
+			if (nearest.size() == count) farthest = squaredDistance(nearest.getLast(), x, z);
 		}
 		return nearest;
 	}

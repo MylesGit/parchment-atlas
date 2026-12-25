@@ -1,15 +1,12 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import io.github.mylesgit.parchmentatlas.AtlasConfig;
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
 import io.github.mylesgit.parchmentatlas.data.Trails;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTexture;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
-import io.github.mylesgit.parchmentatlas.render.Pixels;
 import io.github.mylesgit.parchmentatlas.render.RegionArt;
 import io.github.mylesgit.parchmentatlas.render.RegionPainter;
-import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -18,7 +15,6 @@ import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -222,11 +218,13 @@ final class SetupPreviews implements AutoCloseable {
 	/** The game's view, hills on the horizon, with the minimap as it's set up in this shape, or without it for null. */
 	void drawMinimap(GuiGraphicsExtractor g, int x, int y, int w, int h, AtlasConfig.@Nullable MinimapShape shape, int border) {
 		framed(g, x, y, w, h, border, (iw, ih) -> {
+			Quads hills = new Quads();
 			for (int i = 0; i < iw; i++) {
 				int hill = (int) Math.round(ih * (0.74 - 0.09 * Math.sin(i * 0.2) - 0.07 * Math.sin(i * 0.083 + 1)));
-				g.fill(i, hill, i + 1, hill + 1, Ink.faint(0x90));
-				g.fill(i, hill + 1, i + 1, ih, Ink.faint(0x18));
+				hills.fill(g.pose(), i, hill, i + 1, hill + 1, Ink.faint(0x90));
+				hills.fill(g.pose(), i, hill + 1, i + 1, ih, Ink.faint(0x18));
 			}
+			hills.draw(g);
 			if (shape != null) drawMinimap(g, iw, ih, x + FRAME, y + FRAME, shape);
 		});
 	}
@@ -254,38 +252,23 @@ final class SetupPreviews implements AutoCloseable {
 		}
 	}
 
-	/** One shape's map, put together and cut out by the minimap's own {@link MinimapCanvas}, and again when it changes. */
+	/** One shape's map, cut out by the minimap's own {@link MinimapCanvas}. */
 	private static final class MinimapArt {
-		private final Identifier id;
-		private @Nullable Object shown;
+		private final MinimapCanvas canvas;
 
 		MinimapArt(AtlasConfig.MinimapShape shape) {
-			id = ParchmentAtlas.id("setup_minimap/" + shape.name().toLowerCase(Locale.ROOT));
+			canvas = new MinimapCanvas(ParchmentAtlas.id("setup_minimap/" + shape.name().toLowerCase(Locale.ROOT)));
 		}
 
 		void draw(GuiGraphicsExtractor g, Minimap.View v, SampleMap country) {
 			int step = Math.max(1, (int) v.blocksPerPixel()), regionBlocks = RegionPainter.REGION_TILES * step * 16;
 			int rx = Math.floorDiv((int) v.centerX(), regionBlocks), rz = Math.floorDiv((int) v.centerZ(), regionBlocks);
 			int[] region = country.pixels(step, rx, rz, RegionArt.Style.current());
-			List<Object> look = Arrays.asList(v, region, Theme.dark());
-			if (!look.equals(shown)) {
-				int size = v.size() * v.gs();
-				int[] pixels = new int[size * size];
-				int originX = (int) Math.round(v.screenX((double) rx * regionBlocks) * v.gs()) - v.x0() * v.gs();
-				int originY = (int) Math.round(v.screenY((double) rz * regionBlocks) * v.gs()) - v.y0() * v.gs();
-				int scale = (int) Math.round(step / v.blocksPerPixel() * v.gs());
-				MinimapCanvas.paint(pixels, v, new int[][] {region}, 1, originX, originY, scale, Theme.panel() | 0xFF000000, v.turn());
-				NativeImage image = new NativeImage(NativeImage.Format.RGBA, size, size, false);
-				Pixels.write(image, pixels);
-				GuiTexture.register(id, image);
-				shown = look;
-			}
-			GuiTexture.blit(g, id, v.x0(), v.y0(), 0.0F, 0.0F, v.size(), v.size(), v.size(), v.size());
+			canvas.draw(g, v, v.place(step), (x, z) -> x == rx && z == rz ? region : null, Theme.panel() | 0xFF000000, 0xFF);
 		}
 
 		void release() {
-			if (shown != null) GuiTexture.release(id);
-			shown = null;
+			canvas.release();
 		}
 	}
 
