@@ -22,9 +22,13 @@ public final class MapLabels {
 	private record Label(Identifier texture, int width, int height) {
 	}
 
-	private static final Map<String, @Nullable Label> cache = new LinkedHashMap<>(64, 0.75F, true) {
+	/** What a label's texture shows. */
+	private record Lettered(String text, int ink, int halo) {
+	}
+
+	private static final Map<Lettered, @Nullable Label> cache = new LinkedHashMap<>(64, 0.75F, true) {
 		@Override
-		protected boolean removeEldestEntry(Map.Entry<String, @Nullable Label> eldest) {
+		protected boolean removeEldestEntry(Map.Entry<Lettered, @Nullable Label> eldest) {
 			if (size() <= MAX_CACHED) return false;
 			if (eldest.getValue() != null) GuiTexture.release(eldest.getValue().texture());
 			return true;
@@ -84,7 +88,7 @@ public final class MapLabels {
 	}
 
 	private static @Nullable Label get(String text, int ink, int halo) {
-		String key = Integer.toHexString(ink) + "/" + Integer.toHexString(halo) + "/" + text;
+		Lettered key = new Lettered(text, ink, halo);
 		if (cache.containsKey(key)) return cache.get(key);
 		Label label = null;
 		try {

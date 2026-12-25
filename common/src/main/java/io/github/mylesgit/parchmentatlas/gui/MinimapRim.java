@@ -7,13 +7,15 @@ import io.github.mylesgit.parchmentatlas.render.Pixels;
 import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 import org.jspecify.annotations.Nullable;
 
 import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
@@ -27,10 +29,25 @@ final class MinimapRim {
 	private static final int PLATE_W = 240;
 
 	/** What each texture shows now, by its name. */
-	private static final Map<String, Object> painted = new HashMap<>();
+	private static final Map<String, Piece> painted = new HashMap<>();
+	private static @Nullable Line north, coordinates;
 	private static BorderPainter.@Nullable PageEdge pageEdge;
 
 	private MinimapRim() {
+	}
+
+	/** A texture, and what it shows. */
+	private record Piece(Identifier id, Object look) {
+	}
+
+	/** Text the way the game's language reads it, which takes far longer to work out than to draw. */
+	private record Line(String text, Language language, FormattedCharSequence order) {
+		/** {@code last} if it's still right, or a new one. */
+		static Line of(String text, @Nullable Line last) {
+			Language language = Language.getInstance();
+			if (last != null && last.language == language && last.text.equals(text)) return last;
+			return new Line(text, language, language.getVisualOrder(FormattedText.of(text)));
+		}
 	}
 
 	/** What a border looks like: its design, and whether it's on night paper. */
@@ -84,16 +101,18 @@ final class MinimapRim {
 			Identifier id = texture("north", new Badge(look, upright), w, h, () -> look.painter().badge(upright));
 			GuiTexture.blit(g, id, x - BorderPainter.BADGE_X, y - BorderPainter.BADGE_Y, 0, 0, w, h, w, h, tint(alpha));
 		}
-		int letterX = x - font.width("N") / 2, letterY = y + style.northLetter();
-		if (alpha < BorderStyle.SOLID) writeOverWorld(g, font, "N", letterX, letterY);
-		else write(g, font, "N", letterX, letterY, style.north(), style.northShadow());
+		north = Line.of("N", north);
+		int letterX = x - font.width(north.order()) / 2, letterY = y + style.northLetter();
+		if (alpha < BorderStyle.SOLID) writeOverWorld(g, font, north.order(), letterX, letterY);
+		else write(g, font, north.order(), letterX, letterY, style.north(), style.northShadow());
 	}
 
 	/** The coordinates on a plate hanging under the border. */
 	static void drawCoordinates(GuiGraphicsExtractor g, Font font, Minimap.View v, String text, int alpha) {
 		Look look = Look.current();
 		BorderStyle style = look.style();
-		int textW = font.width(text), w = Math.min(PLATE_W, textW + 13), h = style.plateHeight();
+		coordinates = Line.of(text, coordinates);
+		int textW = font.width(coordinates.order()), w = Math.min(PLATE_W, textW + 13), h = style.plateHeight();
 		int textX = v.x0() + (v.size() - textW) / 2, x = textX - 7, y = v.y0() + v.size() + style.width() - style.plateOverlap();
 		if (alpha > 0) {
 			Identifier id = texture("plate", look, PLATE_W, h, () -> look.painter().plate(PLATE_W));
@@ -101,17 +120,17 @@ final class MinimapRim {
 			GuiTexture.blit(g, id, x, y, 0, 0, left, h, PLATE_W, h, tint(alpha));
 			GuiTexture.blit(g, id, x + left, y, PLATE_W - right, 0, right, h, PLATE_W, h, tint(alpha));
 		}
-		if (alpha < BorderStyle.SOLID) writeOverWorld(g, font, text, textX, y + style.plateText());
-		else write(g, font, text, textX, y + style.plateText(), style.text(), style.textShadow());
+		if (alpha < BorderStyle.SOLID) writeOverWorld(g, font, coordinates.order(), textX, y + style.plateText());
+		else write(g, font, coordinates.order(), textX, y + style.plateText(), style.text(), style.textShadow());
 	}
 
-	private static void write(GuiGraphicsExtractor g, Font font, String text, int x, int y, int color, int shadow) {
+	private static void write(GuiGraphicsExtractor g, Font font, FormattedCharSequence text, int x, int y, int color, int shadow) {
 		if (shadow != 0) g.text(font, text, x + 1, y + 1, shadow, false);
 		g.text(font, text, x, y, color, false);
 	}
 
 	/** Gold with a dark outline all round, which reads over anything, for when the border is too see-through to carry ink. */
-	private static void writeOverWorld(GuiGraphicsExtractor g, Font font, String text, int x, int y) {
+	private static void writeOverWorld(GuiGraphicsExtractor g, Font font, FormattedCharSequence text, int x, int y) {
 		for (int dy = -1; dy <= 1; dy++) {
 			for (int dx = -1; dx <= 1; dx++) {
 				if (dx != 0 || dy != 0) g.text(font, text, x + dx, y + dy, BorderStyle.GOLD_SHADOW, false);
@@ -152,7 +171,8 @@ final class MinimapRim {
 	/** Frees the setup guide's borders. */
 	static void releaseSmall() {
 		for (boolean round : new boolean[] {false, true}) {
-			if (painted.remove(smallName(round)) != null) GuiTexture.release(id(smallName(round)));
+			Piece small = painted.remove(smallName(round));
+			if (small != null) GuiTexture.release(small.id());
 		}
 	}
 
@@ -166,18 +186,15 @@ final class MinimapRim {
 		return alpha << 24 | 0xFFFFFF;
 	}
 
-	private static Identifier id(String name) {
-		return ParchmentAtlas.id("minimap_rim/" + name);
-	}
-
 	/** The texture of this name, painted first if it doesn't show {@code look} yet. */
 	private static Identifier texture(String name, Object look, int width, int height, Supplier<int[]> paint) {
-		Identifier id = id(name);
-		if (!Objects.equals(painted.get(name), look)) {
-			GuiTexture.register(id, Pixels.image(paint.get(), width, height));
-			painted.put(name, look);
+		Piece piece = painted.get(name);
+		if (piece == null || !piece.look().equals(look)) {
+			piece = new Piece(ParchmentAtlas.id("minimap_rim/" + name), look);
+			GuiTexture.register(piece.id(), Pixels.image(paint.get(), width, height));
+			painted.put(name, piece);
 		}
-		return id;
+		return piece.id();
 	}
 
 	/** The worn edges of the book's pages, from a texture so that resource packs can change them with the book. */

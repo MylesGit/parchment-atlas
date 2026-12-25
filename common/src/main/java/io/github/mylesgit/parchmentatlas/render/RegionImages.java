@@ -101,6 +101,11 @@ final class RegionImages<T> {
 		return new Paint(epoch, key);
 	}
 
+	/** Whether any region is being painted: a paint was handed out and isn't back yet. */
+	boolean painting() {
+		return pending > 0;
+	}
+
 	/**
 	 * A paint is done (or there was nothing to paint). True if its result is still wanted: then {@link #put} it.
 	 * False if the region or the whole map was dropped meanwhile.

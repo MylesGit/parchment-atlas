@@ -17,6 +17,10 @@ section becomes the next version when it's released (see *Releasing* in CONTRIBU
 - Zoomed out, colors near freshly explored chunks are always up to date.
 - The minimap has a choice of borders: *Open Page*, *Gilt Binding*, *Stitched Leather*, *Old Map Edge*, *Brass Compass* and the *Plain Leather* it had before. *Open Page*, a small version of the open atlas, is the new default. Pick one under *Border* on the Minimap tab of the settings or in the setup guide.
 - The minimap's coordinates and N get a dark outline when its rim is set to 50% or less, so they stay readable over any background.
+- The round minimap takes far less work when it turns with you, and long trails, busy maps and the marker list are quicker to draw.
+- The atlas opens with its map already drawn, and so do the first views when you zoom out. The map is painted in the background while you play, instead of piece by piece once you open it.
+- The setup guide is quicker to draw too.
+- No more short pause when the atlas autosaves or you close it, however long your trails are.
 - The settings page fits small windows (640x480, or 1280x720 at GUI scale 3). *Reset This Tab* and *Done* used to run off the bottom.
 
 ## 1.6.0

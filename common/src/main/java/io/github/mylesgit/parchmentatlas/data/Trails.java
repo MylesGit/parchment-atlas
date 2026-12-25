@@ -274,27 +274,51 @@ public final class Trails {
 	}
 
 	public JsonObject toJson() {
-		JsonObject root = new JsonObject();
-		root.addProperty("version", FORMAT);
-		JsonArray tripsJson = new JsonArray();
+		return snapshot().toJson();
+	}
+
+	/** A copy of every point as it is now, quick to make, for writing trails.json on another thread. */
+	Snapshot snapshot() {
+		List<List<Walked>> copy = new ArrayList<>();
 		for (Trip trip : trips) {
-			JsonArray lines = new JsonArray();
-			for (Line line : trip.lines()) {
-				if (line.size() == 0) continue;
-				JsonObject o = new JsonObject();
-				o.addProperty("dimension", line.dimension().toString());
-				JsonArray pts = new JsonArray();
-				for (int i = 0; i < line.size(); i++) {
-					pts.add(line.x(i));
-					pts.add(line.z(i));
-				}
-				o.add("points", pts);
-				lines.add(o);
-			}
-			tripsJson.add(lines);
+			List<Walked> lines = new ArrayList<>();
+			for (Line line : trip.lines()) if (line.size() > 0) lines.add(new Walked(line.dimension(), line.points.toIntArray()));
+			copy.add(lines);
 		}
-		root.add("trips", tripsJson);
-		return root;
+		return new Snapshot(copy);
+	}
+
+	/** A line's dimension and its points, as x, z pairs. */
+	private record Walked(Identifier dimension, int[] points) {
+	}
+
+	/** The sessions' lines at one moment. */
+	static final class Snapshot {
+		private final List<List<Walked>> trips;
+
+		private Snapshot(List<List<Walked>> trips) {
+			this.trips = trips;
+		}
+
+		JsonObject toJson() {
+			JsonObject root = new JsonObject();
+			root.addProperty("version", FORMAT);
+			JsonArray tripsJson = new JsonArray();
+			for (List<Walked> trip : trips) {
+				JsonArray lines = new JsonArray();
+				for (Walked line : trip) {
+					JsonObject o = new JsonObject();
+					o.addProperty("dimension", line.dimension().toString());
+					JsonArray points = new JsonArray(line.points().length);
+					for (int at : line.points()) points.add(at);
+					o.add("points", points);
+					lines.add(o);
+				}
+				tripsJson.add(lines);
+			}
+			root.add("trips", tripsJson);
+			return root;
+		}
 	}
 
 	/** Reads trails.json; anything malformed is skipped (trails are a convenience, not worth failing over). */

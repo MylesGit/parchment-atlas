@@ -46,6 +46,8 @@ final class SetupGuide extends PageScreen {
 	private int artY, artH;
 	/** Where the rows under the minimap's pictures end, for the line that says why they're gray. */
 	private int minimapRowsEnd;
+	/** The dotted lines of this frame's rows, drawn as one piece (see {@link Quads}): there are hundreds of dots. */
+	private Quads dots = new Quads();
 
 	/** Wheel turns not yet a full notch, as touchpads send them. */
 	private double wheel;
@@ -469,7 +471,7 @@ final class SetupGuide extends PageScreen {
 				Ink.write(g, font, value, valueX + ARROW, valueY, ink);
 				g.text(font, ">", right - 5, valueY, soft, false);
 			}
-			for (int dx = lines == 1 ? x + nameW + 4 : x; dx < valueX - 4; dx += 3) g.fill(dx, valueY + 6, dx + 1, valueY + 7, Ink.faint(0x60));
+			Ink.dots(dots, g, lines == 1 ? x + nameW + 4 : x, valueX - 4, valueY + 6);
 		}
 
 		private void drawSteps(GuiGraphicsExtractor g, int[] at, int y, boolean lit, int ink, int soft) {
@@ -593,7 +595,9 @@ final class SetupGuide extends PageScreen {
 			int x = l.right() + l.width() - BoxButton.width(font, name("next")) - 10 - Ink.width(font, count);
 			Ink.write(g, font, count, x, l.footerTop() + 3, Theme.inkSoft());
 		}
+		dots = new Quads();
 		drawWidgets(g);
+		dots.draw(g);
 		for (SettingRow row : rows) {
 			String why = row.text.notApplicableKey();
 			boolean over = mouseX >= row.getX() && mouseX < row.getX() + row.getWidth() && mouseY >= row.getY() && mouseY < row.getY() + row.getHeight();

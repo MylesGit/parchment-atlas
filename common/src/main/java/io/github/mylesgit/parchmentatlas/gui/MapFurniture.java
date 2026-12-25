@@ -23,10 +23,12 @@ final class MapFurniture {
 	static void drawCompass(GuiGraphicsExtractor g, Font font, MapView view) {
 		int cx = view.right() - ROSE_INSET, cy = view.top() + ROSE_INSET + 4;
 		int disc = Theme.halo() & 0xFFFFFF | 0x90 << 24, radius = ROSE / 2 + 3;
+		Quads paper = new Quads();
 		for (int dy = -radius; dy <= radius; dy++) {
 			int half = (int) Math.round(Math.sqrt(radius * radius - dy * dy + 0.25));
-			g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, disc);
+			paper.fill(g.pose(), cx - half, cy + dy, cx + half + 1, cy + dy + 1, disc);
 		}
+		paper.draw(g);
 		GuiTexture.blit(g, Theme.texture(COMPASS_ROSE, Theme.Kind.INK), cx - ROSE / 2, cy - ROSE / 2, 0.0F, 0.0F, ROSE, ROSE, ROSE, ROSE);
 		int top = cy - ROSE / 2 - 10;
 		if (!MapLabels.draw(g, "N", cx + 0.5, top, Theme.ink())) {
@@ -43,14 +45,16 @@ final class MapFurniture {
 	static void drawEdgeTicks(GuiGraphicsExtractor g, Font font, MapView view, int left) {
 		long step = MapText.tickStep(view.pixelsPerBlock(), 64);
 		int halo = Theme.halo(), ink = Theme.ink(), soft = Theme.inkSoft();
+		// The ticks are drawn together, as none of them touches a number.
+		Quads ticks = new Quads();
 		// Along the top: x coordinates.
 		long firstX = Math.floorDiv((long) Math.ceil(view.bookToWorldX(left)), step) * step;
 		for (long wx = firstX; ; wx += step) {
 			int x = (int) Math.round(view.worldToBookX(wx));
 			if (x > view.right() - ROSE_INSET - 36) break;
 			if (x < left + 22) continue;
-			g.fill(x - 1, view.top(), x + 2, view.top() + 5, halo);
-			g.fill(x, view.top(), x + 1, view.top() + 4, ink);
+			ticks.fill(g.pose(), x - 1, view.top(), x + 2, view.top() + 5, halo);
+			ticks.fill(g.pose(), x, view.top(), x + 1, view.top() + 4, ink);
 			drawLabel(g, font, MapText.formatBlocks(wx), x + 0.5, view.top() + 7, true, soft);
 		}
 		// Down the left: z coordinates.
@@ -59,11 +63,12 @@ final class MapFurniture {
 			int y = (int) Math.round(view.worldToBookY(wz));
 			if (y > view.bottom() - 34) break;
 			if (y < view.top() + 22) continue;
-			g.fill(left, y - 1, left + 5, y + 2, halo);
-			g.fill(left, y, left + 4, y + 1, ink);
+			ticks.fill(g.pose(), left, y - 1, left + 5, y + 2, halo);
+			ticks.fill(g.pose(), left, y, left + 4, y + 1, ink);
 			// The number sits under its tick, not after it: a tick in front of it read as a minus sign.
 			drawLabel(g, font, MapText.formatBlocks(wz), left + 2, y + 4, false, soft);
 		}
+		ticks.draw(g);
 	}
 
 	/** A tick's number or another short label: lettered when Map Lettering is on, otherwise in the game's font on a parchment backing. */

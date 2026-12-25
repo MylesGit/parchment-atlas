@@ -21,7 +21,6 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -60,6 +60,7 @@ public final class AtlasStorage {
 	AtlasStorage(String key, Path folder) {
 		this.key = key;
 		this.folder = folder;
+		BackgroundWork.waitForSaves(); // it may be the atlas that was just closed
 		loadMarkers();
 		loadDimensionIndex();
 		loadTrails();
@@ -248,45 +249,24 @@ public final class AtlasStorage {
 	}
 
 	/**
-	 * Saves whatever changed. The data is copied here (a few milliseconds even for huge maps) and written to disk on a
-	 * background thread, so saving never stutters the game. Writes go to a temp file first, so a crash mid-save keeps
-	 * the previous file intact.
+	 * Saves whatever changed. The data is only copied here, and turned into a file on a background thread, so saving
+	 * never stutters the game.
 	 */
 	public void save() {
 		for (Map.Entry<Identifier, DimensionAtlas> e : dimensions.entrySet()) {
 			DimensionAtlas atlas = e.getValue();
 			SurfaceColors colors = atlas.surfaceColors();
 			if (colors.isDirty()) {
-				String json = GSON.toJson(colors.toJson());
-				Path file = colorsFile(e.getKey());
-				BackgroundWork.save(() -> {
-					try {
-						Files.createDirectories(folder);
-						Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-						Files.writeString(tmp, json, StandardCharsets.UTF_8);
-						Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-					} catch (IOException ex) {
-						colors.markSaveFailed();
-						ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't save biome colors to {}", file, ex);
-					}
-				});
+				JsonObject json = colors.toJson();
+				saveJson("biome colors", colorsFile(e.getKey()), () -> json, colors::markSaveFailed);
 			}
 			if (!atlas.isDirty()) continue;
 			DimensionAtlas.Snapshot snapshot = atlas.snapshotForSave();
-			Path file = dimensionFile(e.getKey());
-			BackgroundWork.save(() -> {
-				try {
-					Files.createDirectories(folder);
-					Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
-					try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(tmp))))) {
-						DimensionAtlas.write(snapshot, out);
-					}
-					Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-				} catch (IOException ex) {
-					atlas.markSaveFailed();
-					ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't save the map to {}", file, ex);
+			save("the map", dimensionFile(e.getKey()), tmp -> {
+				try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(tmp))))) {
+					DimensionAtlas.write(snapshot, out);
 				}
-			});
+			}, atlas::markSaveFailed);
 		}
 		Set<Identifier> mapped = new LinkedHashSet<>(mappedDimensions());
 		if (!mapped.equals(savedDimensions)) {
@@ -297,53 +277,48 @@ public final class AtlasStorage {
 			JsonArray list = new JsonArray();
 			mapped.forEach(id -> list.add(id.toString()));
 			index.add("dimensions", list);
-			String json = GSON.toJson(index);
-			BackgroundWork.save(() -> {
-				Path file = folder.resolve("dimensions.json");
-				try {
-					Files.createDirectories(folder);
-					Path tmp = folder.resolve("dimensions.json.tmp");
-					Files.writeString(tmp, json, StandardCharsets.UTF_8);
-					Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-				} catch (IOException ex) {
-					ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't save {}", file, ex);
-				}
-			});
+			saveJson("the list of dimensions", folder.resolve("dimensions.json"), () -> index, () -> { });
 		}
 		if (trails.isDirty()) {
 			trails.markSaved();
-			String json = GSON.toJson(trails.toJson());
-			BackgroundWork.save(() -> {
-				Path file = folder.resolve("trails.json");
-				try {
-					Files.createDirectories(folder);
-					Path tmp = folder.resolve("trails.json.tmp");
-					Files.writeString(tmp, json, StandardCharsets.UTF_8);
-					Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-				} catch (IOException ex) {
-					ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't save {}", file, ex);
-				}
-			});
+			Trails.Snapshot walked = trails.snapshot();
+			saveJson("trails", folder.resolve("trails.json"), walked::toJson, () -> { });
 		}
 		if (markers.isDirty() || markersSaveFailed.get()) {
 			markers.markSaved();
 			markersSaveFailed.set(false);
-			String json = GSON.toJson(MarkerJson.file(markers.snapshot()));
-			BackgroundWork.save(() -> {
-				Path file = folder.resolve("markers.json");
-				try {
-					Files.createDirectories(folder);
-					Path tmp = folder.resolve("markers.json.tmp");
-					try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
-						writer.write(json);
-					}
-					Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-				} catch (IOException ex) {
-					markersSaveFailed.set(true);
-					ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't save markers to {}", file, ex);
-				}
-			});
+			Map<Identifier, List<Marker>> all = markers.snapshot();
+			saveJson("markers", folder.resolve("markers.json"), () -> MarkerJson.file(all), () -> markersSaveFailed.set(true));
 		}
+	}
+
+	/** Writes a file's contents to the path it's given. */
+	@FunctionalInterface
+	private interface Contents {
+		void write(Path to) throws IOException;
+	}
+
+	/** Like {@link #save(String, Path, Contents, Runnable)}, for a JSON file; {@code json} is asked for on the saving thread. */
+	private void saveJson(String what, Path file, Supplier<JsonObject> json, Runnable failed) {
+		save(what, file, tmp -> Files.writeString(tmp, GSON.toJson(json.get()), StandardCharsets.UTF_8), failed);
+	}
+
+	/**
+	 * Writes a file on the saving thread, to a temp file first so that a crash halfway keeps the previous one intact.
+	 * {@code failed} runs, on that thread, if it couldn't be written.
+	 */
+	private void save(String what, Path file, Contents contents, Runnable failed) {
+		BackgroundWork.save(() -> {
+			try {
+				Files.createDirectories(folder);
+				Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+				contents.write(tmp);
+				Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			} catch (IOException | RuntimeException e) {
+				failed.run();
+				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Couldn't save {} to {}", what, file, e);
+			}
+		});
 	}
 
 	public @Nullable Path folder() {

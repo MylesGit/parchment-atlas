@@ -1,10 +1,12 @@
 package io.github.mylesgit.parchmentatlas.gui;
 
 import io.github.mylesgit.parchmentatlas.ParchmentAtlas;
-import io.github.mylesgit.parchmentatlas.version.GuiTexture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.IntUnaryOperator;
 import java.util.function.UnaryOperator;
 
@@ -23,22 +25,45 @@ public final class BookRenderer {
 	private static final int SHEET = 256;
 	private static final int PAGE_W = 140, PAGE_H = 218, SPINE_W = 29, BORDER = 50;
 
-	/** Draws a rectangle from a texture; lets the slicing logic run outside the game for previews. */
+	/** Draws a rectangle from a texture. */
 	@FunctionalInterface
-	public interface Blitter {
+	private interface Blitter {
 		void blit(Identifier texture, int x, int y, int u, int v, int w, int h);
 	}
 
 	private BookRenderer() {
 	}
 
-	public static Blitter of(GuiGraphicsExtractor g) {
-		return (texture, x, y, u, v, w, h) -> GuiTexture.blit(g, Theme.texture(texture, Theme.Kind.PAPER), x, y, u, v, w, h, SHEET, SHEET);
+	/**
+	 * Draws the slices {@code drawing} asks for, all of one texture together (see {@link Quads}); slices must not overlap.
+	 * {@code textures} says which texture to use for each of the book's.
+	 */
+	private static void drawTogether(GuiGraphicsExtractor g, UnaryOperator<Identifier> textures, Consumer<Blitter> drawing) {
+		drawTogether(g, textures, drawing, y -> 0xFF);
+	}
+
+	/** The same, each slice as solid as {@code alphaAt} (0 to 255) says for its top row. */
+	private static void drawTogether(GuiGraphicsExtractor g, UnaryOperator<Identifier> textures, Consumer<Blitter> drawing, IntUnaryOperator alphaAt) {
+		Map<Identifier, Quads> sheets = new LinkedHashMap<>();
+		drawing.accept((texture, x, y, u, v, w, h) -> sheets.computeIfAbsent(texture, t -> new Quads())
+			.blit(g.pose(), x, y, u, v, w, h, SHEET, SHEET, alphaAt.applyAsInt(y) << 24 | 0xFFFFFF));
+		sheets.forEach((texture, slices) -> slices.draw(g, textures.apply(texture)));
+	}
+
+	private static Identifier paper(Identifier texture) {
+		return Theme.texture(texture, Theme.Kind.PAPER);
+	}
+
+	/** Has the book's pictures ready in the current theme, so that the first page drawn doesn't wait for them. */
+	static void prepare() {
+		plainPaper();
+		for (Identifier page : new Identifier[]{BOOK, BOOK_R}) Theme.shade(page);
+		for (Identifier picture : new Identifier[]{BOOK, BOOK_R, FRAME, FRAME_R}) paper(picture);
 	}
 
 	/** The open book: left page, spine, right page. */
-	public static void drawBook(Blitter b, int x, int y, int width, int height) {
-		drawSpread(b, BOOK, BOOK_R, x, y, width, height);
+	public static void drawBook(GuiGraphicsExtractor g, int x, int y, int width, int height) {
+		drawTogether(g, BookRenderer::paper, b -> drawSpread(b, BOOK, BOOK_R, x, y, width, height));
 	}
 
 	/**
@@ -48,8 +73,7 @@ public final class BookRenderer {
 	public static void drawShade(GuiGraphicsExtractor g, int x, int y, int width, int height) {
 		Theme.Shade left = Theme.shade(BOOK), right = Theme.shade(BOOK_R);
 		if (left == null || right == null) return;
-		Blitter b = (texture, bx, by, u, v, w, h) -> GuiTexture.blit(g, (texture.equals(BOOK) ? left : right).texture(), bx, by, u, v, w, h, SHEET, SHEET);
-		drawSpread(b, BOOK, BOOK_R, x, y, width, height);
+		drawTogether(g, texture -> (texture.equals(BOOK) ? left : right).texture(), b -> drawSpread(b, BOOK, BOOK_R, x, y, width, height));
 	}
 
 	/** Plain paper (no shading) in the current theme, to lay under the map before {@link #drawShade}. */
@@ -65,8 +89,8 @@ public final class BookRenderer {
 	}
 
 	/** The page border drawn over the map, so the map's edges fade into the parchment. */
-	public static void drawFrame(Blitter b, int x, int y, int width, int height) {
-		drawSpread(b, FRAME, FRAME_R, x, y, width, height);
+	public static void drawFrame(GuiGraphicsExtractor g, int x, int y, int width, int height) {
+		drawTogether(g, BookRenderer::paper, b -> drawSpread(b, FRAME, FRAME_R, x, y, width, height));
 	}
 
 	/**
@@ -77,22 +101,24 @@ public final class BookRenderer {
 	 */
 	public static void drawPageOver(GuiGraphicsExtractor g, int bookW, int bookH, int x0, int y0, int x1, int y1, boolean crease, IntUnaryOperator alphaAt) {
 		int paper = plainPaper() & 0xFFFFFF;
-		for (int y = y0; y < y1; y++) g.fill(x0, y, x1, y + 1, alphaAt.applyAsInt(y) << 24 | paper);
+		Quads blank = new Quads();
+		for (int y = y0; y < y1; y++) blank.fill(g.pose(), x0, y, x1, y + 1, alphaAt.applyAsInt(y) << 24 | paper);
+		blank.draw(g);
 		Theme.Shade left = Theme.shade(BOOK), right = Theme.shade(BOOK_R);
 		if (crease && left != null && right != null) {
-			drawSpread(rows(g, t -> (t.equals(BOOK) ? left : right).texture(), x0, y0, x1, y1, alphaAt), BOOK, BOOK_R, 0, 0, bookW, bookH);
+			drawTogether(g, t -> (t.equals(BOOK) ? left : right).texture(),
+				b -> drawSpread(rows(b, x0, y0, x1, y1), BOOK, BOOK_R, 0, 0, bookW, bookH), alphaAt);
 		}
-		drawSpread(rows(g, t -> Theme.texture(t, Theme.Kind.PAPER), x0, y0, x1, y1, alphaAt), FRAME, FRAME_R, 0, 0, bookW, bookH);
+		drawTogether(g, BookRenderer::paper, b -> drawSpread(rows(b, x0, y0, x1, y1), FRAME, FRAME_R, 0, 0, bookW, bookH), alphaAt);
 	}
 
-	/** Draws only what falls inside a rectangle, one pixel row at a time, each with its own opacity. */
-	private static Blitter rows(GuiGraphicsExtractor g, UnaryOperator<Identifier> textures, int x0, int y0, int x1, int y1, IntUnaryOperator alphaAt) {
+	/** Draws only what falls inside a rectangle, one pixel row at a time. */
+	private static Blitter rows(Blitter b, int x0, int y0, int x1, int y1) {
 		return (texture, x, y, u, v, w, h) -> {
 			int left = Math.max(x, x0), right = Math.min(x + w, x1);
 			if (left >= right) return;
 			for (int row = Math.max(y, y0); row < Math.min(y + h, y1); row++) {
-				GuiTexture.blit(g, textures.apply(texture), left, row, u + left - x, v + row - y, right - left, 1, SHEET, SHEET,
-					alphaAt.applyAsInt(row) << 24 | 0xFFFFFF);
+				b.blit(texture, left, row, u + left - x, v + row - y, right - left, 1);
 			}
 		};
 	}
@@ -101,10 +127,12 @@ public final class BookRenderer {
 	 * A single closed parchment page with a cover border on all four sides, used for panels. The right page's
 	 * left edge is the spine side (bare paper), so the left cover strip is borrowed from the left page.
 	 */
-	public static void drawPage(Blitter b, int x, int y, int width, int height) {
+	public static void drawPage(GuiGraphicsExtractor g, int x, int y, int width, int height) {
 		int strip = Math.min(PAGE_EDGE, width / 2);
-		nineSlice(b, BOOK, x, y, strip, height, 0, 0, strip, PAGE_H);
-		nineSlice(b, BOOK_R, x + strip, y, width - strip, height, strip, 0, PAGE_W - strip, PAGE_H);
+		drawTogether(g, BookRenderer::paper, b -> {
+			nineSlice(b, BOOK, x, y, strip, height, 0, 0, strip, PAGE_H);
+			nineSlice(b, BOOK_R, x + strip, y, width - strip, height, strip, 0, PAGE_W - strip, PAGE_H);
+		});
 	}
 
 	/** Cover plus curled paper edge on the outer side of a page, in pixels. */
@@ -124,7 +152,7 @@ public final class BookRenderer {
 	 * Draws the source region (u, v, regionW, regionH) into (x, y, width, height). A 50px border is kept at native
 	 * size where the region is big enough to have one; the middle is repeated.
 	 */
-	static void nineSlice(Blitter b, Identifier tex, int x, int y, int width, int height, int u, int v, int regionW, int regionH) {
+	private static void nineSlice(Blitter b, Identifier tex, int x, int y, int width, int height, int u, int v, int regionW, int regionH) {
 		if (width <= 0 || height <= 0) return;
 		int[][] cols = slices(x, width, u, regionW);
 		int[][] rows = slices(y, height, v, regionH);

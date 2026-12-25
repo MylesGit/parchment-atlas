@@ -1,8 +1,10 @@
 package io.github.mylesgit.parchmentatlas;
 
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Background threads, so the game's main thread never waits on disk or on painting: one writes saves (in order), a few
@@ -41,6 +43,17 @@ public final class BackgroundWork {
 				ParchmentAtlas.LOGGER.error("[Parchment Atlas] Background save failed", t);
 			}
 		});
+	}
+
+	/** Waits (up to 10 seconds) for the saves queued so far, so that a file read next is the one last saved. Not for the saving thread itself. */
+	public static void waitForSaves() {
+		try {
+			saver.submit(() -> { }).get(10, TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		} catch (ExecutionException | TimeoutException e) {
+			ParchmentAtlas.LOGGER.warn("[Parchment Atlas] The last save is taking long; reading the files as they are", e);
+		}
 	}
 
 	/** Waits (up to 10 seconds) for queued saves to be written. Used at game shutdown. */

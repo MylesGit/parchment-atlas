@@ -10,6 +10,7 @@ import io.github.mylesgit.parchmentatlas.data.MapShare;
 import io.github.mylesgit.parchmentatlas.data.WorldAtlases;
 import io.github.mylesgit.parchmentatlas.gui.AtlasScreen;
 import io.github.mylesgit.parchmentatlas.gui.AtlasSounds;
+import io.github.mylesgit.parchmentatlas.gui.EarlyMap;
 import io.github.mylesgit.parchmentatlas.gui.Theme;
 import io.github.mylesgit.parchmentatlas.marker.MarkerTextures;
 import io.github.mylesgit.parchmentatlas.render.BlockColorSampler;
@@ -166,6 +167,7 @@ public class ParchmentAtlas {
 		AtlasSession session = session();
 		if (session != null) {
 			session.tick();
+			EarlyMap.tick(client, session);
 			checkForDeath(client, session);
 		}
 		AtlasStorage storage = storage();

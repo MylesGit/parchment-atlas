@@ -58,7 +58,17 @@ final class MapCamera {
 
 	/** Book pixels per world block. */
 	double pixelsPerBlock() {
-		return tilePixels() / (16.0 * tileChunks());
+		return pixelsPerBlock(zoom);
+	}
+
+	/** The same at one of the {@link #ZOOM_LEVELS}. */
+	static double pixelsPerBlock(int zoom) {
+		return ZOOM_LEVELS[zoom][0] / (16.0 * ZOOM_LEVELS[zoom][1]);
+	}
+
+	/** The zoom an atlas opened now would start at, for a map this size. */
+	static int openingZoom(int width, int height) {
+		return Math.max(minZoom(width, height), rememberedZoom);
 	}
 
 	double centerX() {
@@ -150,6 +160,10 @@ final class MapCamera {
 
 	/** The furthest zoom-out that keeps the number of map regions on screen reasonable for this map size. */
 	int minZoom() {
+		return minZoom(width, height);
+	}
+
+	static int minZoom(int width, int height) {
 		for (int i = 0; i < ZOOM_LEVELS.length; i++) {
 			int regionPixels = RegionPainter.REGION_TILES * ZOOM_LEVELS[i][0];
 			long regions = (long) (width / regionPixels + 2) * (height / regionPixels + 2);

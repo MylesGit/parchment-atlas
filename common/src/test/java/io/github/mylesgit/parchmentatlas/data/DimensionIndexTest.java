@@ -11,6 +11,21 @@ import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 class DimensionIndexTest {
+	@Test
+	void anAtlasOpenedRightAfterItWasClosedHasTheLastSave() throws Exception {
+		Path folder = Files.createTempDirectory("aam-reopen");
+		for (int walked = 1; walked <= 20; walked++) {
+			AtlasStorage storage = new AtlasStorage("test", folder);
+			assertEquals(walked - 1, storage.markers().in(OVERWORLD).size());
+			storage.markers().add(OVERWORLD, new Marker(walked, 0, Identifier.withDefaultNamespace("point"), "", false));
+			storage.trails().record(OVERWORLD, 10 * walked, 0);
+			storage.save();
+		}
+		AtlasStorage last = new AtlasStorage("test", folder);
+		assertEquals(20, last.markers().in(OVERWORLD).size());
+		assertEquals(Trails.MAX_TRIPS, last.trails().trips().size());
+	}
+
 	private static final Identifier OVERWORLD = Identifier.withDefaultNamespace("overworld");
 	private static final Identifier NETHER = Identifier.withDefaultNamespace("the_nether");
 	private static final Identifier END = Identifier.withDefaultNamespace("the_end");

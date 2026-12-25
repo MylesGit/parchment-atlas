@@ -113,6 +113,18 @@ class TrailsTest {
 	}
 
 	@Test
+	void aSnapshotStaysAsItWasWhileYouWalkOn() {
+		Trails trails = new Trails();
+		trails.record(OVERWORLD, 0, 0);
+		trails.record(OVERWORLD, 0, 20);
+		String before = trails.toJson().toString();
+		Trails.Snapshot snapshot = trails.snapshot();
+		trails.record(OVERWORLD, 0, 40);
+		trails.clear();
+		assertEquals(before, snapshot.toJson().toString());
+	}
+
+	@Test
 	void trailIsFullNearYouAndFadesToNothingAtItsReach() {
 		double reach = Trails.reach(1); // Medium
 		assertEquals(2_000.0, reach);

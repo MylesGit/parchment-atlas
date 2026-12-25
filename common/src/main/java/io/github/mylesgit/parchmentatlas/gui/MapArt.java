@@ -16,6 +16,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
+import org.joml.Matrix3x2f;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
@@ -136,25 +137,25 @@ final class MapArt {
 		MapView.Regions chunks = view.regions(16, factor, 0);
 		int minCX = chunks.minX(), maxCX = chunks.maxX(), minCZ = chunks.minZ(), maxCZ = chunks.maxZ();
 		float gridX = view.gridX(), gridY = view.gridY();
-		g.pose().pushMatrix();
-		g.pose().translate(gridX, gridY);
+		Matrix3x2f grid = new Matrix3x2f(g.pose()).translate(gridX, gridY);
+		Quads area = new Quads();
 		for (int cz = minCZ; cz <= maxCZ; cz++) {
 			int top = (int) Math.round(view.worldToBookY(cz * 16 * factor) - gridY), bottom = (int) Math.round(view.worldToBookY((cz + 1) * 16 * factor) - gridY);
 			for (int cx = minCX; cx <= maxCX; cx++) {
 				if (other.get(cx, cz) == null) continue;
 				int left = (int) Math.round(view.worldToBookX(cx * 16 * factor) - gridX), right = (int) Math.round(view.worldToBookX((cx + 1) * 16 * factor) - gridX);
-				g.fill(left, top, right, bottom, NETHER_AREA_FILL);
-				if (other.get(cx - 1, cz) == null) g.fill(left, top, left + 1, bottom, NETHER_AREA_EDGE);
-				if (other.get(cx + 1, cz) == null) g.fill(right - 1, top, right, bottom, NETHER_AREA_EDGE);
-				if (other.get(cx, cz - 1) == null) g.fill(left, top, right, top + 1, NETHER_AREA_EDGE);
-				if (other.get(cx, cz + 1) == null) g.fill(left, bottom - 1, right, bottom, NETHER_AREA_EDGE);
+				area.fill(grid, left, top, right, bottom, NETHER_AREA_FILL);
+				if (other.get(cx - 1, cz) == null) area.fill(grid, left, top, left + 1, bottom, NETHER_AREA_EDGE);
+				if (other.get(cx + 1, cz) == null) area.fill(grid, right - 1, top, right, bottom, NETHER_AREA_EDGE);
+				if (other.get(cx, cz - 1) == null) area.fill(grid, left, top, right, top + 1, NETHER_AREA_EDGE);
+				if (other.get(cx, cz + 1) == null) area.fill(grid, left, bottom - 1, right, bottom, NETHER_AREA_EDGE);
 			}
 		}
-		g.pose().popMatrix();
+		area.draw(g);
 	}
 
 	/** Offsets (x, z pairs) into a columns x rows grid, nearest the center first. */
-	private static int[] centerFirstOrder(int columns, int rows) {
+	static int[] centerFirstOrder(int columns, int rows) {
 		Integer[] cells = new Integer[columns * rows];
 		for (int i = 0; i < cells.length; i++) cells[i] = i;
 		double cx = (columns - 1) / 2.0, cz = (rows - 1) / 2.0;
@@ -187,8 +188,8 @@ final class MapArt {
 			}
 		}
 		float gridX = view.gridX(), gridY = view.gridY();
-		g.pose().pushMatrix();
-		g.pose().translate(gridX, gridY);
+		Matrix3x2f grid = new Matrix3x2f(g.pose()).translate(gridX, gridY);
+		Quads shading = new Quads();
 		for (LongIterator it = shaded.iterator(); it.hasNext(); ) {
 			long tile = it.nextLong();
 			int from = (int) (tile >> 32), to = from + 1, tz = (int) tile;
@@ -199,9 +200,9 @@ final class MapArt {
 			int right = (int) Math.round(view.worldToBookX((double) (to << shift) * 16) - gridX);
 			int top = (int) Math.round(view.worldToBookY((double) (tz << shift) * 16) - gridY);
 			int bottom = (int) Math.round(view.worldToBookY((double) ((tz + 1) << shift) * 16) - gridY);
-			g.fill(left, top, right, bottom, color);
+			shading.fill(grid, left, top, right, bottom, color);
 		}
-		g.pose().popMatrix();
+		shading.draw(g);
 	}
 
 	/**
@@ -223,23 +224,20 @@ final class MapArt {
 		List<TrailStrokes.Stroke> strokes = TrailStrokes.of(shown, reach, view, dot);
 		// Halos first, all of them, so no halo covers another line's ink where trails cross.
 		int halo = Theme.halo() & 0xFFFFFF, ink = Theme.trail() & 0xFFFFFF;
-		for (TrailStrokes.Stroke stroke : strokes) drawStroke(g, stroke, dot, true, halo | (stroke.alpha() * 0xB0 / 255) << 24);
-		for (TrailStrokes.Stroke stroke : strokes) drawStroke(g, stroke, dot, false, ink | stroke.alpha() << 24);
+		Quads halos = new Quads(), dashes = new Quads();
+		Matrix3x2f at = new Matrix3x2f();
+		for (TrailStrokes.Stroke stroke : strokes) {
+			int length = Math.max(1, Math.round(stroke.length()));
+			at.set(g.pose()).translate(stroke.x(), stroke.y()).rotate(stroke.angle()).translate(0, -dot / 2.0F);
+			halos.fill(at, -1, -1, length + 1, dot + 1, halo | (stroke.alpha() * 0xB0 / 255) << 24);
+			dashes.fill(at, 0, 0, length, dot, ink | stroke.alpha() << 24);
+		}
+		halos.draw(g);
+		dashes.draw(g);
 	}
 
 	/** Trail line thickness in book pixels: thinner when zoomed far out, where a whole trip shrinks to a few pixels. */
 	private static int trailWidth(MapView view) {
 		return view.pixelsPerBlock() >= 0.5 ? 2 : 1;
-	}
-
-	private static void drawStroke(GuiGraphicsExtractor g, TrailStrokes.Stroke stroke, int dot, boolean halo, int color) {
-		int length = Math.max(1, Math.round(stroke.length()));
-		g.pose().pushMatrix();
-		g.pose().translate(stroke.x(), stroke.y());
-		g.pose().rotate(stroke.angle());
-		g.pose().translate(0, -dot / 2.0F);
-		if (halo) g.fill(-1, -1, length + 1, dot + 1, color);
-		else g.fill(0, 0, length, dot, color);
-		g.pose().popMatrix();
 	}
 }

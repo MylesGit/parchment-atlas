@@ -78,7 +78,7 @@ public final class MarkerTextures {
 			Identifier colored = ids.contains(coloredId) ? TEXTURES.idToFile(coloredId) : null;
 			loaded.put(id, new MarkerTexture(id, e.getKey(), colored, width, height, size[0], offsetX, offsetY));
 		}
-		textures = Map.copyOf(loaded);
+		textures = loaded;
 		List<MarkerTexture> list = new ArrayList<>(loaded.values());
 		list.sort(Comparator.comparing((MarkerTexture t) -> !t.isStructure()).thenComparing(t -> t.id().toString()));
 		sorted = List.copyOf(list);

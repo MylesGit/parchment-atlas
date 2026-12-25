@@ -51,6 +51,24 @@ class MarkersTest {
 	}
 
 	@Test
+	void everyChangeCountsAsANewVersion() {
+		Markers s = storage();
+		Marker home = marker("Home"), renamed = home.edited(10, 20, home.icon(), "Base", false, Marker.Task.NONE), other = marker("Mine");
+		List<Runnable> changes = List.of(() -> s.add(OVERWORLD, home), () -> s.edit(OVERWORLD, home, renamed), s::undo, s::redo,
+			() -> s.delete(OVERWORLD, renamed), () -> s.importNew(Map.of(NETHER, List.of(other))), () -> s.takeBack(Map.of(NETHER, List.of(other))),
+			() -> s.addDeath(NETHER, other, true), () -> s.load(NETHER, marker("Loaded")), s::clear);
+		for (int i = 0; i < changes.size(); i++) {
+			int before = s.version();
+			changes.get(i).run();
+			assertTrue(s.version() > before, "change " + i);
+		}
+		int before = s.version();
+		s.markSaved();
+		s.in(OVERWORLD);
+		assertEquals(before, s.version());
+	}
+
+	@Test
 	void undoAnEditAndACheckOff() {
 		Markers s = storage();
 		Marker chest = marker("Chest").withTask(Marker.Task.OPEN);
