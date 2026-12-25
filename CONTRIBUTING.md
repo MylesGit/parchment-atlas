@@ -41,7 +41,7 @@ compare them with `if`, not `switch`, since they may not be compile-time constan
 being in `common/src/main`: `common/src/mc-26.2/java` (26.2 and 26.3) and `common/src/mc-26.4/java` (26.4 and 26.4.1).
 `source_set` in the version's properties file picks the folder. Both folders have the same classes with the same methods,
 so the rest of the code doesn't know which one it got. NeoForge's own differences are in `neoforge/src/mc-*` the same
-way. Keep these classes small: a class belongs there only for a call that can't be written the same way for every version.
+way. A class that has to differ within a group goes in `common/src/only-<mc>/java`. Keep these classes small: a class belongs there only for a call that can't be written the same way for every version.
 
 `game_versions` lists the Minecraft versions the jar is published for, as one jar can cover several (26.4 and 26.4.1).
 

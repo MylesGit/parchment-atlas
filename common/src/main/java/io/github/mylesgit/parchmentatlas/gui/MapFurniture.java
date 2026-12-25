@@ -23,10 +23,12 @@ final class MapFurniture {
 	static void drawCompass(GuiGraphicsExtractor g, Font font, MapView view) {
 		int cx = view.right() - ROSE_INSET, cy = view.top() + ROSE_INSET + 4;
 		int disc = Theme.halo() & 0xFFFFFF | 0x90 << 24, radius = ROSE / 2 + 3;
+		Quads paper = new Quads();
 		for (int dy = -radius; dy <= radius; dy++) {
 			int half = (int) Math.round(Math.sqrt(radius * radius - dy * dy + 0.25));
-			g.fill(cx - half, cy + dy, cx + half + 1, cy + dy + 1, disc);
+			paper.fill(g.pose(), cx - half, cy + dy, cx + half + 1, cy + dy + 1, disc);
 		}
+		paper.draw(g);
 		GuiTexture.blit(g, Theme.texture(COMPASS_ROSE, Theme.Kind.INK), cx - ROSE / 2, cy - ROSE / 2, 0.0F, 0.0F, ROSE, ROSE, ROSE, ROSE);
 		int top = cy - ROSE / 2 - 10;
 		if (!MapLabels.draw(g, "N", cx + 0.5, top, Theme.ink())) {

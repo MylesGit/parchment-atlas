@@ -25,6 +25,7 @@ sourceSets {
 		java.srcDir rootProject.file("common/src/main/java")
 		// The few classes written against calls that differ between Minecraft versions (see the version package).
 		java.srcDir rootProject.file("common/src/${mcVersions.source_set}/java")
+		java.srcDir rootProject.file("common/src/only-${mcVersions.minecraft_version}/java") // most versions have none
 		resources.srcDir rootProject.file("common/src/main/resources")
 	}
 }

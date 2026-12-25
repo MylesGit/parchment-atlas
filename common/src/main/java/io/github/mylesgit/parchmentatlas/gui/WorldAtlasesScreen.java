@@ -211,7 +211,7 @@ public class WorldAtlasesScreen extends PageScreen {
 
 	@Override
 	protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-		BookRenderer.drawPage(BookRenderer.of(g), panelX, panelY, panelW, panelH);
+		BookRenderer.drawPage(g, panelX, panelY, panelW, panelH);
 		int top = panelY + BookRenderer.PAGE_INSET_TOP;
 		g.text(font, title, panelX + (panelW - font.width(title)) / 2, top, Theme.ink(), false);
 		Component sub = status != null ? status : Component.translatable("gui.parchment_atlas.atlases.subtitle");

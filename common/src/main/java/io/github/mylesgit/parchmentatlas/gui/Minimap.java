@@ -316,8 +316,10 @@ public final class Minimap {
 			g.pose().pushMatrix();
 			g.pose().translate(ix, iy);
 			g.pose().rotate((float) Math.atan2(on[1] - v.cy(), on[0] - v.cx()));
-			for (int k = 0; k < 5; k++) g.fill(6 + k, -3 + Math.max(0, k - 1), 7 + k, 4 - Math.max(0, k - 1), halo);
-			for (int k = 0; k < 3; k++) g.fill(7 + k, -2 + k, 8 + k, 3 - k, ink);
+			Quads pointer = new Quads();
+			for (int k = 0; k < 5; k++) pointer.fill(g.pose(), 6 + k, -3 + Math.max(0, k - 1), 7 + k, 4 - Math.max(0, k - 1), halo);
+			for (int k = 0; k < 3; k++) pointer.fill(g.pose(), 7 + k, -2 + k, 8 + k, 3 - k, ink);
+			pointer.draw(g);
 			g.pose().popMatrix();
 		}
 	}

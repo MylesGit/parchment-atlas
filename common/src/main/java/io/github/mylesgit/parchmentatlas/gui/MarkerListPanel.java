@@ -648,19 +648,11 @@ final class MarkerListPanel {
 		int soft = lit ? Theme.ink() : Theme.inkSoft();
 		if (noteMark) Ink.shape(g, NOTE_MARK, x + 24 + nameW + 3, nameY + 1, soft);
 		g.text(font, Component.literal(distance), x + w - 6 - distanceW, nameY, soft, false);
-		if (direction >= 0) drawArrow(g, x + w - 6 - ARROW, nameY, direction, soft);
+		if (direction >= 0) Ink.arrow(g, x + w - 6 - ARROW, nameY, direction, soft);
 	}
 
 	/** Whether a marker matches the list's search: its name or its note contains it. */
 	private boolean matches(Marker m, String query) {
 		return query.isEmpty() || AtlasScreen.displayName(m).toLowerCase(Locale.ROOT).contains(query) || m.note().toLowerCase(Locale.ROOT).contains(query);
-	}
-
-	/** A small ink arrow (see {@link MapText#arrow}) with its top-left at (x, y). */
-	private static void drawArrow(GuiGraphicsExtractor g, int x, int y, int direction, int color) {
-		boolean[][] arrow = MapText.arrow(direction);
-		for (int r = 0; r < ARROW; r++) {
-			for (int c = 0; c < ARROW; c++) if (arrow[r][c]) g.fill(x + c, y + r, x + c + 1, y + r + 1, color);
-		}
 	}
 }

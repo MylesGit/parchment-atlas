@@ -699,7 +699,7 @@ public class AtlasScreen extends PageScreen {
 		fitTo(screenW, screenH);
 		drawBackdrop(g);
 		pushBook(g);
-		BookRenderer.drawBook(BookRenderer.of(g), 0, 0, bookW, bookH);
+		BookRenderer.drawBook(g, 0, 0, bookW, bookH);
 		g.pose().popMatrix();
 		clipToPages(g);
 		pushBook(g);
@@ -708,7 +708,7 @@ public class AtlasScreen extends PageScreen {
 		g.pose().popMatrix();
 		g.disableScissor();
 		pushBook(g);
-		BookRenderer.drawFrame(BookRenderer.of(g), 0, 0, bookW, bookH);
+		BookRenderer.drawFrame(g, 0, 0, bookW, bookH);
 		g.pose().popMatrix();
 		drawBookmarks(g, null);
 		drawTabs(g, -1);
@@ -915,7 +915,7 @@ public class AtlasScreen extends PageScreen {
 		narrateAimWhenRested();
 
 		pushBook(g);
-		BookRenderer.drawBook(BookRenderer.of(g), 0, 0, bookW, bookH);
+		BookRenderer.drawBook(g, 0, 0, bookW, bookH);
 		g.pose().popMatrix();
 
 		if (atlas == null || level == null || storage == null || dimension == null) {
@@ -972,7 +972,7 @@ public class AtlasScreen extends PageScreen {
 		g.disableScissor();
 
 		pushBook(g);
-		BookRenderer.drawFrame(BookRenderer.of(g), 0, 0, bookW, bookH);
+		BookRenderer.drawFrame(g, 0, 0, bookW, bookH);
 		if (AtlasConfig.get().showScaleBar) MapFurniture.drawScaleBar(g, font, view, scaleBarX());
 		boolean overlay = helpOpen;
 		drawZoomButtons(g, !overlay && hover instanceof Hit.Zoom(int direction) ? direction : 0);
@@ -1514,14 +1514,16 @@ public class AtlasScreen extends PageScreen {
 		int side = (int) Math.round(2 * radius);
 		int x0 = at[0], x1 = x0 + side, y0 = at[1], y1 = y0 + side;
 		// A 1px accent square between two halo squares, so it shows on any map color.
+		Quads ring = new Quads();
 		for (int i = -1; i <= 1; i++) {
 			int c = i == 0 ? Theme.accent() : Theme.halo();
 			int a0 = x0 - i, a1 = x1 + i, b0 = y0 - i, b1 = y1 + i;
-			g.fill(a0, b0, a1, b0 + 1, c);
-			g.fill(a0, b1 - 1, a1, b1, c);
-			g.fill(a0, b0, a0 + 1, b1, c);
-			g.fill(a1 - 1, b0, a1, b1, c);
+			ring.fill(g.pose(), a0, b0, a1, b0 + 1, c);
+			ring.fill(g.pose(), a0, b1 - 1, a1, b1, c);
+			ring.fill(g.pose(), a0, b0, a0 + 1, b1, c);
+			ring.fill(g.pose(), a1 - 1, b0, a1, b1, c);
 		}
+		ring.draw(g);
 		g.pose().popMatrix();
 	}
 
@@ -1532,11 +1534,9 @@ public class AtlasScreen extends PageScreen {
 		drawRing(g, cx, cy, 7);
 		int direction = MapText.direction(mx - cx, my - cy);
 		if (direction < 0) return;
-		boolean[][] arrow = MapText.arrow(direction);
-		int[] at = anchor(g, cx - arrow.length / 2.0, cy - arrow.length / 2.0);
-		for (int r = 0; r < arrow.length; r++) {
-			for (int c = 0; c < arrow[r].length; c++) if (arrow[r][c]) g.fill(at[0] + c, at[1] + r, at[0] + c + 1, at[1] + r + 1, Theme.ink());
-		}
+		int size = MapText.arrow(direction).length;
+		int[] at = anchor(g, cx - size / 2.0, cy - size / 2.0);
+		Ink.arrow(g, at[0], at[1], direction, Theme.ink());
 		g.pose().popMatrix();
 	}
 

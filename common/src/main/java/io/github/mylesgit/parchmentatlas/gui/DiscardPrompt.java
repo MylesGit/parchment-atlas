@@ -96,7 +96,7 @@ final class DiscardPrompt extends PageScreen {
 	@Override
 	protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY) {
 		int insetX = BookRenderer.PAGE_INSET_X, insetTop = BookRenderer.PAGE_INSET_TOP;
-		BookRenderer.drawPage(BookRenderer.of(g), x - insetX, y - insetTop, w + 2 * insetX, h + insetTop + BookRenderer.PAGE_INSET_BOTTOM);
+		BookRenderer.drawPage(g, x - insetX, y - insetTop, w + 2 * insetX, h + insetTop + BookRenderer.PAGE_INSET_BOTTOM);
 		String question = getTitle().getString();
 		Ink.write(g, font, question, x + (w - Ink.width(font, question)) / 2, y, Theme.ink());
 		int ly = y + 14;

@@ -445,7 +445,7 @@ public class ConfigScreen extends PageScreen {
 
 	@Override
 	protected void drawScreen(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-		BookRenderer.drawPage(BookRenderer.of(g), panelX, panelY, panelW, panelH);
+		BookRenderer.drawPage(g, panelX, panelY, panelW, panelH);
 		// No drop shadow: centeredText always adds one, and a near-black shadow under dark ink smudges it on parchment.
 		if (titleShown) g.text(font, title, panelX + (panelW - font.width(title)) / 2, panelY + BookRenderer.PAGE_INSET_TOP, Theme.ink(), false);
 		drawWidgets(g);
